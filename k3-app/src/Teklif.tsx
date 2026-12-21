@@ -6,17 +6,21 @@ import { createOrder, loadOrder, type PoInfo } from './orders';
 import { Badge, Choice, Field, Picker, useAction, useMasters } from './ui';
 import { PrintArea, ProductLabelView } from './Labels';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
+import { useNav } from './App';
+import TeklifOnay from './TeklifOnay';
 
-type View = { kind: 'list' } | { kind: 'edit'; id?: string } | { kind: 'detail'; id: string };
+type View = { kind: 'list' } | { kind: 'edit'; id?: string; musteri?: string } | { kind: 'detail'; id: string };
 type Line = { id?: string; satir: number; musteriparcano: string; teknikresimrev: string; miktar: string; birimfiyat: string; termin: string };
 
-const durumTone = (v?: number) => (['grey', 'amber', 'blue', 'green', 'red', 'grey', 'red'] as const)[(v ?? C(0)) - C(0)] ?? 'grey';
+const durumTone = (v?: number) => (['grey', 'amber', 'blue', 'green', 'red', 'grey', 'red', 'blue'] as const)[(v ?? C(0)) - C(0)] ?? 'grey';
 const num = (s: string) => Number(String(s).replace(',', '.')) || 0;
 const addDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 
-export default function Teklif({ initialId }: { initialId?: string }) {
-  const [view, setView] = useState<View>(initialId ? { kind: 'detail', id: initialId } : { kind: 'list' });
-  if (view.kind === 'edit') return <TeklifEdit id={view.id} onDone={id => setView(id ? { kind: 'detail', id } : { kind: 'list' })} />;
+export default function Teklif({ initialId, q }: { initialId?: string; q?: string }) {
+  // q = 'new?musteri=<id>': müşteri kartından / yeni müşteri kaydından teklife geliş
+  const [view, setView] = useState<View>(initialId ? { kind: 'detail', id: initialId }
+    : q?.startsWith('new') ? { kind: 'edit', musteri: new URLSearchParams(q.split('?')[1] ?? '').get('musteri') ?? undefined } : { kind: 'list' });
+  if (view.kind === 'edit') return <TeklifEdit id={view.id} musteri={view.musteri} onDone={id => setView(id ? { kind: 'detail', id } : { kind: 'list' })} />;
   if (view.kind === 'detail') return <TeklifDetail id={view.id} go={setView} />;
   return <TeklifList go={setView} />;
 }
@@ -32,7 +36,7 @@ function TeklifList({ go }: { go: (v: View) => void }) {
       .then(setRows).catch(e => setErr(e.message));
   }, []);
   const all = rows ?? [];
-  const isOpen = (r: Rec) => [C(0), C(1), C(2)].includes(r.k3_durum);
+  const isOpen = (r: Rec) => [C(0), C(1), C(2), C(7)].includes(r.k3_durum);
   const cust = (r: Rec) => { const m = byId.get(ref(r, 'k3_musteri') ?? ''); return m ? `${m.k3_kod} ${m.k3_ad}` : ''; };
   const money = (r: Rec) => `${fmtNum(r.k3_toplam)} ${label(PARA, r.k3_parabirimi)}`;
   // totals per currency, never summed across currencies
@@ -44,6 +48,7 @@ function TeklifList({ go }: { go: (v: View) => void }) {
     const base = { title: r.k3_teklifno, sub: fmtDate(r.createdon?.slice(0, 10)), mid: cust(r), midSub: label(TEKLIF_DURUM, r.k3_durum), right: money(r), onClick: () => go({ kind: 'detail', id: r.k3_teklifid }) };
     if (r.k3_durum === C(1)) follow.push({ ...base, key: r.k3_teklifid + 'o', badge: { text: 'İç onay bekliyor', tone: 'amber' } });
     if (r.k3_durum === C(0)) follow.push({ ...base, key: r.k3_teklifid + 't', badge: { text: 'Taslak, gönderilmedi', tone: 'grey' } });
+    if (r.k3_durum === C(7)) follow.push({ ...base, key: r.k3_teklifid + 'a', badge: { text: 'Onaylandı, müşteriye gönderilmedi', tone: 'blue' } });
     if (r.k3_gecerlilik) {
       const d = days(r.k3_gecerlilik);
       if (d < 0) follow.push({ ...base, key: r.k3_teklifid + 'g', badge: { text: 'Süresi doldu', tone: 'red' } });
@@ -88,10 +93,13 @@ function TeklifList({ go }: { go: (v: View) => void }) {
   );
 }
 
-function TeklifEdit({ id, onDone }: { id?: string; onDone: (id?: string) => void }) {
+function TeklifEdit({ id, musteri: preMusteri, onDone }: { id?: string; musteri?: string; onDone: (id?: string) => void }) {
   const { musteri, byId } = useMasters();
+  const nav = useNav();
   const { busy, run } = useAction();
-  const [head, setHead] = useState<Rec | null>(id ? null : { gecerlilik: addDays(30), parabirimi: C(1), odemesarti: '' });
+  // müşteri seçilince varsayılan para birimi ve ödeme şartı müşteri kartından gelir
+  const withCustomer = (h: Rec, mid: string): Rec => { const c = byId.get(mid); return { ...h, musteriId: mid, parabirimi: c?.k3_parabirimi ?? h.parabirimi, odemesarti: h.odemesarti || (c?.k3_odemesarti ?? '') }; };
+  const [head, setHead] = useState<Rec | null>(id ? null : (() => { const h = { gecerlilik: addDays(30), parabirimi: C(1), odemesarti: '' }; return preMusteri && byId.has(preMusteri) ? withCustomer(h, preMusteri) : h; })());
   const [lines, setLines] = useState<Line[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
   useEffect(() => {
@@ -108,7 +116,9 @@ function TeklifEdit({ id, onDone }: { id?: string; onDone: (id?: string) => void
     return (
       <div className="page">
         <div className="page-head"><button className="back" onClick={() => onDone()}>‹ Geri</button><h1>Yeni teklif — müşteri</h1></div>
-        <Picker items={musteri} placeholder="Müşteri adı veya kodu" text={m => m.k3_ad} sub={m => m.k3_kod} onPick={m => setHead({ ...head, musteriId: m.k3_musteriid })} />
+        <Picker items={musteri.filter(m => m.k3_durum !== C(3))} placeholder="Müşteri adı veya kodu" text={m => m.k3_ad}
+          sub={m => m.k3_kod + (m.k3_durum === C(0) || m.k3_durum === C(1) ? ' · onaylanmamış' : '')} onPick={m => setHead(withCustomer(head, m.k3_musteriid))} />
+        <div className="actions"><button className="secondary" onClick={() => nav({ page: 'musteri', q: 'new?from=teklif' })}>+ Yeni müşteri</button><span className="muted small">Listede yoksa önce müşteri kaydını açın; pasif müşteriler listelenmez.</span></div>
       </div>
     );
   }
@@ -151,6 +161,7 @@ function TeklifEdit({ id, onDone }: { id?: string; onDone: (id?: string) => void
       <div className="page-head"><button className="back" onClick={() => onDone(head.rec?.k3_teklifid)}>‹ Geri</button><h1>{head.rec ? head.rec.k3_teklifno : 'Yeni teklif'}</h1></div>
       <div className="card">
         <div className="kv"><span>Müşteri</span><b>{m.k3_kod} · {m.k3_ad}</b></div>
+        {(m.k3_durum === C(0) || m.k3_durum === C(1)) && <p className="warn small">Müşteri henüz onaylanmadı (yeni müşteri — QP-SAL-001 §7.2 üst yönetim onayı). Sipariş kabulünden önce onaylanmalı.</p>}
         {!head.rec && <p className="muted small">Teklif no kayıtta verilir: TKL-{m.k3_kod}{new Date().toISOString().slice(2, 10).replace(/-/g, '')}SS-r00</p>}
         <Field label="Para birimi"><Choice options={PARA} value={head.parabirimi} onChange={v => setHead({ ...head, parabirimi: v })} /></Field>
         <Field label="Geçerlilik tarihi"><input type="date" value={head.gecerlilik ?? ''} onChange={e => setHead({ ...head, gecerlilik: e.target.value })} /></Field>
@@ -239,9 +250,9 @@ function TeklifDetail({ id, go }: { id: string; go: (v: View) => void }) {
 
       {d === C(0) && <div className="actions">
         <button className="secondary" onClick={() => go({ kind: 'edit', id })}>Düzenle</button>
-        <button className="primary" disabled={busy} onClick={() => setDurum(C(2), 'Gönderildi olarak işaretlendi')}>Müşteriye gönderildi</button>
         <button className="link danger" disabled={busy} onClick={() => setDurum(C(6), 'Teklif iptal edildi')}>İptal et</button>
       </div>}
+      <TeklifOnay t={t} ks={ks} m={m} onChanged={load} />
       {d === C(2) && !po && <div className="actions">
         <button className="primary" onClick={() => setPo({ no: '', rev: '', tarih: today(), kalemNo: {} })}>Kabul edildi → sipariş oluştur</button>
         <button className="secondary" disabled={busy} onClick={revize}>Revize et (r{String((t.k3_revizyon ?? 0) + 1).padStart(2, '0')})</button>

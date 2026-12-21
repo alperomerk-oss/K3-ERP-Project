@@ -1,0 +1,144 @@
+// Teklif detayındaki onay + müşteriye gönderim paneli (kurallar teklifonaykural.ts / onay.ts).
+import { useCallback, useEffect, useState, type CSSProperties } from 'react';
+import { C, fmtDate, fmtDateTime, fmtNum, GONDERIM_KANAL, label, PARA, type Rec } from './data';
+import { Badge, Field, useAction } from './ui';
+import { PrintArea } from './Labels';
+import { appLink, check, current, mailto, nextMails, openMail, parseChain, splitMails, useUser, type Adim } from './onay';
+import { approveTeklif, checkMail, defaultMail, listSends, recordSend, returnTeklif, submitTeklif, TD, type Mail } from './teklifonaykural';
+
+export default function TeklifOnay({ t, ks, m, onChanged }: { t: Rec; ks: Rec[]; m?: Rec; onChanged: () => Promise<void> | void }) {
+  const u = useUser();
+  const { busy, run } = useAction();
+  const [note, setNote] = useState('');
+  const [notify, setNotify] = useState<Adim[] | null>(null);
+  const [mail, setMail] = useState<Mail | null>(null);
+  const [sends, setSends] = useState<Rec[]>([]);
+  const [print, setPrint] = useState(false);
+  const loadSends = useCallback(() => { listSends(t.k3_teklifid).then(setSends).catch(() => setSends([])); }, [t.k3_teklifid]);
+  useEffect(loadSends, [loadSends, t.k3_durum]);
+  useEffect(() => { if (!print) return; const x = setTimeout(() => { window.print(); setPrint(false); }, 300); return () => clearTimeout(x); }, [print]);
+  const d = t.k3_durum;
+  const chain = parseChain(t.k3_onayzinciri);
+  const cur = current(chain);
+  const chk = d === TD.onayda && chain.length && u.name ? check(chain, u, t.k3_hazirlayan) : {};
+  const act = (f: () => Promise<unknown>, msg: string) => run(async () => { await f(); await onChanged(); return msg; });
+
+  const notifyApprover = async (c: Adim[]) => {
+    const link = await appLink('teklif', t.k3_teklifid);
+    const a = current(c);
+    openMail(mailto(nextMails(c), [], `Onay talebi: Teklif ${t.k3_teklifno}`,
+      [`Merhaba,`, '', `${t.k3_teklifno} numaralı teklif (${m?.k3_kod ?? ''} ${m?.k3_ad ?? ''}, ${fmtNum(t.k3_toplam)} ${label(PARA, t.k3_parabirimi)}) onayınızı bekliyor.`,
+        a ? `Onay seviyesi: ${a.seviye} — ${a.rol}` : '', '', link ? `Uygulamada aç: ${link}` : '', '', u.name].join('\n')));
+  };
+
+  return (
+    <>
+      {chain.length > 0 && (d === TD.onayda || d === TD.onaylandi || d === TD.gonderildi || d === TD.kabul) && (
+        <section className="card">
+          <h3>İç onay</h3>
+          <ol className="stepper">{chain.map(a => <li key={a.seviye} className={a.onaylayan ? 'done' : a === cur ? 'now' : ''}>S{a.seviye} · {a.rol}</li>)}</ol>
+          <table className="follow"><tbody>{chain.map(a => (
+            <tr key={a.seviye}>
+              <td><b>Seviye {a.seviye} · {a.rol}</b><div className="muted small">{a.kosullar.join(' · ')}</div></td>
+              <td>{a.adaylar.length ? a.adaylar.map(x => x.ad || x.eposta).join(', ') : <span className="muted small">Matriste kişi yok</span>}</td>
+              <td>{a.onaylayan ? <><Badge text={`✓ ${a.onaylayan}`} tone="green" /><div className="muted small">{fmtDateTime(a.zaman)}</div>{a.uyari && <div className="warn small">{a.uyari}</div>}</> : <Badge text="Bekliyor" tone={a === cur ? 'amber' : 'grey'} />}</td>
+            </tr>))}</tbody></table>
+        </section>
+      )}
+
+      {d === TD.taslak && <div className="actions">
+        <button className="primary" disabled={busy} onClick={() => run(async () => { const c = await submitTeklif(t, m, u); setNotify(c); await onChanged(); return 'Teklif onaya gönderildi'; })}>Onaya gönder</button>
+        <button className="secondary" onClick={() => setPrint(true)}>Teklif formu yazdır / PDF</button>
+      </div>}
+      {notify && d === TD.onayda && <div className="card accent">
+        <p className="small">Onaylayıcıya bildirim gönderin{nextMails(notify).length ? ` (${nextMails(notify).join(', ')})` : ' — matriste e-posta tanımlı değil, alıcıyı taslakta yazın'}.</p>
+        <div className="actions"><button className="secondary" onClick={() => notifyApprover(notify)}>Onaylayıcıya e-posta taslağı aç</button><button className="link" onClick={() => setNotify(null)}>Kapat</button></div>
+      </div>}
+
+      {d === TD.onayda && <section className="card accent">
+        <h3>Onay — seviye {cur?.seviye} · {cur?.rol}</h3>
+        {'err' in chk && chk.err && <p className="warn small">{chk.err}</p>}
+        {'warn' in chk && chk.warn && <p className="warn small">{chk.warn}</p>}
+        <Field label="İade gerekçesi (iade için zorunlu)"><input value={note} onChange={e => setNote(e.target.value)} /></Field>
+        <div className="actions">
+          <button className="primary" disabled={busy || !!('err' in chk && chk.err)} onClick={() => act(async () => { const r = await approveTeklif(t, m, u); if (!r.tamam) setNotify(r.chain); }, 'Onay verildi')}>Onayla</button>
+          <button className="secondary" disabled={busy} onClick={() => act(() => returnTeklif(t, note, u.name).then(() => setNote('')), 'Teklif düzeltmeye iade edildi')}>İade et</button>
+          <button className="link" onClick={() => notifyApprover(chain)}>Onaylayıcıya hatırlat</button>
+        </div>
+      </section>}
+
+      {d === TD.onaylandi && <div className="actions">
+        <button className="primary" disabled={busy} onClick={() => run(async () => { setMail(await defaultMail(t, m, ks, u.name)); })}>Müşteriye gönder…</button>
+        <button className="secondary" onClick={() => setPrint(true)}>Teklif formu yazdır / PDF</button>
+        <button className="link" disabled={busy} onClick={() => act(() => returnTeklif(t, note || 'Gönderim öncesi düzeltme', u.name), 'Taslağa alındı')}>Taslağa geri al</button>
+      </div>}
+
+      {sends.length > 0 && <section className="card">
+        <h3>Gönderim kayıtları</h3>
+        <table className="follow"><tbody>{sends.map(s => (
+          <tr key={s.k3_teklifgonderimid}>
+            <td><b>{s.k3_kayitno}</b><div className="muted small">{fmtDateTime(s.k3_gonderimzamani)} · {s.k3_gonderen} · r{String(s.k3_revizyon ?? 0).padStart(2, '0')}</div></td>
+            <td>{s.k3_kime}{s.k3_cc && <div className="muted small">CC: {s.k3_cc}</div>}</td>
+            <td><span className="small">{label(GONDERIM_KANAL, s.k3_kanal)}</span></td>
+          </tr>))}</tbody></table>
+      </section>}
+      {t.k3_gecmis && <details className="card"><summary>Teklif geçmişi</summary><p className="small pre">{t.k3_gecmis}</p></details>}
+
+      {mail && <SendDialog t={t} m={m} mail={mail} setMail={setMail} busy={busy}
+        onPrint={() => setPrint(true)}
+        onSend={kanal => act(async () => {
+          const { to, cc } = checkMail(mail, splitMails);
+          if (kanal === C(0)) openMail(mailto(to, cc, mail.konu, mail.govde));
+          await recordSend(t, m, mail, kanal, to, cc, u.name);
+          setMail(null); loadSends();
+        }, kanal === C(0) ? 'E-posta taslağı açıldı; teklif "Gönderildi" olarak kaydedildi' : 'Gönderim kaydedildi')} />}
+      {print && <PrintArea><TeklifPrint t={t} ks={ks} m={m} /></PrintArea>}
+    </>
+  );
+}
+
+/* ---------------------------------------------------------------- gönderim penceresi */
+const overlay: CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(15,23,42,.45)', zIndex: 1000, display: 'flex', alignItems: 'flex-start', justifyContent: 'center', padding: '4vh 12px', overflowY: 'auto' };
+const box: CSSProperties = { background: 'var(--card, #fff)', borderRadius: 12, padding: 16, width: 'min(720px, 100%)', boxShadow: '0 12px 40px rgba(0,0,0,.25)' };
+function SendDialog({ t, m, mail, setMail, busy, onSend, onPrint }: { t: Rec; m?: Rec; mail: Mail; setMail: (m: Mail | null) => void; busy: boolean; onSend: (kanal: number) => void; onPrint: () => void }) {
+  const set = (p: Partial<Mail>) => setMail({ ...mail, ...p });
+  return (
+    <div style={overlay} role="dialog" aria-modal="true" aria-label="Teklifi müşteriye gönder" onClick={e => { if (e.target === e.currentTarget) setMail(null); }}>
+      <div style={box}>
+        <div className="row-main"><h2 style={{ margin: 0 }}>Teklifi gönder — {t.k3_teklifno}</h2><button className="link" onClick={() => setMail(null)}>Kapat ✕</button></div>
+        <p className="muted small">Varsayılan alıcılar müşteri kartından ({m?.k3_kod} {m?.k3_ad}): "teklif alıcısı" işaretli kişiler, yoksa genel e-posta. Birden çok adresi ; ile ayırın.</p>
+        {!mail.to.trim() && <p className="warn small">Müşteri kartında teklif alıcısı veya genel e-posta yok. Adresi buraya yazın ya da müşteri kartına ekleyin.</p>}
+        <Field label="Kime (To)"><input value={mail.to} onChange={e => set({ to: e.target.value })} /></Field>
+        <Field label="CC"><input value={mail.cc} onChange={e => set({ cc: e.target.value })} /></Field>
+        <Field label="Konu"><input value={mail.konu} onChange={e => set({ konu: e.target.value })} /></Field>
+        <Field label="İleti"><textarea rows={12} value={mail.govde} onChange={e => set({ govde: e.target.value })} /></Field>
+        <p className="muted small">Ek: önce "Teklif formu yazdır / PDF" ile PDF kaydedin, açılan e-posta taslağına ekleyin. E-posta sizin hesabınızdan, siz "Gönder"e bastığınızda gider.</p>
+        <div className="actions">
+          <button className="primary" disabled={busy} onClick={() => onSend(C(0))}>E-posta taslağını aç ve kaydet</button>
+          <button className="secondary" onClick={onPrint}>Teklif formu yazdır / PDF</button>
+          <button className="link" disabled={busy} onClick={() => onSend(C(2))}>Başka kanalla gönderildi olarak kaydet</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- teklif formu (düz PDF; antetli şablon gelince arka plan eklenecek) */
+function TeklifPrint({ t, ks, m }: { t: Rec; ks: Rec[]; m?: Rec }) {
+  const para = label(PARA, t.k3_parabirimi);
+  return (
+    <div className="traveler">
+      <div className="tr-head"><div><b>K3 Kompozit</b><div>Fiyat teklifi</div></div><div style={{ textAlign: 'right' }}><b>{t.k3_teklifno}</b><div>{fmtDate(new Date().toISOString().slice(0, 10))}</div></div></div>
+      <table className="tr-grid"><tbody>
+        <tr><th style={{ width: '25%' }}>Müşteri</th><td>{m?.k3_ad}</td><th style={{ width: '20%' }}>Geçerlilik</th><td>{fmtDate(t.k3_gecerlilik)}</td></tr>
+        <tr><th>Ödeme / teslim şartları</th><td colSpan={3} className="pre">{t.k3_odemesarti}</td></tr>
+      </tbody></table>
+      <table className="tr-grid">
+        <thead><tr><th>Satır</th><th>Müşteri parça no</th><th>Rev.</th><th>Miktar</th><th>Birim fiyat ({para})</th><th>Tutar ({para})</th><th>Sevkiyat termini</th></tr></thead>
+        <tbody>{ks.map(k => <tr key={k.k3_teklifkalemiid}><td>{k.k3_satir}</td><td>{k.k3_musteriparcano}</td><td>{k.k3_teknikresimrev}</td><td>{fmtNum(k.k3_miktar)}</td><td>{fmtNum(k.k3_birimfiyat)}</td><td>{fmtNum((k.k3_miktar ?? 0) * (k.k3_birimfiyat ?? 0))}</td><td>{fmtDate(k.k3_termin)}</td></tr>)}
+          <tr><th colSpan={5} style={{ textAlign: 'right' }}>Toplam</th><th>{fmtNum(t.k3_toplam)} {para}</th><th /></tr></tbody>
+      </table>
+      <p className="tr-foot">Onay: {t.k3_onaylayan ?? '—'} {t.k3_onayzamani ? `· ${fmtDateTime(t.k3_onayzamani)}` : ''} · Yazdırma: {new Date().toLocaleString('tr-TR')}</p>
+    </div>
+  );
+}

@@ -39,7 +39,7 @@ export function MastersProvider({ children }: { children: ReactNode }) {
   const [err, setErr] = useState('');
   const load = useCallback(() => {
     Promise.all([
-      list(SET.musteri, { select: ['k3_musteriid', 'k3_ad', 'k3_kod', 'k3_sonlot'], orderBy: ['k3_kod asc'] }),
+      list(SET.musteri, { select: ['k3_musteriid', 'k3_ad', 'k3_kod', 'k3_sonlot', 'k3_durum', 'k3_parabirimi', 'k3_odemesarti'], orderBy: ['k3_kod asc'] }),
       list(SET.tedarikci, { select: ['k3_tedarikciid', 'k3_ad', 'k3_kod', 'k3_onaydurumu'], orderBy: ['k3_ad asc'] }),
       list(SET.malzeme, { select: ['k3_malzemeid', 'k3_kod', 'k3_ad', 'k3_birim', 'k3_depolamasarti', 'k3_rafomruzorunlu', 'k3_outtimelimitsaat'], orderBy: ['k3_ad asc'] }),
     ]).then(([musteri, tedarikci, malzeme]) => {

@@ -89,6 +89,13 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "k3_musterikisis": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "k3_musterikisiid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "k3_musteris": {
     "tableId": "",
     "version": "",
@@ -107,6 +114,13 @@ export const dataSourcesInfo = {
     "tableId": "",
     "version": "",
     "primaryKey": "k3_sayacid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "k3_onaymatrisis": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "k3_onaymatrisiid",
     "dataSourceType": "Dataverse",
     "apis": {}
   },
@@ -145,6 +159,20 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "k3_satkalemis": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "k3_satkalemiid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "k3_sats": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "k3_satid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "k3_scars": {
     "tableId": "",
     "version": "",
@@ -177,6 +205,13 @@ export const dataSourcesInfo = {
     "tableId": "",
     "version": "",
     "primaryKey": "k3_tedarikciid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "k3_teklifgonderims": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "k3_teklifgonderimid",
     "dataSourceType": "Dataverse",
     "apis": {}
   },

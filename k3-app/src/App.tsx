@@ -1,5 +1,6 @@
 // App shell: fixed left sidebar on desktop, slide-in drawer on phones. In-memory routing (no URL history in code apps).
-import { createContext, useContext, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { getContext } from '@microsoft/power-apps/app';
 import { MastersProvider, MsgProvider } from './ui';
 import { Icon } from './icons';
 import logo from './assets/k3-logo.png?inline';
@@ -18,8 +19,11 @@ import Fai from './Fai';
 import Capa from './Capa';
 import Scar from './Scar';
 import Sevkiyat from './Sevkiyat';
+import Musteri from './Musteri';
+import SatinAlma from './SatinAlma';
+import OnayMatrisi from './OnayMatrisi';
 
-export type PageId = 'home' | 'teklif' | 'siparis' | 'malkabul' | 'lot' | 'iz' | 'rapor' | 'isemri' | 'uretim' | 'ncr' | 'fqc' | 'fai' | 'capa' | 'scar' | 'sevk';
+export type PageId = 'home' | 'teklif' | 'siparis' | 'malkabul' | 'lot' | 'iz' | 'rapor' | 'isemri' | 'uretim' | 'ncr' | 'fqc' | 'fai' | 'capa' | 'scar' | 'sevk' | 'musteri' | 'satinalma' | 'onaymatrisi';
 export type Route = { page: PageId; id?: string; q?: string };
 const NavCtx = createContext<(r: Route) => void>(() => {});
 export const useNav = () => useContext(NavCtx);
@@ -28,11 +32,12 @@ type Item = { id: PageId | string; label: string; icon: string; soon?: boolean }
 export const MENU: { title?: string; items: Item[] }[] = [
   { items: [{ id: 'home', label: 'Ana sayfa', icon: 'home' }] },
   { title: 'Satış', items: [{ id: 'teklif', label: 'Teklifler', icon: 'teklif' }, { id: 'siparis', label: 'Siparişler', icon: 'siparis' }] },
-  { title: 'Tedarik ve depo', items: [{ id: 'malkabul', label: 'Mal kabul', icon: 'malkabul' }, { id: 'lot', label: 'Hammadde lotları', icon: 'lot' }] },
+  { title: 'Tedarik ve depo', items: [{ id: 'satinalma', label: 'Satın alma (SAT / SA)', icon: 'siparis' }, { id: 'malkabul', label: 'Mal kabul', icon: 'malkabul' }, { id: 'lot', label: 'Hammadde lotları', icon: 'lot' }] },
   { title: 'Üretim', items: [{ id: 'isemri', label: 'İş emirleri', icon: 'uretim' }, { id: 'uretim', label: 'Operatör ekranı', icon: 'operator' }] },
   { title: 'Kalite', items: [{ id: 'ncr', label: 'Uygunsuzluk (NCR)', icon: 'kalite' }, { id: 'fqc', label: 'Final muayene (FQC)', icon: 'fqc' }, { id: 'fai', label: 'İlk parça (FAI)', icon: 'fai' }, { id: 'capa', label: 'CAPA / 8D', icon: 'capa' }, { id: 'scar', label: 'Tedarikçi SCAR', icon: 'scar' }] },
   { title: 'Lojistik', items: [{ id: 'sevk', label: 'Sevkiyat ve CoC', icon: 'sevk' }] },
   { title: 'İzleme ve raporlar', items: [{ id: 'iz', label: 'İzlenebilirlik', icon: 'iz' }, { id: 'rapor', label: 'KPI panosu', icon: 'rapor' }] },
+  { title: 'Ana veri', items: [{ id: 'musteri', label: 'Müşteriler', icon: 'operator' }, { id: 'onaymatrisi', label: 'Onay matrisi', icon: 'kalite' }] },
   { title: 'Sıradaki modüller', items: [
     { id: 'makine', label: 'Makineler ve kalibrasyon', icon: 'makine', soon: true },
   ] },
@@ -40,7 +45,10 @@ export const MENU: { title?: string; items: Item[] }[] = [
 
 function Page({ route }: { route: Route }) {
   switch (route.page) {
-    case 'teklif': return <Teklif initialId={route.id} />;
+    case 'teklif': return <Teklif initialId={route.id} q={route.q} />;
+    case 'musteri': return <Musteri initialId={route.id} q={route.q} />;
+    case 'satinalma': return <SatinAlma initialId={route.id} q={route.q} />;
+    case 'onaymatrisi': return <OnayMatrisi />;
     case 'siparis': return <Siparisler />;
     case 'malkabul': return <MalKabul initialId={route.id} />;
     case 'lot': return <HmLotlar />;
@@ -63,6 +71,13 @@ export default function App() {
   const [open, setOpen] = useState(false);
   const [n, setN] = useState(0); // remount counter so re-selecting a menu item resets the page
   const go = (r: Route) => { setRoute(r); setN(x => x + 1); setOpen(false); window.scrollTo(0, 0); };
+  // deep link from e-mails: ...&page=teklif&id=<guid> (onay.ts appLink)
+  useEffect(() => {
+    getContext().then(c => {
+      const q = c.app?.queryParams ?? {};
+      if (q.page && MENU.some(g => g.items.some(i => i.id === q.page && !i.soon))) setRoute({ page: q.page as PageId, id: q.id || undefined, q: q.q || undefined });
+    }).catch(() => undefined);
+  }, []);
   const current = MENU.flatMap(g => g.items).find(i => i.id === route.page);
   return (
     <MsgProvider>

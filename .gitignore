@@ -10,3 +10,7 @@ dist/
 *.tmp
 .DS_Store
 Thumbs.db
+# kişisel Claude notu
+CLAUDE.local.md
+# QMS belgeleri (gerçek kayıt ve personel adı içerir, yerel kalır)
+K3_QMS_Guncel/

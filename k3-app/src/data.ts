@@ -15,6 +15,8 @@ export const SET = {
   isemri: 'k3_isemris', isemriop: 'k3_isemriops', kurcevrimi: 'k3_kurcevrimis', tuketim: 'k3_tuketims',
   ncr: 'k3_ncrs', muayene: 'k3_muayenes', fai: 'k3_fais', olcum: 'k3_olcums', capa: 'k3_capas', scar: 'k3_scars',
   sevkiyat: 'k3_sevkiyats', coc: 'k3_cocs', sevkkalemi: 'k3_sevkkalemis', girisbelge: 'k3_girisbelges',
+  musterikisi: 'k3_musterikisis',
+  onaymatrisi: 'k3_onaymatrisis', teklifgonderim: 'k3_teklifgonderims', sat: 'k3_sats', satkalemi: 'k3_satkalemis',
 } as const;
 type SetName = (typeof SET)[keyof typeof SET];
 
@@ -54,10 +56,10 @@ export const fmtNum = (n?: number, d = 2) => (n == null ? '' : n.toLocaleString(
 
 // Choice values (publisher option prefix 31300)
 export const C = (i: number) => 313000000 + i;
-export const TEKLIF_DURUM = ['Taslak', 'Onayda', 'Gönderildi', 'Kabul edildi', 'Reddedildi', 'Revize edildi', 'İptal'];
+export const TEKLIF_DURUM = ['Taslak', 'Onayda', 'Gönderildi', 'Kabul edildi', 'Reddedildi', 'Revize edildi', 'İptal', 'Onaylandı'];
 export const SIPARIS_DURUM = ['Gözden geçirmede', 'Kabul edildi (G1)', 'Üretime devredildi', 'Kısmi sevk', 'Tamamlandı', 'İptal'];
 export const PARA = ['TRY', 'EUR', 'USD'];
-export const SA_DURUM = ['Taslak', 'Gönderildi', 'Teyit alındı', 'Kısmi teslim', 'Tamamlandı', 'İptal'];
+export const SA_DURUM = ['Taslak', 'Gönderildi', 'Teyit alındı', 'Kısmi teslim', 'Tamamlandı', 'İptal', 'Onay bekliyor', 'Onaylandı'];
 export const ESLESME = ['Teyit eksik', 'Uygun', 'Uyumsuz'];
 export const BIRIM = ['m²', 'kg', 'adet', 'm', 'L', 'g'];
 export const DEPO = ['-18°C dondurucu', '+4°C soğuk oda', 'Oda sıcaklığı', 'Kimyasal dolabı'];
@@ -112,6 +114,18 @@ export const COC_DURUM = ['Taslak', 'İmzalandı', 'Askıya alındı', 'İptal']
 export const GB_TUR = ['CoC — Uygunluk belgesi', 'SDS / MSDS — Güvenlik bilgi formu', 'CoA — Analiz sertifikası'];
 export const GB_KISA = ['CoC', 'SDS', 'CoA'];
 export const GB_DURUM = ['Doldurulacak', 'Doğrulandı', 'Uygun değil'];
+/** Müşteri ana verisi (schema9.js; QP-SAL-001 §7.2, §11) */
+export const MUSTERI_DURUM = ['Taslak', 'Üst yönetim onayı bekliyor', 'Onaylı', 'Pasif'];
+export const SEKTOR = ['Savunma', 'Havacılık', 'Sanayi', 'Diğer'];
+export const INCOTERMS = ['EXW', 'FCA', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP', 'FAS', 'FOB', 'CFR', 'CIF'];
+/** Onay matrisi, teklif gönderimi, SAT (schema10.js; QP-PUR-002 §6–§8) */
+export const BELGE_TIPI = ['Teklif', 'Satın alma talebi (SAT)', 'Satın alma siparişi (SA)', 'Müşteri', 'İş emri'];
+export const ONAY_KOSUL = ['Her zaman', 'Tutar eşiği (TL) üstü', 'Yeni müşteri / OTL dışı tedarikçi', 'Kritik / güvenlik kritik malzeme', 'Acil alım'];
+export const GONDERIM_KANAL = ['E-posta istemcisi (Outlook taslağı)', 'Outlook bağlantısı (otomatik)', 'Başka kanal (elle)'];
+export const SAT_DURUM = ['Taslak', 'Onay bekliyor', 'Onaylandı', 'Reddedildi', "Kısmen SA'ya dönüştü", "SA'ya dönüştü", 'İptal'];
+export const SAT_KAYNAK = ['Müşteri siparişi', 'İş emri', 'Stok seviyesi', 'Ekipman / kalibrasyon', 'Proje / geliştirme', 'Diğer'];
+/** SA durumları form sırasında (6 = Onay bekliyor, 7 = Onaylandı sonradan eklendi). */
+export const SA_DURUM_SIRA = [0, 6, 7, 1, 2, 3, 4, 5].map(C);
 export const label = (arr: string[], v?: number) => (v == null ? '' : arr[v - 313000000] ?? '');
 export async function remove(set: SetName, id: string): Promise<void> {
   await client.deleteRecordAsync(set, id);
