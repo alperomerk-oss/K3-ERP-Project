@@ -1,0 +1,490 @@
+{
+  "name": "k3_satinalma",
+  "title": "Satın alma siparişleri",
+  "schema": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "x-ms-dataverse-entity": true,
+      "x-ms-dataverse-entityset": "k3_satinalmas",
+      "x-ms-dataverse-primary-id": "k3_satinalmaid",
+      "x-ms-dataverse-primary-name": "k3_sano",
+      "properties": {
+        "createdby": {
+          "type": "string",
+          "title": "Oluşturan",
+          "x-ms-dataverse-attribute": "createdby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "CreatedBy",
+          "x-ms-read-only": true
+        },
+        "createdbyname": {
+          "type": "string",
+          "title": "createdbyname",
+          "x-ms-dataverse-attribute": "createdbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "CreatedByName",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "createdbyyominame": {
+          "type": "string",
+          "title": "createdbyyominame",
+          "x-ms-dataverse-attribute": "createdbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "CreatedByYomiName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "createdon": {
+          "type": "string",
+          "title": "Oluşturma Tarihi",
+          "x-ms-dataverse-attribute": "createdon",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "CreatedOn",
+          "x-ms-read-only": true
+        },
+        "createdonbehalfby": {
+          "type": "string",
+          "title": "Oluşturan (Temsilci)",
+          "x-ms-dataverse-attribute": "createdonbehalfby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "CreatedOnBehalfBy",
+          "x-ms-read-only": true
+        },
+        "createdonbehalfbyname": {
+          "type": "string",
+          "title": "createdonbehalfbyname",
+          "x-ms-dataverse-attribute": "createdonbehalfbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "CreatedOnBehalfByName",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "createdonbehalfbyyominame": {
+          "type": "string",
+          "title": "createdonbehalfbyyominame",
+          "x-ms-dataverse-attribute": "createdonbehalfbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "CreatedOnBehalfByYomiName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "importsequencenumber": {
+          "type": "string",
+          "title": "Alma Sıra Numarası",
+          "x-ms-dataverse-attribute": "importsequencenumber",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "ImportSequenceNumber"
+        },
+        "k3_durum": {
+          "type": "string",
+          "title": "Durum",
+          "x-ms-dataverse-attribute": "k3_durum",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "k3_durum",
+          "enum": [
+            "Taslak",
+            "Gönderildi",
+            "Teyit alındı",
+            "Kısmi teslim",
+            "Tamamlandı",
+            "İptal"
+          ],
+          "x-ms-enum-values": [
+            313000000,
+            313000001,
+            313000002,
+            313000003,
+            313000004,
+            313000005
+          ],
+          "Color": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "c3fe42e0-64f8-f111-a2ce-e4fade0ef69f",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Durum",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "k3_durumname": {
+          "type": "string",
+          "title": "k3_durumname",
+          "x-ms-dataverse-attribute": "k3_durumname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "k3_durumName",
+          "x-ms-read-only": true
+        },
+        "k3_eslesme": {
+          "type": "string",
+          "title": "PO eşleşme kontrolü",
+          "x-ms-dataverse-attribute": "k3_eslesme",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "k3_eslesme",
+          "enum": [
+            "Teyit eksik",
+            "Uygun",
+            "Uyumsuz"
+          ],
+          "x-ms-enum-values": [
+            313000000,
+            313000001,
+            313000002
+          ],
+          "Color": [
+            null,
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "bffe42e0-64f8-f111-a2ce-e4fade0ef69f",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "PO eşleşme kontrolü",
+          "x-ms-optionSetType": "Picklist"
+        },
+        "k3_eslesmename": {
+          "type": "string",
+          "title": "k3_eslesmename",
+          "x-ms-dataverse-attribute": "k3_eslesmename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "k3_eslesmeName",
+          "x-ms-read-only": true
+        },
+        "k3_sano": {
+          "type": "string",
+          "title": "K3 satın alma no",
+          "x-ms-dataverse-attribute": "k3_sano",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_sano",
+          "x-ms-dataverse-primary-name": true,
+          "maxLength": 20
+        },
+        "k3_sartlar": {
+          "type": "string",
+          "title": "Teknik şartlar (CoC/CoA, raf ömrü, flowdown)",
+          "x-ms-dataverse-attribute": "k3_sartlar",
+          "x-ms-dataverse-type": "MemoType",
+          "x-ms-schema-name": "k3_sartlar",
+          "maxLength": 4000
+        },
+        "k3_satinalmaid": {
+          "type": "string",
+          "title": "Satın alma siparişi",
+          "x-ms-dataverse-attribute": "k3_satinalmaid",
+          "x-ms-dataverse-type": "UniqueidentifierType",
+          "x-ms-schema-name": "k3_satinalmaId",
+          "x-ms-dataverse-primary-id": true,
+          "required": true,
+          "x-ms-keyType": "primary"
+        },
+        "k3_siparis": {
+          "type": "string",
+          "title": "İlgili müşteri siparişi",
+          "x-ms-dataverse-attribute": "k3_siparis",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "k3_siparis"
+        },
+        "k3_siparisname": {
+          "type": "string",
+          "title": "k3_siparisname",
+          "x-ms-dataverse-attribute": "k3_siparisname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_siparisName",
+          "x-ms-read-only": true,
+          "maxLength": 20
+        },
+        "k3_tarih": {
+          "type": "string",
+          "title": "SA tarihi",
+          "x-ms-dataverse-attribute": "k3_tarih",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "k3_tarih"
+        },
+        "k3_tedarikci": {
+          "type": "string",
+          "title": "Tedarikçi",
+          "x-ms-dataverse-attribute": "k3_tedarikci",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "k3_tedarikci",
+          "required": true
+        },
+        "k3_tedarikciname": {
+          "type": "string",
+          "title": "k3_tedarikciname",
+          "x-ms-dataverse-attribute": "k3_tedarikciname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_tedarikciName",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "k3_tedarikcisiparisno": {
+          "type": "string",
+          "title": "Tedarikçi sipariş no",
+          "x-ms-dataverse-attribute": "k3_tedarikcisiparisno",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_tedarikcisiparisno",
+          "maxLength": 100
+        },
+        "k3_teyittarihi": {
+          "type": "string",
+          "title": "Teyit tarihi",
+          "x-ms-dataverse-attribute": "k3_teyittarihi",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "k3_teyittarihi"
+        },
+        "k3_teyittekisano": {
+          "type": "string",
+          "title": "Teyitteki K3 SA no",
+          "x-ms-dataverse-attribute": "k3_teyittekisano",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_teyittekisano",
+          "maxLength": 20
+        },
+        "modifiedby": {
+          "type": "string",
+          "title": "Değiştiren",
+          "x-ms-dataverse-attribute": "modifiedby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "ModifiedBy",
+          "x-ms-read-only": true
+        },
+        "modifiedbyname": {
+          "type": "string",
+          "title": "modifiedbyname",
+          "x-ms-dataverse-attribute": "modifiedbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "ModifiedByName",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "modifiedbyyominame": {
+          "type": "string",
+          "title": "modifiedbyyominame",
+          "x-ms-dataverse-attribute": "modifiedbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "ModifiedByYomiName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "modifiedon": {
+          "type": "string",
+          "title": "Değiştirme Tarihi",
+          "x-ms-dataverse-attribute": "modifiedon",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "ModifiedOn",
+          "x-ms-read-only": true
+        },
+        "modifiedonbehalfby": {
+          "type": "string",
+          "title": "Değiştiren (Temsilci)",
+          "x-ms-dataverse-attribute": "modifiedonbehalfby",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "ModifiedOnBehalfBy",
+          "x-ms-read-only": true
+        },
+        "modifiedonbehalfbyname": {
+          "type": "string",
+          "title": "modifiedonbehalfbyname",
+          "x-ms-dataverse-attribute": "modifiedonbehalfbyname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "ModifiedOnBehalfByName",
+          "x-ms-read-only": true,
+          "maxLength": 100
+        },
+        "modifiedonbehalfbyyominame": {
+          "type": "string",
+          "title": "modifiedonbehalfbyyominame",
+          "x-ms-dataverse-attribute": "modifiedonbehalfbyyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "ModifiedOnBehalfByYomiName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "overriddencreatedon": {
+          "type": "string",
+          "title": "Kaydın Oluşturulma Tarihi",
+          "x-ms-dataverse-attribute": "overriddencreatedon",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "OverriddenCreatedOn"
+        },
+        "ownerid": {
+          "type": "string",
+          "title": "Sahip",
+          "x-ms-dataverse-attribute": "ownerid",
+          "x-ms-dataverse-type": "OwnerType",
+          "x-ms-schema-name": "OwnerId",
+          "required": true
+        },
+        "owneridname": {
+          "type": "string",
+          "title": "owneridname",
+          "x-ms-dataverse-attribute": "owneridname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "OwnerIdName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "owneridtype": {
+          "type": "string",
+          "title": "owneridtype",
+          "x-ms-dataverse-attribute": "owneridtype",
+          "x-ms-dataverse-type": "EntityNameType",
+          "x-ms-schema-name": "OwnerIdType",
+          "required": true
+        },
+        "owneridyominame": {
+          "type": "string",
+          "title": "owneridyominame",
+          "x-ms-dataverse-attribute": "owneridyominame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "OwnerIdYomiName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "owningbusinessunit": {
+          "type": "string",
+          "title": "Sahibi Olan Departman",
+          "x-ms-dataverse-attribute": "owningbusinessunit",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "OwningBusinessUnit",
+          "x-ms-read-only": true
+        },
+        "owningbusinessunitname": {
+          "type": "string",
+          "title": "owningbusinessunitname",
+          "x-ms-dataverse-attribute": "owningbusinessunitname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "OwningBusinessUnitName",
+          "x-ms-read-only": true,
+          "required": true,
+          "maxLength": 100
+        },
+        "owningteam": {
+          "type": "string",
+          "title": "Sahibi Olan Takım",
+          "x-ms-dataverse-attribute": "owningteam",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "OwningTeam",
+          "x-ms-read-only": true
+        },
+        "owninguser": {
+          "type": "string",
+          "title": "Sahibi Olan Kullanıcı",
+          "x-ms-dataverse-attribute": "owninguser",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "OwningUser",
+          "x-ms-read-only": true
+        },
+        "statecode": {
+          "type": "string",
+          "title": "Durum",
+          "x-ms-dataverse-attribute": "statecode",
+          "x-ms-dataverse-type": "StateType",
+          "x-ms-schema-name": "statecode",
+          "required": true,
+          "enum": [
+            "Etkin",
+            "Etkin değil"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "4c0da190-64f8-f111-a2ce-e4fade0ef69f",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Durum",
+          "x-ms-optionSetType": "State"
+        },
+        "statecodename": {
+          "type": "string",
+          "title": "statecodename",
+          "x-ms-dataverse-attribute": "statecodename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "statecodeName",
+          "x-ms-read-only": true
+        },
+        "statuscode": {
+          "type": "string",
+          "title": "Durum Açıklaması",
+          "x-ms-dataverse-attribute": "statuscode",
+          "x-ms-dataverse-type": "StatusType",
+          "x-ms-schema-name": "statuscode",
+          "enum": [
+            "Etkin",
+            "Etkin değil"
+          ],
+          "x-ms-enum-values": [
+            1,
+            2
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "560da190-64f8-f111-a2ce-e4fade0ef69f",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Durum Açıklaması",
+          "x-ms-optionSetType": "Status"
+        },
+        "statuscodename": {
+          "type": "string",
+          "title": "statuscodename",
+          "x-ms-dataverse-attribute": "statuscodename",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "statuscodeName",
+          "x-ms-read-only": true
+        },
+        "timezoneruleversionnumber": {
+          "type": "string",
+          "title": "Saat Dilimi Kuralı Sürüm Numarası",
+          "x-ms-dataverse-attribute": "timezoneruleversionnumber",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "TimeZoneRuleVersionNumber"
+        },
+        "utcconversiontimezonecode": {
+          "type": "string",
+          "title": "UTC Dönüştürme Saat Dilimi Kodu",
+          "x-ms-dataverse-attribute": "utcconversiontimezonecode",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "UTCConversionTimeZoneCode"
+        },
+        "versionnumber": {
+          "type": "string",
+          "title": "Sürüm Numarası",
+          "x-ms-dataverse-attribute": "versionnumber",
+          "x-ms-dataverse-type": "BigIntType",
+          "x-ms-schema-name": "VersionNumber",
+          "x-ms-read-only": true
+        }
+      },
+      "required": [
+        "createdbyyominame",
+        "createdonbehalfbyyominame",
+        "k3_satinalmaid",
+        "k3_tedarikci",
+        "modifiedbyyominame",
+        "modifiedonbehalfbyyominame",
+        "ownerid",
+        "owneridname",
+        "owneridtype",
+        "owneridyominame",
+        "owningbusinessunitname",
+        "statecode"
+      ]
+    }
+  }
+}

@@ -1,0 +1,439 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>K3 izlenebilirlik analizi</title>
+<meta name="claude:search" content="Kompozit üretim firması için RFQ'dan sevkiyata izlenebilirlik süreçlerinin analizi ve Power Apps, Dataverse, Power Automate ve Claude ile kurulacak sistemin tasarımı. Süreç zinciri diyagramı, kimlik numaraları, tablo modeli, AS9100 eşleştirmesi, belge tutarsızlıkları ve yol haritası içerir. Teknik analiz raporu, MES ve izlenebilirlik tasarım dokümanı.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a1626);--ink:light-dark(#0f1b2b,#e8eef6);--mut:light-dark(#4a5a6e,#9fb0c4);--line:light-dark(#d9e1ea,#22354d);--sea:#0a2540;--sky:#8fd3ff;--pink:#ff5c8a;--card:light-dark(#f3f7fb,#0f1f33)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1240px;margin:0 auto}
+h1{font-weight:300;font-size:clamp(34px,5vw,52px);line-height:1.05;margin:0 0 14px}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15;margin:0 0 12px;font-weight:700}
+h3{font-size:18px;margin:22px 0 6px}
+p,li{max-width:72ch}
+.hero{background:var(--sea);color:#fff}
+.hero p{color:#cfe6f7;font-size:17px}
+.hero .lead{font-size:19px;color:#fff}
+.dark{background:var(--sea);color:#e8eef6}
+.dark p,.dark li{color:#cfe6f7}
+.nav{display:flex;gap:8px;overflow-x:auto;padding:10px max(5vw,16px);background:light-dark(#eaf3fb,#0d1d31);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+.nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:8px 12px;border-radius:20px;background:var(--bg);border:1px solid var(--line)}
+.nav a:focus-visible,.nav a:hover{border-color:var(--pink)}
+figure{margin:18px 0 0}
+figcaption{font-size:14px;color:inherit;opacity:.8;margin-top:8px}
+.scroll{overflow-x:auto}
+svg{display:block}
+.chain{min-width:880px;width:100%;height:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;vertical-align:top;padding:9px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:700;background:var(--card)}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.92em;background:var(--card);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.dark code{background:#12314f;color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;margin-top:16px}
+.box{background:var(--card);border-radius:10px;padding:16px 18px}
+.box h3{margin-top:0}
+.dark .box{background:#0f3050}
+.steps{list-style:none;padding:0;margin:16px 0 0;display:grid;gap:10px}
+.steps li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;max-width:none;background:var(--card);border-radius:10px;padding:14px}
+.steps b.n{width:40px;height:40px;border-radius:50%;background:var(--sea);color:#fff;display:grid;place-items:center;font-size:16px}
+.dark .steps li{background:#0f3050;color:#fff}
+.dark .steps li p{color:#cfe6f7}
+.dark .steps b.n{background:#8fd3ff;color:#0a2540}
+.dark .box h3,.dark .steps li b{color:#fff}
+.dark .tag{background:#12314f;color:#cfe6f7;border:1px solid #2b5a85}
+.tag{display:inline-block;font-size:13px;padding:2px 8px;border-radius:12px;background:light-dark(#dff1ff,#12314f);margin:2px 4px 2px 0}
+.warn{border-left:4px solid var(--pink);padding:10px 14px;background:light-dark(#fff0f4,#2a1426);border-radius:6px;margin:10px 0}
+.big{font-size:clamp(30px,4vw,44px);font-weight:300;line-height:1;color:var(--pink)}
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:16px;margin-top:20px}
+.kpi div{border-top:2px solid var(--sky);padding-top:10px}
+.kpi span{display:block;font-size:14px;color:#cfe6f7}
+.bars{display:grid;gap:8px;margin-top:14px}
+.bar{display:grid;grid-template-columns:150px minmax(0,1fr);gap:10px;align-items:center;font-size:14px}
+.bar i{display:block;height:26px;border-radius:4px;background:var(--sky);color:#0a2540;font-style:normal;padding:3px 8px;white-space:nowrap;overflow:hidden}
+.small{font-size:14px;color:var(--mut)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:700}.stack td:empty{display:none}.bar{grid-template-columns:110px minmax(0,1fr)}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band hero"><div class="in">
+<h1>K3 izlenebilirlik sistemi: süreç analizi ve Power Apps tasarımı</h1>
+<p class="lead">Amaç tek bir şey: bir ürün ID'si girildiğinde o parçanın teklifine, müşteri PO'suna, kullanılan hammadde lotlarına, tedarikçi sertifikasına, kür eğrisine, kalite kararına ve sevkiyatına tek ekrandan ulaşmak. Bunu ileri ve geri yönde yapabilmek AS9100 8.5.2'nin özüdür.</p>
+<p>Bu analiz K3_QMS_Guncel klasöründeki 313 Word/Excel belgesine, FR-MFG-006 izlenebilirlik eşleştirme dosyasına, gerçek kayıtlara (IE-2026-005 BPREG, PO-2026-007, mal kabul formları) ve 9 Aralık 2026 tarihli ekip toplantısına dayanır. Örnek numaraların çoğu belgelerdeki temsili verilerdir.</p>
+<figure>
+<div class="scroll">
+<svg class="chain" viewBox="0 0 1180 330" role="img" aria-label="Müşteri, K3 ve tedarikçi satırlarında 11 adımlı izlenebilirlik zinciri ve adımlar arasındaki kimlik bağlantıları">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#8fd3ff"/></marker></defs>
+<g font-size="12" fill="#cfe6f7">
+<text x="0" y="52">MÜŞTERİ</text><text x="0" y="168">K3</text><text x="0" y="288">TEDARİKÇİ</text>
+</g>
+<g id="cust"></g><g id="k3"></g><g id="sup"></g><g id="links"></g>
+</svg>
+</div>
+<figcaption>Üç satırlı zincir (FR-MFG-006 "11_Adim_Zincir" sekmesi). Müşteri satırında kendi numaraları, K3 satırında iç numaralar, tedarikçi satırında tedarikçinin sipariş no'su ve üretici lotu. 4. ve 9. adım aynı ürün ID'dir. Pembe bağlantı PO eşleşme kontrolünü gösterir: tedarikçi teyidinde yazan K3 satın alma no, K3'ün verdiği SA no ile eşit olmalı.</figcaption>
+</figure>
+</div></header>
+
+<nav class="nav" aria-label="Bölümler">
+<a href="#ozet">Özet</a><a href="#surec">11 adım</a><a href="#kimlik">Numaralar</a><a href="#lot">Lot kavramları</a><a href="#kapi">Kapılar</a><a href="#iz">Örnek iz</a><a href="#toplanti">Toplantı</a><a href="#bosluk">Açık noktalar</a><a href="#mimari">Mimari</a><a href="#tablolar">Tablolar</a><a href="#ekran">Ekranlar</a><a href="#makine">Makineler</a><a href="#claude">Claude</a><a href="#as9100">AS9100</a><a href="#yol">Yol haritası</a><a href="#karar">Kararlar</a>
+</nav>
+
+<section class="band" id="ozet"><div class="in">
+<h2>Özet: sistem bugün Excel ve Word üzerinde tasarlanmış, ERP'ye taşınmayı bekliyor</h2>
+<p>K3'ün kalite ekibi izlenebilirlik kurallarını belge düzeyinde çok ayrıntılı tanımlamış. Numara biçimleri, lot kuralları, hurda/ikame ve yeniden işleme mantığı, parent-child ilişkisi ve PO eşleşme kontrolü belgelerde yazılı. Bu kurallar bugün bir Excel dosyası (FR-MFG-006) ve Word formlarıyla yürütülüyor. Belgeler bunun sınırını açıkça yazıyor: dosya çok kullanıcılı kilit sağlamıyor, numaralar elle veriliyor, "kurulu olmayan ERP kontrol sayılmaz".</p>
+<p>Bizim işimiz yeni süreç icat etmek değil. Yazılı kuralları Dataverse'te zorunlu ilişkilere ve iş kurallarına, formları da mobil ekranlara çevireceğiz. Böylece numaraları sistem verecek, eşleşmeleri sistem kontrol edecek, raporu da sistem üretecek.</p>
+<div class="grid">
+<div class="box"><h3>Ne izleniyor</h3><p>Müşteri → teklif → sipariş → ürün ID → satın alma → mal kabul → hammadde lotu → iş emri ve kür çevrimi → kalite → sevkiyat ve CoC.</p></div>
+<div class="box"><h3>Kim kullanacak</h3><p>Yaklaşık 10 kişi: operasyon/satış, satın alma, depo, üretim operatörleri, kalite, yönetim. Operatör ve depo ekranları telefon ve tablette çalışmalı.</p></div>
+<div class="box"><h3>En kritik kural</h3><p>Her fiziksel parçanın tek ve değişmeyen bir ürün ID'si var: <code>MMM-LLL-PPP-AAA</code>. Bu ID sipariş anında tahsis edilir ve sevkiyata kadar aynı kalır.</p></div>
+</div>
+</div></section>
+
+<section class="band dark" id="surec"><div class="in">
+<h2>11 adım sade dille: her adım bir numara üretir ve bir öncekine bağlanır</h2>
+<p>Zincirin mantığı: her adımda yeni bir kayıt açılıyor, bu kayıt kendinden önceki kaydın numarasını taşıyor. Zincir bir yerde koparsa iz kaybolur.</p>
+<ol class="steps" id="steps"></ol>
+</div></section>
+
+<section class="band" id="kimlik"><div class="in">
+<h2>Numaralar: hangi kimlik ne zaman, kim tarafından verilir</h2>
+<p>Karışıklığın çoğu buradan çıkıyor: müşterinin numaraları, K3'ün numaraları ve tedarikçinin numaraları ayrı alanlarda tutulmalı, birbirinin yerine yazılmamalı.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Kimlik</th><th>Biçim / örnek</th><th>Ne zaman, kim</th><th>Kaynak belge</th></tr></thead><tbody id="ids"></tbody></table></div>
+<div class="warn"><b>Ürün ID'nin anlamı:</b> <code>001-002-000-015</code> = müşteri 001 (TCI), bu müşteriye açılmış 2. K3 üretim lotu (yani 2. sipariş), iç parça 000 (ana ürün; alt bileşenler 001, 002…), bu partideki 15. fiziksel adet. Lot sayacı müşteri bazında hiç sıfırlanmaz. İptal edilen numara tekrar verilmez. 999'da başa dönülmez.</div>
+</div></section>
+
+<section class="band" id="lot"><div class="in">
+<h2>Dört ayrı "lot" var. Bunları ayırmak, veri modelinin yarısını çözer</h2>
+<div class="grid" id="lots"></div>
+<p class="small">Kaynak: FR-MFG-006 Kurallar_Revizyon sekmesi, FR-LOG-010 Kullanım sekmesi, QP-MFG-003 r04 §3.</p>
+</div></section>
+
+<section class="band dark" id="kapi"><div class="in">
+<h2>G1–G5 kapıları: üretim, onay olmadan bir sonraki aşamaya geçemez</h2>
+<p>Kapılar Power Apps'te durum geçişi olacak. Kapının onayı yoksa sonraki ekranın "Başlat" düğmesi kilitli kalır. Sistemin denetimde en çok işe yarayacak özelliği budur.</p>
+<div class="grid" id="gates"></div>
+<div class="warn" style="background:#2a1426;color:#ffd6e0">Belgeler arasında fark var: QP-MFG-001 G3'ü "ilk üretim kabulü / FAI" olarak, FR-MFG-001-01 ise "iş emri ve lot/seri izlenebilirliği açık" olarak tanımlıyor. Kodlamadan önce kalite ekibiyle tek tanımda anlaşılmalı.</div>
+</div></section>
+
+<section class="band" id="iz"><div class="in">
+<h2>Örnek iz: müşteri bir seri numarası bildirdiğinde sistem ne göstermeli</h2>
+<p>Bu senaryo izlenebilirlik belgesinde (K3_PO_Izlenebilirlik_Haritasi) çalışılmış örnektir. 24 adetlik bir sipariş iki iş emrine, iki ürün lotuna ve iki kısmi sevkiyata bölünmüş.</p>
+<div class="grid">
+<div class="box"><h3>Geriye izleme (ürün → kaynak)</h3><p><code>K3-26-000107</code> → paket listesi PL-2026-0011 / CoC-2026-0011 → LOT-2026-0041 → iş emri IE-2026-0041 → prepreg PP-A261010 ve kaplama CT-261020 → mal kabul IQC-2026-0031/0033 → tedarikçi sertifikası SUP-CoC-A101/C103. Aynı iş emrinden kür kaydı CURE-2026-0041, reçete revizyonu, operatör, ekipman ve muayene kayıtlarına ulaşılır.</p></div>
+<div class="box"><h3>İleriye izleme (kaynak → ürün)</h3><p>Tedarikçi PP-A261010 lotunda sorun bildirdi → bu lotun bütün tüketim satırları aranır → IE-2026-0041 ve 12 seri bulunur → 10'u SHP-2026-0011'de, 2'si SHP-2026-0012'de. Stokta kalan 22 m² da bloke edilir. Arama tek müşteriyle sınırlı kalmaz: aynı lot başka siparişlerde de kullanılmış olabilir.</p></div>
+<div class="box"><h3>Miktar mutabakatı</h3><p>Her prepreg lotu: 50 m² giriş = 24 m² kullanım + 4 m² fire + 22 m² stok. Sipariş: 24 adet = 12 + 12 üretim = 10 + 14 sevkiyat. Sistem bu denklemleri otomatik kontrol etmeli: tutmayan iş emri kapanmamalı.</p></div>
+</div>
+</div></section>
+
+<section class="band dark" id="toplanti"><div class="in">
+<h2>Toplantıdan çıkanlar</h2>
+<p>9 Aralık 2026 ekip görüşmesi (36 dakika). Aşağıda yalnız işle ilgili kararlar ve bilgiler var.</p>
+<div class="grid">
+<div class="box"><h3>İlk iki ekran: teklif ve mal kabul</h3><p>Sürecin en net kısımları bunlar, geliştirme buradan başlayacak. Üretim ve kalite kısmı, sahada sürecin dinlenmesinden sonra ele alınacak. Ekip, mal kabule gelindiğinde işin yaklaşık yarısının bitmiş olacağını, ama asıl önemli kısmın üretim ve kalite olduğunu vurguladı.</p></div>
+<div class="box"><h3>İlk barkod mal kabulde basılır</h3><p>Malın "seceresi" mal kabulde başlar. Burada etiket/barkod basılır. Etikette müşteri kodu, parça kodu, lot numarası ve lot içindeki kaçıncı parça olduğu yer alır. Bu bilgi, ürün ID yapısıyla (MMM-LLL-PPP-AAA) aynıdır.</p></div>
+<div class="box"><h3>Her şey mobil uyumlu</h3><p>Canvas uygulama baştan telefon/duyarlı (responsive) düzende açılmalı. Masaüstü düzeninde başlanırsa sonradan uyarlamak zor olur.</p></div>
+<div class="box"><h3>Ekranlar sahadaki çalışana göre</h3><p>Girişi üretimdeki çalışanlar yapacak, sektör hata kabul etmiyor. Bu yüzden ekranlarda serbest metin yerine düğme ve seçim olmalı. Saat elle girilmemeli; örneğin "soğuk odadan çıktı" düğmesine basınca zaman otomatik kaydedilmeli. Barkod okutma esas olmalı.</p></div>
+<div class="box"><h3>Kayıpsız kayıt</h3><p>Sistem kural koymaktan çok, olanı şeffaf ve eksiksiz kaydetmeli. Prepreg rulosunun -18°C odadan çıkıp kaç dakika dışarıda kaldığı bile izlenmeli (out-time). Geçmişe dönük veriye her an ulaşılabilmeli.</p></div>
+<div class="box"><h3>Genişletilebilir tasarım</h3><p>Sipariş üzerine, düşük adetli, yüksek değerli üretim yapılıyor. Yeni istasyonlar ve 3–4 yeni üretim yöntemi eklenebilir. Rota, operasyon ve ekipman sabit kodlanmamalı, tablodan tanımlanmalı.</p></div>
+<div class="box"><h3>Bugünkü üretim akışı</h3><p>Soğuk odadan prepreg alınır → yerleşim (nesting) → ply cutter'da kesim → iki presten birinde kalıplama → trim / CNC → zımpara ve boyahane → yüzey bitirme. İkinci yöntemde kürleme otoklavda yapılır. El yatırma ve infüzyon da mümkün. İki pres sıralı değil, birbirinden bağımsız çalışıyor.</p></div>
+<div class="box"><h3>Neden acil</h3><p>Üretim daha yeni başlıyor: henüz lot çıkmadı, son makine geliyor. Roketsan ve TCI (THY kabin içi) gibi müşteriler izlenebilirliğin bir sistemden gösterilmesini istiyor. Sistem hazır olmadan nitelendirme için müşteri çağrılamıyor. Oturmuş eski bir düzen yok, süreç bizim tasarımımıza göre şekillenecek.</p></div>
+<div class="box"><h3>Lisans ve maliyet</h3><p>Plan: yaklaşık 5 Premium (tam) lisans, diğer kullanıcılar için uygulama başı ya da kullandıkça öde. Canlıya geçene kadar lisans gerekmiyor. Karşılaştırma için alınan SAP teklifi yaklaşık 120 bin € lisans ve 200 bin € proje.</p></div>
+<div class="box"><h3>Sonraki adımlar</h3><p>Çarşamba Dilovası'nda saha ziyareti. Ardından 3–4 gün içinde süreç dokümante edilecek. İkinci ziyarette "doğru mu?" diye teyit alınacak, bu arada ilk ekranlar gösterilecek. Ayrıca ileride paralel, basit bir depo/stok yönetimi işi gelebilir (kesin değil).</p></div>
+</div>
+</div></section>
+
+<section class="band" id="bosluk"><div class="in">
+<h2>Belgelerdeki tutarsızlıklar: kodlamadan önce kalite ekibiyle netleşmeli</h2>
+<p>Sistem kuralları sertleştirecek. Bu yüzden belgelerdeki her belirsizlik yazılımda ya hata ya da kilit olarak ortaya çıkar. Belgeleri karşılaştırırken bulduklarım:</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Konu</th><th>Ne gördüm</th><th>Önerilen karar</th></tr></thead><tbody id="gaps"></tbody></table></div>
+</div></section>
+
+<section class="band dark" id="mimari"><div class="in">
+<h2>Mimari: Dataverse tek doğru kaynak, iki uygulama yüzü, akışlar ve Claude yan katmanda</h2>
+<figure>
+<div class="scroll">
+<svg viewBox="0 0 1000 400" style="min-width:760px;width:100%;height:auto" role="img" aria-label="Kullanıcı uygulamaları Dataverse'e yazar; Power Automate numara verir ve kontrol eder; makine verisi SharePoint ve Azure üzerinden gelir; Claude yalnız okur ve önerir">
+<defs><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#8fd3ff"/></marker></defs>
+<g font-size="13" fill="#fff" text-anchor="middle">
+<rect x="20" y="20" width="270" height="70" rx="8" fill="#0f3050" stroke="#8fd3ff"/><text x="155" y="50">Model-driven uygulama</text><text x="155" y="70" fill="#cfe6f7" font-size="12">ofis: satış, satın alma, kalite</text>
+<rect x="20" y="110" width="270" height="70" rx="8" fill="#0f3050" stroke="#8fd3ff"/><text x="155" y="140">Canvas mobil uygulama</text><text x="155" y="160" fill="#cfe6f7" font-size="12">operatör, depo, barkod/QR</text>
+<rect x="20" y="200" width="270" height="70" rx="8" fill="#0f3050" stroke="#8fd3ff"/><text x="155" y="230">Power BI</text><text x="155" y="250" fill="#cfe6f7" font-size="12">KPI ve izlenebilirlik raporları</text>
+<rect x="380" y="90" width="240" height="160" rx="10" fill="#ff5c8a"/><text x="500" y="150" font-size="16" fill="#0a2540" font-weight="700">Dataverse</text><text x="500" y="172" fill="#0a2540" font-size="12">ilişkiler, roller, audit</text><text x="500" y="190" fill="#0a2540" font-size="12">alternate key = iş numaraları</text>
+<rect x="710" y="20" width="270" height="70" rx="8" fill="#0f3050" stroke="#8fd3ff"/><text x="845" y="50">Power Automate</text><text x="845" y="70" fill="#cfe6f7" font-size="12">numara, eşleşme, onay, uyarı</text>
+<rect x="710" y="110" width="270" height="70" rx="8" fill="#0f3050" stroke="#8fd3ff"/><text x="845" y="140">SharePoint</text><text x="845" y="160" fill="#cfe6f7" font-size="12">CoC, çizim, DAQ CSV dosyaları</text>
+<rect x="710" y="200" width="270" height="70" rx="8" fill="#0f3050" stroke="#8fd3ff"/><text x="845" y="230">Azure Function</text><text x="845" y="250" fill="#cfe6f7" font-size="12">makine API'leri ve Claude köprüsü</text>
+<rect x="710" y="310" width="125" height="60" rx="8" fill="#0f3050" stroke="#8fd3ff"/><text x="772" y="345">Claude API</text>
+<rect x="855" y="310" width="125" height="60" rx="8" fill="#0f3050" stroke="#8fd3ff"/><text x="917" y="335">DAQ, pres,</text><text x="917" y="352">şartlandırıcı</text>
+</g>
+<g stroke="#8fd3ff" stroke-width="1.6" fill="none" marker-end="url(#a2)">
+<path d="M290 55 L380 120"/><path d="M290 145 L380 160"/><path d="M380 210 L290 235"/>
+<path d="M620 130 L710 60"/><path d="M710 145 L620 160"/><path d="M710 235 L620 205"/>
+<path d="M800 270 L775 310"/><path d="M917 310 L880 270"/>
+</g>
+<g font-size="11" fill="#cfe6f7"><text x="300" y="80">yazar</text><text x="300" y="168">yazar</text><text x="300" y="240">okur</text><text x="640" y="80">tetikler</text><text x="640" y="150">dosya linki</text><text x="640" y="232">yazar / okur</text><text x="720" y="300">soru-cevap</text><text x="900" y="296">veri</text></g>
+</svg>
+</div>
+<figcaption>Kullanıcılar yalnız Dataverse'e yazar. Numara üretimi ve eşleşme kontrolleri sunucu tarafında yapılır, ekrandaki formül hesabına güvenilmez. Claude yalnız okur, analiz eder ve önerir; kayıt açma ve onay her zaman yetkili kullanıcıda kalır.</figcaption>
+</figure>
+<div class="grid">
+<div class="box"><h3>Neden iki uygulama</h3><p>Ofis tarafında onlarca alanlı formlar ve listeler var. Model-driven uygulama bunları hızlı ve güvenli verir, telefonda da açılır. Operatör ve depo ise büyük düğme, QR okutma ve az alan ister: tablet/telefon için ayrı bir Canvas uygulaması.</p></div>
+<div class="box"><h3>Numaralar sunucuda verilir</h3><p>Ürün ID, iş emri, HM lotu, IQC gibi numaraları bir "sayaç" tablosundan, Dataverse eklentisi ya da tek kanallı (concurrency 1) bir Power Automate akışıyla veririz. Belgedeki "tek yetkili düzenleyici, son + 1" kuralı böylece otomatik uygulanır. <code>CountRows()+1</code> kullanılmaz.</p></div>
+<div class="box"><h3>Silme yok, ters kayıt var</h3><p>Hurda kayıt silinmez, onaylı hareket düzeltilmez. Hata olduğunda ters hareket açılır (FR-LOG-010 kuralı). Dataverse'te silme yetkisini rollerden kaldırıyor, kritik tablolarda audit'i açıyoruz.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="tablolar"><div class="in">
+<h2>Dataverse tabloları: her biri bugünkü bir formun karşılığı</h2>
+<p>Önek olarak <code>k3_</code> öneriyorum. Her tabloda Dataverse GUID'i birincil anahtar; kullanıcıların gördüğü iş numarası benzersiz alternatif anahtar (alternate key). Grupları faz sırasına göre dizdim.</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Tablo</th><th>İş numarası</th><th>Ana ilişkiler</th><th>Karşılığı olan form</th></tr></thead><tbody id="tbl"></tbody></table></div>
+<h3>İki kritik bağlantı tablosu</h3>
+<p><b>MaterialMovement (HMH):</b> giriş, üretime çıkış, iade ve fire hareketlerinin her biri ayrı satırdır. Her satırda HM lotu, iş emri, hedef ürün ID'leri ve miktar bulunur. Stok bakiyesi bu satırların toplamından hesaplanır. İleri/geri izleme sorgusunun kalbi bu tablodur.</p>
+<p><b>CycleProduct:</b> bir kür çevrimine (CY) giren ürün ID'lerini tutar. Bir otoklav çevriminde birden fazla iş emrinin parçası olabilir. Belge, ortak çevrimin ana kaydının tek bir iş emrinde tutulmasını istiyor; diğer iş emirleri bu kayda referans verir.</p>
+</div></section>
+
+<section class="band dark" id="ekran"><div class="in">
+<h2>Ekranlar: telefonda çalışacak olanlar önce tasarlanmalı</h2>
+<div class="grid" id="screens"></div>
+</div></section>
+
+<section class="band" id="makine"><div class="in">
+<h2>Makineler: bugün API'den önce dosya ve tablo var, entegrasyon buna göre aşamalı yapılmalı</h2>
+<p>Ekipman listesine (FR-QUA-001-01 r04) göre üretimde veri üretebilecek başlıca cihazlar şunlar. Bugün kür verisi DAQ'ta CSV dosyası olarak toplanıyor; iş emrine yalnız dosya adı yazılıyor (SOP-MFG-007).</p>
+<div class="scroll"><table class="stack"><thead><tr><th>Cihaz</th><th>ID</th><th>Ne verir</th><th>Olası bağlantı</th></tr></thead><tbody id="mach"></tbody></table></div>
+<div class="grid">
+<div class="box"><h3>Aşama 1: dosya bağlama</h3><p>Operatör çevrim sonunda DAQ CSV'sini mobil ekrandan yükler. Dosya SharePoint'e gider, CY kaydına bağlanır. Bir akış min/maks sıcaklığı, kür süresini ve ısıtma hızını hesaplayıp reçete limitleriyle karşılaştırır.</p></div>
+<div class="box"><h3>Aşama 2: otomatik toplama</h3><p>DAQ bilgisayarındaki kayıt klasörünü bir ağ geçidi (on-premises data gateway) ya da küçük bir servis izler. Yeni dosya geldikçe otomatik yüklenir. Kalıp şartlandırıcı ve pres için üretici protokolü (Modbus/OPC UA/RS-485) araştırılır.</p></div>
+<div class="box"><h3>Aşama 3: canlı izleme</h3><p>Sürekli veri (sıcaklık, basınç, durum) Azure IoT Hub ya da Fabric Real-Time'a gider, Dataverse'e gitmez. Dataverse'e yalnız çevrim özeti, alarm ve duruş olayları yazılır. Aşınma ve bakım sayaçları bu özetlerden beslenir.</p></div>
+</div>
+</div></section>
+
+<section class="band dark" id="claude"><div class="in">
+<h2>Claude bağlantısı: okuyan ve açıklayan bir asistan, onaylayan değil</h2>
+<p>Önerdiğim yol: Power Apps → özel bağlayıcı (custom connector) → Azure Function → Claude API. API anahtarı Azure Key Vault'ta durur, uygulamaya ve kullanıcıya hiç gelmez. Function, soruyu soran kullanıcının yetkisiyle Dataverse'ten veri çeker ve Claude'a araç (tool use) olarak sunar. Böylece Claude yalnız o kullanıcının görmeye yetkili olduğu kayıtları görür.</p>
+<div class="grid">
+<div class="box"><h3>İlk araçlar</h3><p><code>izle_geriye(ürün_id)</code>, <code>izle_ileriye(hm_lot)</code>, <code>po_eslesme_bul()</code>, <code>is_emri_ozet(ie)</code>, <code>kur_egrisi_ozet(cy)</code>, <code>ncr_listele(tarih)</code>.</p></div>
+<div class="box"><h3>Örnek sorular</h3><p>"PP-A261010 lotu nerelerde kullanıldı?" · "Teyidi eksik satın alma siparişlerini listele" · "Bu ayın FPY ve hurda oranı nedir, hangi operasyonda yoğunlaşıyor?" · "IE_2026_0041_00 kapanışa hazır mı, eksik kayıt var mı?"</p></div>
+<div class="box"><h3>Sınırlar</h3><p>Claude kayıt değiştirmez, kalite kararı vermez, kapı açmaz. Önerdiği NCR veya rapor taslağını kullanıcı inceler ve kendisi kaydeder. Sohbet kayıtları da denetim izine yazılır.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="as9100"><div class="in">
+<h2>AS9100 eşleştirmesi: denetçi neyi soracak, sistem neyle cevap verecek</h2>
+<div class="scroll"><table class="stack"><thead><tr><th>Madde</th><th>Denetçinin beklediği</th><th>Sistemdeki karşılığı</th></tr></thead><tbody id="as"></tbody></table></div>
+<p class="small">Dış denetimde açılan üç minör bulgunun ikisi (kalibrasyon kayıtlarının boş olması ve eğitim/yetkinlik kaydı) tam bu sistemin çözeceği türden: yapı var ama veri girilmemiş. Ekipman listesinde 133 cihazdan yalnız 8'inin kalibrasyonu geçerli görünüyor, 69'unda karar eksik.</p>
+</div></section>
+
+<section class="band dark" id="yol"><div class="in">
+<h2>Yol haritası: önce izlenebilirlik omurgası, sonra makine ve yapay zekâ</h2>
+<div class="bars" id="road"></div>
+<div class="grid" id="phases"></div>
+</div></section>
+
+<section class="band" id="karar"><div class="in">
+<h2>Başlamadan önce verilmesi gereken kararlar</h2>
+<ol id="decisions"></ol>
+<p class="small">Hazırlayan: geliştirme ekibi için analiz taslağı, 15.12.2026. Kaynak belgelerin çoğu "onay bekliyor" durumunda; bu sayfa onları değiştirmez, yalnız yazılıma çevrilmesini planlar.</p>
+</div></section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id);
+
+// chain svg
+const steps=[
+ ['RFQ','RFQ-7845','TKL…-r00 açılışı',''],
+ ['Teklif','','TKL-00126110601-r00',''],
+ ['Sipariş','MPO-7845 / 10','00126110601',''],
+ ['Ürün ID','C-ASM-100','001-001-000-001',''],
+ ['Satın alma','','SA-2026-0088','SUP-SO-615'],
+ ['Mal kabul','','IQC-2026-0031','SUP-SO-615'],
+ ['HM lotu','','HM-2026-0031','PP-A261010'],
+ ['İş emri','','IE_2026_0041_00',''],
+ ['Ürün ID','','001-001-000-001',''],
+ ['Kalite','','FQC-2026-0041',''],
+ ['Sevkiyat','','SHP-2026-0011',''],
+];
+const X=i=>95+i*98, W=90;
+let c='',k='',s='',l='';
+steps.forEach((t,i)=>{
+ const x=X(i);
+ k+=`<rect x="${x}" y="130" width="${W}" height="62" rx="6" fill="#0f3050" stroke="#8fd3ff"/><text x="${x+W/2}" y="150" text-anchor="middle" font-size="12" fill="#fff" font-weight="700">${i+1} ${esc(t[0])}</text><text x="${x+W/2}" y="172" text-anchor="middle" font-size="9.5" fill="#cfe6f7">${esc(t[2])}</text>`;
+ if(t[1]) c+=`<rect x="${x}" y="22" width="${W}" height="46" rx="6" fill="none" stroke="#cfe6f7" stroke-dasharray="3 3"/><text x="${x+W/2}" y="50" text-anchor="middle" font-size="10" fill="#cfe6f7">${esc(t[1])}</text><line x1="${x+W/2}" y1="68" x2="${x+W/2}" y2="128" stroke="#cfe6f7" stroke-dasharray="2 3"/>`;
+ if(t[3]) s+=`<rect x="${x}" y="255" width="${W}" height="46" rx="6" fill="none" stroke="#cfe6f7" stroke-dasharray="3 3"/><text x="${x+W/2}" y="283" text-anchor="middle" font-size="10" fill="#cfe6f7">${esc(t[3])}</text><line x1="${x+W/2}" y1="193" x2="${x+W/2}" y2="253" stroke="#cfe6f7" stroke-dasharray="2 3"/>`;
+ if(i<10) l+=`<line x1="${x+W}" y1="161" x2="${x+98}" y2="161" stroke="#8fd3ff" stroke-width="1.5" marker-end="url(#ar)"/>`;
+});
+l+=`<path d="M${X(4)+W/2} 301 Q ${X(4)+W/2} 322 ${X(4)+70} 322 L ${X(4)+90} 322" stroke="#ff5c8a" fill="none" stroke-width="2"/><text x="${X(4)+95}" y="326" font-size="11" fill="#ff5c8a">PO eşleşme: teyitteki K3 SA no = SA-2026-0088 → UYGUN</text>`;
+l+=`<path d="M${X(3)+W/2} 128 Q ${(X(3)+X(8))/2+W/2} 92 ${X(8)+W/2} 128" stroke="#ff5c8a" fill="none" stroke-width="2" stroke-dasharray="5 4"/><text x="${(X(3)+X(8))/2+W/2}" y="104" text-anchor="middle" font-size="11" fill="#ff5c8a">aynı ID: 4 = 9</text>`;
+$('cust').innerHTML=c;$('k3').innerHTML=k;$('sup').innerHTML=s;$('links').innerHTML=l;
+
+const st=[
+ ['Talep / RFQ','Müşteri parça, miktar, teknik veri ve termin ister. RFQ alındığı yazılı teyit edilir; teknik, kalite (FAI, NADCAP), kapasite ve ITAR/EAR değerlendirmesi yapılır.','Ops. sorumlusu','QP-SAL-001 §6; FR-SAL-002-01; FR-SAL-001-01'],
+ ['Teklif','K3 teklif numarası açılır. Fiyat ya da kapsam değişirse revizyon r00 → r01 olur; ana numara aynı kalır. Teklif geçerliliği 30 gün.','Ops. + üst yönetim','FR-SAL-001-04'],
+ ['Sipariş / sözleşme','Müşteri PO\'su gelir. K3 iç sipariş numarası açılır ve kabul edilen teklif revizyonuna bağlanır. Sözleşme gözden geçirilir. G1 kapısı.','Operasyonlar müdürü','FR-SAL-001-07; FR-SAL-001-01'],
+ ['Parçaya ID tahsisi','Siparişteki her fiziksel adet için ürün ID üretilir. Montajda alt parçalar parent kayıt no ile üst ürüne bağlanır. Lot numarası müşteri sayacından +1 alınır.','Operasyonlar müdürü','FR-MFG-006 Siparis_Lot, Urun_Kaydi'],
+ ['Satın alma','Malzeme için tedarikçiye SA/PO açılır; satır bazında şartname, CoC/CoA ve raf ömrü şartı aktarılır. Tedarikçi teyidinde K3 SA numarasını yazmalıdır.','Satın alma','FR-PUR-002-01; QP-PUR-002'],
+ ['Mal kabul','Gelen malzeme irsaliye, CoC ve fiziksel etiketle karşılaştırılır. Kabul, şartlı kabul veya ret verilir. Şartlı kabul üretimde kullanım izni değildir.','Depo + kalite','FR-QMS-006; FR-LOG-003'],
+ ['Hammadde lotu','Her üretici lotuna bir K3 HM lotu verilir. Raf ömrü ve out-time (dondurucudan çıkış süresi) izlenir. Her çıkış, iade ve fire ayrı hareket satırı olur.','Depo','FR-LOG-010; FR-LOG-009'],
+ ['İş emri','Rota, talimat revizyonları, malzeme satırları ve kür çevrimi (C1–C2) aynı iş emrinde toplanır. Operatör her adımı imzalar. G2 olmadan başlanmaz.','Planlama + üretim','FR-MFG-001; QP-MFG-001 §5–6'],
+ ['Ürün ID (üretim çıkışı)','4. adımda verilen ID fiziksel parçaya işaretlenir. Yeniden işlemede ID aynı kalır; hurdaya ayrılan parçanın yerine yeni ID açılır ve eskisine bağlanır.','Üretim + kalite','QP-MFG-003; WI-MFG-001-12'],
+ ['Kalite','Ara muayene, kür eğrisi, NDT, boyutsal kontrol, FAI ve final muayene yapılır. Uygunsuzlukta NCR açılır. G5 serbest bırakma kararını yetkili kalite verir.','Kalite','FR-QMS-007; FR-QMS-002; FR-QMS-009'],
+ ['Sevkiyat','CoC düzenlenir, paket listesinde lot ve seri ayrı satırlarda yazılır, müşteri PO/kalem bağlantısı korunur. Kısmi sevkiyat normaldir.','Lojistik + kalite','FR-QMS-013; FR-LOG-005; FR-LOG-006'],
+];
+$('steps').innerHTML=st.map((r,i)=>`<li><b class="n">${i+1}</b><div><b>${esc(r[0])}</b><p style="margin:4px 0">${esc(r[1])}</p><span class="tag">${esc(r[2])}</span><span class="tag">${esc(r[3])}</span></div></li>`).join('');
+
+const ids=[
+ ['Müşteri kodu','3 hane: 001 TCI, 002 Baykar, 013 Omnitech, 039 BPREG','Bir kez atanır','MK.xlsx'],
+ ['K3 iç sipariş no','MMMYYAAGGSS → 01326110501','Sipariş kabulünde; Ops. müdürü','İzlenebilirlik adımları r00'],
+ ['Teklif','TKL-MMMYYAAGGSS-rXX','Teklif açılışında','FR-SAL-001-04'],
+ ['Müşteri PO / kalem','Müşterinin numarası aynen: MPO-7845 / 10','Müşteri verir','FR-SAL-001-07'],
+ ['Ürün ID','MMM-LLL-PPP-AAA → 001-001-000-001','Sipariş aşamasında; tek yetkili','QP-MFG-003; FR-MFG-006'],
+ ['K3 satın alma','SA-2026-0088 veya PO-2026-007 (biçim netleşmeli)','Satın alma açar','FR-PUR-002-01'],
+ ['Tedarikçi sipariş no','SUP-SO-615','Tedarikçi teyidinde','FR-PUR-002-01'],
+ ['Mal kabul','IQC-2026-0031 + satır','Kabulde; depo/kalite','FR-QMS-006'],
+ ['Üretici lotu','PP-A261010 (değiştirilmez)','Üretici verir','CoC/CoA, etiket'],
+ ['K3 HM lotu','HM-YYYY-NNNN','Kabulde, her üretici lotuna bir','FR-LOG-010'],
+ ['Malzeme kartı','MAL-000001','Malzeme tanımında','FR-LOG-010'],
+ ['Stok hareketi','HMH-YYYY-NNNNNN','Her giriş/çıkış/iade/fire','FR-LOG-010'],
+ ['İş emri','IE_YYYY_NNNN_RR → IE_2026_0041_00','Planlama; RR = iş emri revizyonu','QP-MFG-001 §5'],
+ ['Kür çevrimi','CY-2026-001','Her çevrimde','FR-MFG-001 C1–C2'],
+ ['Yeniden işleme','RW-2026-001','NCR kararıyla','FR-MFG-006 Lot_Cevrim'],
+ ['Uygunsuzluk','NCR-001','Sapmada; kalite','FR-QMS-002'],
+ ['Final kalite','FQC-2026-0041','Final muayenede','FR-QMS-007'],
+ ['Sevkiyat / CoC / paket','SHP-… / CoC-… / PL-…','Fiili sevkte','FR-QMS-013; FR-LOG-005/006'],
+];
+$('ids').innerHTML=ids.map(r=>`<tr>${r.map((v,i)=>`<td>${i==1?'<code>'+esc(v)+'</code>':esc(v)}</td>`).join('')}</tr>`).join('');
+
+const lots=[
+ ['Üretici lotu','PP-A261010','Malzemeyi üreten firmanın lotu. CoC, etiket ve kabul formunda aynı olmalı. K3 asla değiştirmez.'],
+ ['K3 HM lotu','HM-2026-0031','K3\'ün depoya giren her üretici lotuna verdiği iç stok kimliği. Bir HM tek bir üretici lotunu temsil eder, iki lot birleştirilmez.'],
+ ['K3 üretim lotu','LLL (ürün ID içinde)','Müşteri bazında artan sipariş/üretim lotu. Aynı siparişteki tüm adetler aynı LLL\'yi taşır.'],
+ ['Kür çevrimi','CY-2026-001','Bir otoklav, pres ya da fırın çalışması. Bir çevrimde farklı iş emirlerinin parçaları olabilir; bir parça birden çok çevrime girebilir.'],
+];
+$('lots').innerHTML=lots.map(r=>`<div class="box"><h3>${esc(r[0])}</h3><p><code>${esc(r[1])}</code></p><p>${esc(r[2])}</p></div>`).join('');
+
+const gates=[
+ ['G1 Sözleşme kabulü','Şartlar onaylı, açık teknik/ticari konu kalmadı. Onaylayan: satış/operasyon.'],
+ ['G2 İmalata hazırlık','Çizim, BOM, rota, talimatlar, malzeme kabulü, kalıp, bakım, kalibrasyon ve yetkinlik hazır. Onaylayan: operasyon + kalite.'],
+ ['G3 İlk üretim kabulü','İlk parça / FAI ve müşteri şartları tamam olmadan seri devam edemez. Onaylayan: kalite, gerekirse müşteri.'],
+ ['G4 Seri izleme','Rota, ara muayene, kür kaydı ve NDT tamam; hold/witness izinleri alınmış. Onaylayan: üretim + kalite.'],
+ ['G5 Serbest bırakma','Final muayene uygun, kayıtlar tam, miktar mutabakatı tutuyor. Onaylayan: yetkili kalite. Sonra CoC ve sevkiyat.'],
+];
+$('gates').innerHTML=gates.map(r=>`<div class="box"><h3>${esc(r[0])}</h3><p>${esc(r[1])}</p></div>`).join('');
+
+const gaps=[
+ ['Satın alma numarası','FR-PUR-002-01 "PO-YYYY-NNNN", FR-MFG-006 "SA-2026-0088", gerçek kayıtlar "PO-2026-007" (3 hane) kullanıyor.','Tek biçim: SA-YYYY-NNNN. Müşteri PO\'su ile karışmasın diye "PO" öneki satın almada kullanılmasın.'],
+ ['İş emri numarası','Prosedür IE_YYYY_NNNN_RR diyor; gerçek kayıt "IE-2026-005", form başlığında "IE_2026_005" ve "IE2026-005".','Sistem biçimi zorlar. Eski kayıtlar yeniden numaralanmaz, eşleme tablosuyla bağlanır.'],
+ ['Mal kabul formu kodu','Mal kabul kayıtları "FR-QMS-007_PO-…" adıyla saklanmış; oysa FR-QMS-007 final muayene, mal kabul FR-QMS-006.','Göç sırasında dosyalar doğru tipe eşlenmeli.'],
+ ['Müşteri PO alanı','IE-2026-005\'te "Müşteri PO no" alanına K3 iç sipariş no (03926113001) yazılmış.','İki ayrı zorunlu alan: müşteri PO ve K3 iç sipariş.'],
+ ['G3 tanımı','QP-MFG-001: ilk üretim / FAI kabulü. FR-MFG-001-01: iş emri ve izlenebilirlik açık.','Kalite ekibi tek tanım seçmeli.'],
+ ['Ürün lotu biçimi','Bir belge LOT-2026-0041 ve SN K3-26-000101 kullanıyor; FR-MFG-006 ve QP-MFG-001 r07 ürün ID MMM-LLL-PPP-AAA diyor.','MMM-LLL-PPP-AAA esas. Müşteri SN istiyorsa ayrı alanda tutulur.'],
+ ['ERP ifadesi','QP-MFG-003 "ERP üzerinden seri takibi" diyor; QP-MFG-001 "kurulu olmayan ERP kontrol sayılmaz" diyor.','Sistem canlıya alınınca prosedürler QP-QMS-009 ile güncellenmeli.'],
+ ['Out-time','FR-LOG-009 ana süre kaydı; iş emri C2 de out-time istiyor. Yeniden soğutma süreyi sıfırlamaz.','Out-time HM lotu üzerinde birikimli tutulur; iş emri yalnız okur.'],
+ ['Teyit eksikliği','BPREG örneğinde (kayıt 6) tedarikçi teyidi yok: "TEYİT EKSİK".','PO eşleşme kontrolü G2 öncesi uyarı versin.'],
+ ['Belge onayları','Birçok prosedür ve formun durumu "onay bekliyor".','Kodlanacak kurallar onaylı revizyona bağlanmalı; değişince sistem de değişir.'],
+];
+$('gaps').innerHTML=gaps.map(r=>`<tr>${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('');
+
+const tb=[
+ ['Faz 1 · Ana veri','','',''],
+ ['k3_customer','Müşteri kodu (3 hane)','→ RFQ, sipariş','MK.xlsx'],
+ ['k3_supplier','T-PHM-0001 …','→ satın alma; onay durumu, askı','FR-PUR-001-01 OTL'],
+ ['k3_material','MAL-000001','→ HM lotu; şartname, raf ömrü kuralı','FR-LOG-010 Malzeme_Kartlari'],
+ ['k3_part / k3_partrevision','Müşteri parça no + rev','→ rota, BOM, talimat revizyonları','QP-MFG-004'],
+ ['k3_equipment','K3-K-01 …','→ çevrim, bakım, kalibrasyon','FR-QUA-001-01'],
+ ['k3_counter','Sayaç adı + son değer','Numara üretimi (müşteri lot sayacı dahil)','FR-MFG-006 Siparis_Lot'],
+ ['Faz 2 · Ticari ve tedarik','','',''],
+ ['k3_rfq / k3_quote','RFQ no / TKL-…-rXX','müşteri → RFQ → teklif (revizyonlu)','FR-SAL-002-01, FR-SAL-001-04'],
+ ['k3_salesorder / k3_salesorderline','MMMYYAAGGSS / satır','teklif rev. → sipariş → satır','FR-SAL-001-07, FR-SAL-001-01'],
+ ['k3_productunit','MMM-LLL-PPP-AAA','sipariş satırı; parent (kendine), yerine geçtiği kayıt, durum','FR-MFG-006 Urun_Kaydi'],
+ ['k3_purchaseorder / line','SA-YYYY-NNNN / satır','tedarikçi; müşteri siparişi (ops.); teyit no; eşleşme durumu','FR-PUR-002-01'],
+ ['k3_goodsreceipt / line','IQC-YYYY-NNNN / satır','SA satırı → kabul kararı, belgeler','FR-QMS-006, FR-LOG-003'],
+ ['k3_materiallot','HM-YYYY-NNNN','kabul satırı; üretici lotu; SKT; out-time; kalite durumu','FR-LOG-010, FR-LOG-009'],
+ ['k3_materialmovement','HMH-YYYY-NNNNNN','HM lotu → iş emri → ürün ID(ler); tür, miktar','FR-LOG-010, FR-MFG-001 B'],
+ ['Faz 3 · Üretim ve kalite','','',''],
+ ['k3_workorder','IE_YYYY_NNNN_RR','sipariş satırı; parça rev; ürün ID listesi; kapılar','FR-MFG-001, FR-MFG-001-01'],
+ ['k3_woperation','IE + adım no','iş emri → talimat rev., operatör, ekipman, başla/bitir, KK onayı','FR-MFG-001 C'],
+ ['k3_cycle / k3_cycleproduct','CY-YYYY-NNN','ekipman, reçete, DAQ dosyası, limitler, sonuç; ürün ID\'ler','FR-MFG-001 C1–C2'],
+ ['k3_inspection','FQC-… / ara kontrol','ürün ID / iş emri → sonuç, ölçüm cihazı','FR-QMS-007, FR-QMS-009'],
+ ['k3_ncr','NCR-…','ürün ID / HM lotu / kabul → karar (hurda, yeniden işleme, olduğu gibi)','FR-QMS-002'],
+ ['k3_gateapproval','Kapı + kayıt','sipariş / iş emri → G1–G5, onaylayan, tarih','FR-PRJ-001, FR-MFG-001-01'],
+ ['k3_shipment / line, k3_coc','SHP / PL / CoC','sipariş satırı → ürün ID aralığı, miktar','FR-LOG-005/006, FR-QMS-013'],
+];
+$('tbl').innerHTML=tb.map(r=>r[1]===''?`<tr><th colspan="4">${esc(r[0])}</th></tr>`:`<tr><td><code>${esc(r[0])}</code></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('');
+
+const scr=[
+ ['İzlenebilirlik araması (herkes)','Tek arama kutusu: ürün ID, HM lotu, üretici lotu, SA, IE ya da müşteri PO. Sonuç: zincirin 11 adımı, her biri ilgili kayda ve belge dosyasına bağlantılı. Geriye/ileriye yönü seçilebilir.'],
+ ['Mal kabul (depo, telefon)','SA seç → satırlar gelir → üretici lotu, miktar, SKT gir → CoC fotoğrafını çek → kabul/şartlı/ret. HM lotu ve QR etiket otomatik üretilir.'],
+ ['Malzeme çıkışı (depo, telefon)','HM etiketini okut → iş emrini okut → miktar. Out-time sayacı başlar; süresi geçmiş ya da karantinadaki lot seçilemez.'],
+ ['Operatör iş emri (tablet)','İş emri QR → sıradaki operasyon, talimat bağlantısı, Başlat / Bitir, ölçüm alanları, imza. Kapı onayı yoksa Başlat kilitli.'],
+ ['Kür çevrimi (tablet)','Ekipman, reçete ve çevrime giren ürün ID\'leri seçilir; DAQ CSV yüklenir; sonuç ve sapma girilir.'],
+ ['Kalite ve NCR (telefon/tablet)','Muayene sonucu, fotoğraf, NCR açma; karar ve G5 serbest bırakma yalnız yetkili rolde.'],
+ ['Sipariş ve satın alma (ofis)','RFQ → teklif revizyonu → sipariş → ürün ID tahsisi tek akışta. PO eşleşme listesi: teyidi eksik ya da uyumsuz satırlar kırmızı.'],
+ ['Yönetim panosu (Power BI)','OTD, FPY, hurda, tedarik lotu ret oranı, açık NCR, iz zinciri eksiksizliği (hedef %100), kalibrasyonu geçmiş cihaz.'],
+];
+$('screens').innerHTML=scr.map(r=>`<div class="box"><h3>${esc(r[0])}</h3><p>${esc(r[1])}</p></div>`).join('');
+
+const mach=[
+ ['Veri toplama sistemi (DAQ)-1','K3-K-06','NI cDAQ-9173; termokupl ve basınç kanalları','NI yazılımının CSV/TDMS dosyaları; ileride NI API'],
+ ['Veri toplama sistemi (DAQ)-2','K3-K-07','Keithley DAQ6510 multimetre','CSV dışa aktarım; LAN üzerinden SCPI'],
+ ['Termokupl 1–16','K3-K-17…32','Parça/kalıp sıcaklığı','DAQ üzerinden'],
+ ['100 ton ve 50 ton pres','K3-K-01, K3-K-02','Kuvvet, sıcaklık, çevrim','Üretici PLC/HMI araştırılmalı'],
+ ['Kalıp şartlandırıcı 1–2','K3-K-03, K3-K-04','Reçete, ısıtma/soğutma hızı','S.İ.S.E. arayüzü araştırılmalı (Modbus olabilir)'],
+ ['Kesim tezgahı (Ply cutter)','K3-K-13','Kesim işleri, malzeme kullanımı','iECHO yazılımının iş raporları'],
+ ['Endüstriyel robot','K3-K-61','Yaskawa GP225; çevrim ve alarm','Kontrolcü üzerinden (Ethernet/IP, OPC UA seçenekleri)'],
+ ['Soğuk konteyner -18°C / +4°C','K3-K-15, K3-K-16','Depo sıcaklığı (raf ömrü kanıtı)','Bağımsız sıcaklık kaydedici eklenebilir'],
+ ['Otoklav','SOP-MFG-003','Sıcaklık, basınç, vakum eğrisi','Ekipman listesinde görünmüyor; varlığı/kiralık olup olmadığı netleşmeli'],
+];
+$('mach').innerHTML=mach.map(r=>`<tr>${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('');
+
+const as=[
+ ['8.5.2 Tanımlama ve izlenebilirlik','Ürün ID\'den hammadde ve sertifikaya, oradan tüm ürünlere iz; durum tanımı (kabul/bekleme/karantina)','İzlenebilirlik araması; MaterialMovement; durum alanları ve QR etiket'],
+ ['8.1.2 Konfigürasyon yönetimi','Üretilen parçanın hangi çizim/BOM/talimat revizyonuyla yapıldığı','İş emri ve operasyonda revizyon alanları; parça revizyon tablosu'],
+ ['8.1.3 Ürün güvenliği / 8.1.4 Sahte parça','Onaylı tedarikçi, sertifika doğrulaması','Tedarikçi onay durumu; kabulde CoC zorunlu; askıdaki tedarikçiye SA açılamaz'],
+ ['8.4 Dış tedarik','Şartların PO\'ya aktarılması, teslim performansı','SA satırında şart alanları; O04-01/02/03 KPI'],
+ ['8.5.1.2 Özel prosesler','Validasyonlu kür prosesi, parametre kanıtı','Çevrim kaydı, DAQ dosyası, limit kontrolü; validasyon kaydına bağlantı'],
+ ['8.5.1.3 FAI','İlk parça muayenesi ve yeniden FAI tetikleyicileri','G3 kapısı; FAI kaydı; değişiklikte otomatik FAI uyarısı'],
+ ['7.1.5 İzleme ve ölçme kaynakları','Kalibrasyonu geçerli cihaz; geçersizde geriye dönük etki','Ekipman tablosu; ölçümde cihaz seçimi; kalibrasyonu geçmiş cihaz seçilemez'],
+ ['7.2 Yetkinlik','İşi yetkili kişinin yapması','Operatör-operasyon yetki matrisi; yetkisiz kullanıcı Başlat diyemez'],
+ ['8.7 Uygunsuz çıktı','Ayırma, karar, müşteri onayı','NCR tablosu; karar olmadan sevk kilidi'],
+ ['7.5 Dokümante bilgi','Değiştirilemeyen kayıt, kim/ne zaman, saklama süresi (kritik parçada 15 yıl)','Dataverse audit; silme yetkisi yok; arşiv politikası'],
+];
+$('as').innerHTML=as.map(r=>`<tr>${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('');
+
+const road=[['Faz 0 Hazırlık',8,'2 hafta'],['Faz 1 Ana veri + numaralar',16,'3–4 hafta'],['Faz 2 Sipariş, tedarik, lot',24,'5–6 hafta'],['Faz 3 Üretim ve kalite',28,'6–7 hafta'],['Faz 4 Raporlama + Claude',14,'3 hafta'],['Faz 5 Makine verisi',20,'aşamalı']];
+const tot=road.reduce((a,r)=>a+r[1],0);let acc=0;
+$('road').innerHTML=road.map(r=>{const m=acc/tot*100,w=r[1]/tot*100;acc+=r[1];return `<div class="bar"><span>${esc(r[0])}</span><div><i style="margin-left:${m}%;width:${w}%">${esc(r[2])}</i></div></div>`}).join('');
+const ph=[
+ ['Faz 0','Geliştirme ortamı (Developer Plan), canlı için lisans planı, Dev/Test/Prod ortamları, k3_ yayıncı ve çözüm, belge tutarsızlıklarının kalite ekibiyle kapatılması, eski kayıtların envanteri.'],
+ ['Faz 1','Müşteri, tedarikçi, malzeme, parça/revizyon, ekipman tabloları; sayaç ve numara akışı; roller (satış, satın alma, depo, üretim, operatör, kalite, yönetim).'],
+ ['Faz 2 (ilk teslim: teklif ve mal kabul ekranları)','RFQ→teklif→sipariş→ürün ID; SA ve teyit, PO eşleşme kontrolü; mal kabul ve HM lotu, QR etiket; stok hareketleri, out-time.'],
+ ['Faz 3','İş emri ve operasyonlar, mobil operatör ekranı, çevrim kaydı ve DAQ dosyası, muayene, NCR, kapılar, sevkiyat ve CoC çıktısı. Bitiş ölçütü: örnek 24 adetlik senaryonun uçtan uca sistemde koşması.'],
+ ['Faz 4','Power BI KPI panosu (K3-SUR-001 tanımlarıyla), izlenebilirlik raporu PDF, Claude asistanı (salt okuma araçları).'],
+ ['Faz 5','DAQ klasörünün otomatik toplanması, şartlandırıcı/pres protokol araştırması, canlı izleme ve bakım sayaçları.'],
+];
+$('phases').innerHTML=ph.map(r=>`<div class="box"><h3>${esc(r[0])}</h3><p>${esc(r[1])}</p></div>`).join('');
+
+const dec=[
+ 'Lisans: toplantıdaki plan (yaklaşık 5 Premium + kalanlar uygulama başı veya kullandıkça öde) canlıya geçişte netleşsin. Geliştirme için şimdilik Developer ortamı yeterli.',
+ 'Satın alma numarası ve iş emri numarası biçimi (SA-YYYY-NNNN, IE_YYYY_NNNN_RR) kesinleşsin; G3 tanımı tekleşsin.',
+ 'Üretim yeni başladığı için eski kayıt az: 2026\'daki birkaç iş emri, mal kabul ve HM lotu (Tübitak, BPREG) sisteme elle mi taşınacak, yoksa başlangıç tarihi mi belirlenecek?',
+ 'Müşteri seri numarası isteyen müşteriler hangileri? Ürün ID dışında müşteri SN alanı kimde zorunlu?',
+ 'Etiket ve yazıcı: QR etiket yazıcısı var mı, hangi boyutta, depoda ve üretimde kaç tane?',
+ 'Otoklav kendi tesisinizde mi? Makinelerin arayüzleri için üreticilerden belge talebi kim tarafından yapılacak?',
+ 'Claude için hangi verilerin dışarıya (API) gönderilebileceği: ITAR/EAR ve müşteri gizlilik şartlarına göre bazı müşterilerin verisi hariç tutulmalı mı?',
+];
+$('decisions').innerHTML=dec.map(d=>`<li>${esc(d)}</li>`).join('');
+}
+</script>
+</body>
+</html>

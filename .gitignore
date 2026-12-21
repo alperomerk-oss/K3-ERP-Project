@@ -1,0 +1,12 @@
+# bağımlılıklar ve derleme çıktısı
+node_modules/
+dist/
+# loglar (hesap bilgisi içerebilir)
+*.log
+# yerel ayarlar ve geçici dosyalar
+.claude/settings.local.json
+.env
+.env.*
+*.tmp
+.DS_Store
+Thumbs.db

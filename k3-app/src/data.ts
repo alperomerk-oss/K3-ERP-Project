@@ -1,0 +1,115 @@
+// Thin, untyped Dataverse layer over the Power Apps SDK client (generated services are too strict for partial records).
+import { getClient } from '@microsoft/power-apps/data';
+import { dataSourcesInfo } from '../.power/schemas/appschemas/dataSourcesInfo';
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export type Rec = Record<string, any>;
+const client = getClient(dataSourcesInfo);
+
+export const SET = {
+  musteri: 'k3_musteris', tedarikci: 'k3_tedarikcis', malzeme: 'k3_malzemes', rfq: 'k3_rfqs',
+  teklif: 'k3_teklifs', teklifkalemi: 'k3_teklifkalemis', siparis: 'k3_siparises', sipariskalemi: 'k3_sipariskalemis',
+  urun: 'k3_uruns', satinalma: 'k3_satinalmas', satinalmakalemi: 'k3_satinalmakalemis', malkabul: 'k3_malkabuls',
+  malkabulkalemi: 'k3_malkabulkalemis', hmlot: 'k3_hmlots', hmhareket: 'k3_hmharekets',
+  istasyon: 'k3_istasyons', operasyon: 'k3_operasyons', rota: 'k3_rotas', rotaadimi: 'k3_rotaadimis',
+  isemri: 'k3_isemris', isemriop: 'k3_isemriops', kurcevrimi: 'k3_kurcevrimis', tuketim: 'k3_tuketims',
+  ncr: 'k3_ncrs', muayene: 'k3_muayenes', fai: 'k3_fais', olcum: 'k3_olcums', capa: 'k3_capas', scar: 'k3_scars',
+  sevkiyat: 'k3_sevkiyats', coc: 'k3_cocs', sevkkalemi: 'k3_sevkkalemis',
+} as const;
+type SetName = (typeof SET)[keyof typeof SET];
+
+function unwrap<T>(r: { success: boolean; data: T; error?: unknown }, what: string): T {
+  if (!r.success) {
+    const e = r.error as { message?: string } | undefined;
+    throw new Error(`${what}: ${e?.message ?? JSON.stringify(r.error)}`);
+  }
+  return r.data;
+}
+
+export async function list(set: SetName, o: { select?: string[]; filter?: string; orderBy?: string[]; top?: number } = {}): Promise<Rec[]> {
+  return unwrap(await client.retrieveMultipleRecordsAsync<Rec>(set, { maxPageSize: 500, ...o }), `${set} okunamadı`) ?? [];
+}
+export async function get(set: SetName, id: string, select?: string[]): Promise<Rec> {
+  return unwrap(await client.retrieveRecordAsync<Rec>(set, id, select ? { select } : undefined), `${set} okunamadı`);
+}
+export async function create(set: SetName, rec: Rec): Promise<Rec> {
+  return unwrap(await client.createRecordAsync<Rec, Rec>(set, rec), `${set} kaydedilemedi`);
+}
+export async function update(set: SetName, id: string, rec: Rec): Promise<Rec> {
+  return unwrap(await client.updateRecordAsync<Rec, Rec>(set, id, rec), `${set} güncellenemedi`);
+}
+/** Value for an "@odata.bind" lookup. */
+export const bind = (set: SetName, id: string) => `/${set}(${id})`;
+/** Lookup id as returned by Dataverse. */
+export const ref = (r: Rec, col: string): string | undefined => r[`_${col}_value`];
+
+export const isDuplicate = (e: unknown) => /duplicate|0x80060892|already exists|aynı anahtar|yinelen/i.test(String((e as Error)?.message ?? e));
+
+export const today = () => new Date().toISOString().slice(0, 10);
+export const nowIso = () => new Date().toISOString();
+export const pad = (n: number, w: number) => String(n).padStart(w, '0');
+export const fmtDate = (s?: string) => (s ? new Date(s.length === 10 ? s + 'T00:00:00' : s).toLocaleDateString('tr-TR') : '');
+export const fmtDateTime = (s?: string) => (s ? new Date(s).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }) : '');
+export const fmtNum = (n?: number, d = 2) => (n == null ? '' : n.toLocaleString('tr-TR', { maximumFractionDigits: d }));
+
+// Choice values (publisher option prefix 31300)
+export const C = (i: number) => 313000000 + i;
+export const TEKLIF_DURUM = ['Taslak', 'Onayda', 'Gönderildi', 'Kabul edildi', 'Reddedildi', 'Revize edildi', 'İptal'];
+export const SIPARIS_DURUM = ['Gözden geçirmede', 'Kabul edildi (G1)', 'Üretime devredildi', 'Kısmi sevk', 'Tamamlandı', 'İptal'];
+export const PARA = ['TRY', 'EUR', 'USD'];
+export const SA_DURUM = ['Taslak', 'Gönderildi', 'Teyit alındı', 'Kısmi teslim', 'Tamamlandı', 'İptal'];
+export const ESLESME = ['Teyit eksik', 'Uygun', 'Uyumsuz'];
+export const BIRIM = ['m²', 'kg', 'adet', 'm', 'L', 'g'];
+export const DEPO = ['-18°C dondurucu', '+4°C soğuk oda', 'Oda sıcaklığı', 'Kimyasal dolabı'];
+export const KALITE = ['Beklemede', 'Kabul', 'Karantina', 'Tarihi geçmiş'];
+export const TESLIM_TIPI = ['Hammadde', 'Kimyasal / reçine', 'Cihaz / ekipman', 'Yedek parça', 'Sarf malzeme', 'Diğer'];
+export const KARAR = ['Beklemede', 'Tam kabul', 'Şartlı kabul', 'Ret'];
+export const KALEM_KARAR = ['Beklemede', 'Kabul', 'Şartlı kabul', 'Ret'];
+export const ISEMRI_DURUM = ['Taslak', 'Üretime serbest (G2)', 'Üretimde', 'Beklemede (HOLD)', 'Üretim tamamlandı', 'Kapandı', 'İptal'];
+export const ISEMRI_TUR = ['Normal', 'Acil', 'Prototip', 'Yeniden işleme'];
+export const OP_DURUM = ['Bekliyor', 'Devam ediyor', 'Duraklatıldı', 'Tamamlandı', 'Uygulanmadı (UD)'];
+export const CEVRIM_SONUC = ['Değerlendirmede', 'Parametreler uygun', 'Sapma / inceleme bekliyor', 'Proses reddedildi'];
+export const ISTASYON_TUR = ['Pres', 'Otoklav', 'Fırın', 'Ply kesim', 'Serim tezgahı', 'Trim / CNC', 'Yüzey / boyahane', 'Soğuk depo', 'DAQ / ölçüm', 'Kalite kontrol', 'Robot', 'Kalıp şartlandırıcı', 'Diğer'];
+export const HAREKET_TUR = ['Giriş', 'Üretime çıkış', 'Üretimden iade', 'Fire', 'Ters kayıt', 'Soğuk odadan çıkış', 'Soğuk odaya giriş'];
+export const URUN_DURUM = ['Planlandı', 'Üretimde', 'Beklemede', 'Serbest', 'Yeniden işleme', 'Hurda', 'Sevk edildi'];
+export const NCR_KAYNAK = ['Giriş KK (IQC)', 'Proses içi', 'Final muayene', 'FAI', 'Müşteri iadesi / şikâyeti', 'Tedarikçi kaynaklı', 'İç denetim bulgusu', 'Diğer', 'Dış denetim bulgusu', 'FOD bulgusu'];
+export const NCR_SINIF = ['Majör', 'Minör'];
+export const NCR_DURUM = ['Açık', 'MRB değerlendirmede', 'Müşteri onayı bekliyor', 'Karar uygulanıyor', 'Kapanış onayı bekliyor', 'Kapandı', 'İptal'];
+export const NCR_KARAR = ['Kabul (use-as-is)', 'Tamir (repair)', 'Yeniden işleme (rework)', 'Hurda (scrap)', 'İade (return to supplier)', 'Sınıf düşürme'];
+/** FR-QMS-002-F01 §2 · §6 · §7 */
+export const NCR_KATEGORI = ['Boyutsal', 'Görsel / yüzey', 'Malzeme', 'Belge / CoC', 'NDT', 'FOD', 'Diğer'];
+export const NCR_KAPSAM = ['Tek parça', 'Kısmi lot', 'Tüm lot'];
+export const YM_SONUC = ['Kabul', 'Red', 'Koşullu kabul'];
+/** Options offered in the UI, in form order (codes kept for older records are left out). */
+export const NCR_KAYNAK_FORM = [0, 1, 2, 3, 4, 5, 9, 6, 8, 7].map(C);
+export const NCR_KARAR_FORM = [0, 2, 1, 3, 4].map(C);
+export const MUSTERI_ONAY = ['Gerekmez', 'Bekleniyor', 'Onaylandı', 'Reddedildi'];
+export const KOK_KATEGORI = ['İnsan', 'Makine / ekipman', 'Malzeme', 'Metot / talimat', 'Ölçüm', 'Çevre', 'Tedarikçi', 'Tasarım'];
+export const FQC_DURUM = ['Devam ediyor', 'Tamamlandı', 'İptal'];
+export const FQC_SONUC = ['Kabul — sevkiyata uygun', 'Red — karantina / yeniden işleme', 'Şartlı kabul — müşteri onayı'];
+export const FAI_TUR = ['Tam FAI', 'Kısmi (delta) FAI'];
+export const FAI_NEDEN = ['İlk FAI (yeni P/N)', 'Revizyon FAI', 'Proses değişim FAI', 'Malzeme değişim FAI', 'Üretim yeri / ekipman değişikliği', 'Tekrar FAI (2 yıldan uzun ara)', 'Müşteri şikâyeti (kök neden proses / tasarım)', 'Tekrar FAI (önceki FAI reddi)'];
+/** FR-QMS-009 FAI türü, in form order; proses değişikliği covers supplier / equipment / method (QP-QUA-005 7.1). */
+export const FAI_NEDEN_FORM = [0, 1, 3, 2, 5, 7, 6].map(C);
+export const FAI_SONUC = ['Onaylandı', 'Reddedildi', 'Koşullu onay — takip gerekli'];
+export const FAI_DURUM = ['Hazırlanıyor', 'Kalite onayında', 'Müşteri onayında', 'Onaylandı', 'Reddedildi', 'İptal'];
+export const OLCUM_SONUC = ['Uygun', 'Uygun değil'];
+/** FR-QMS-002-F02 CAPA · F03 8D · F04 SCAR (QP-QMS-004) */
+export const CAPA_TETIK = ['İç tetkik bulgusu', 'NCR (uygunsuz ürün)', 'Müşteri şikâyeti', 'Tedarikçi uygunsuzluğu', 'YGG çıktısı', 'KPI sapması', 'Diğer', 'Dış tetkik bulgusu'];
+export const CAPA_TETIK_FORM = [0, 7, 1, 2, 3, 4, 5, 6].map(C);
+export const CAPA_ONCELIK = ['P1 — Kritik', 'P2 — Yüksek', 'P3 — Normal'];
+export const CAPA_TIP = ['Düzeltici faaliyet', 'Önleyici faaliyet'];
+export const CAPA_DURUM = ['Açık — geçici aksiyon', 'Kök neden analizi', 'Plan onayı bekliyor', 'Aksiyonlar uygulanıyor', 'Etkinlik doğrulaması bekliyor', 'Kapanış onayı bekliyor', 'Kapandı', 'İptal'];
+export const KOK_YONTEM = ['5-Neden', 'Ishikawa (balık kılçığı)', 'Hata ağacı (FTA)', 'Pareto', 'FMEA güncelleme', 'Diğer'];
+export const ETKINLIK = ['Etkin', 'Kısmen etkin', 'Etkin değil'];
+export const SCAR_KATEGORI = ['Kalite — PPM / NCR', 'Teslimat — OTD', 'Belge eksikliği (CoC / CoA / SDS)', 'Sahte / şüpheli parça', 'Sertifika kaybı', 'Diğer'];
+export const SCAR_DURUM = ['Tedarikçi yanıtı bekleniyor', 'Yanıt değerlendirmede', 'Etkinlik doğrulaması bekleniyor', 'ASL güncellemesi bekliyor', 'Kapandı', 'İptal'];
+export const ASL = ['A — Tercih edilen', 'B — Onaylı', 'C — Koşullu', 'D — Risk altında', 'E — Askıya alındı / çıkarıldı'];
+/** QP-LOG-002 r03 · FR-LOG-005 / FR-LOG-006 · FR-QMS-013 */
+export const SEVK_DURUM = ['Hazırlanıyor', 'Kalite onayı bekliyor', 'Sevke hazır', 'Sevk edildi', 'İptal'];
+export const AMBALAJ_SINIF = ['A — Kritik yapı', 'B — Standart', 'C — Elektronik / hassas (ESD)', 'D — Müşteri özel'];
+export const COC_DURUM = ['Taslak', 'İmzalandı', 'Askıya alındı', 'İptal'];
+export const label = (arr: string[], v?: number) => (v == null ? '' : arr[v - 313000000] ?? '');
+export async function remove(set: SetName, id: string): Promise<void> {
+  await client.deleteRecordAsync(set, id);
+}

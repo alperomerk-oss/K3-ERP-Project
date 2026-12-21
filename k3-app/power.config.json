@@ -1,0 +1,152 @@
+{
+  "version": "1.0",
+  "appId": "900ddc38-8af5-4f1f-80f4-db0290c87143",
+  "appDisplayName": "K3 Izlenebilirlik",
+  "region": "prod",
+  "environmentId": "24b1797e-445c-e579-9691-d2adba04bffe",
+  "description": "Teklif ve mal kabul",
+  "buildPath": "./dist",
+  "buildEntryPoint": "index.html",
+  "localAppUrl": "http://localhost:3000",
+  "logoPath": "Default",
+  "connectionReferences": {},
+  "databaseReferences": {
+    "default.cds": {
+      "dataSources": {
+        "m__teriler": {
+          "entitySetName": "k3_musteris",
+          "logicalName": "k3_musteri"
+        },
+        "tedarik_iler": {
+          "entitySetName": "k3_tedarikcis",
+          "logicalName": "k3_tedarikci"
+        },
+        "malzemeler": {
+          "entitySetName": "k3_malzemes",
+          "logicalName": "k3_malzeme"
+        },
+        "numarasaya_lar_": {
+          "entitySetName": "k3_sayacs",
+          "logicalName": "k3_sayac"
+        },
+        "tekliftalepleri": {
+          "entitySetName": "k3_rfqs",
+          "logicalName": "k3_rfq"
+        },
+        "teklifler": {
+          "entitySetName": "k3_teklifs",
+          "logicalName": "k3_teklif"
+        },
+        "teklifkalemleri": {
+          "entitySetName": "k3_teklifkalemis",
+          "logicalName": "k3_teklifkalemi"
+        },
+        "m__terisipari_leri": {
+          "entitySetName": "k3_siparises",
+          "logicalName": "k3_siparis"
+        },
+        "sipari_kalemleri": {
+          "entitySetName": "k3_sipariskalemis",
+          "logicalName": "k3_sipariskalemi"
+        },
+        "_r_nid_leri": {
+          "entitySetName": "k3_uruns",
+          "logicalName": "k3_urun"
+        },
+        "sat_nalmasipari_leri": {
+          "entitySetName": "k3_satinalmas",
+          "logicalName": "k3_satinalma"
+        },
+        "sat_nalmakalemleri": {
+          "entitySetName": "k3_satinalmakalemis",
+          "logicalName": "k3_satinalmakalemi"
+        },
+        "malkabuller": {
+          "entitySetName": "k3_malkabuls",
+          "logicalName": "k3_malkabul"
+        },
+        "malkabulkalemleri": {
+          "entitySetName": "k3_malkabulkalemis",
+          "logicalName": "k3_malkabulkalemi"
+        },
+        "hammaddelotlar_": {
+          "entitySetName": "k3_hmlots",
+          "logicalName": "k3_hmlot"
+        },
+        "hammaddehareketleri": {
+          "entitySetName": "k3_hmharekets",
+          "logicalName": "k3_hmhareket"
+        },
+        "_stasyonlar": {
+          "entitySetName": "k3_istasyons",
+          "logicalName": "k3_istasyon"
+        },
+        "operasyontan_mlar_": {
+          "entitySetName": "k3_operasyons",
+          "logicalName": "k3_operasyon"
+        },
+        "rotalar": {
+          "entitySetName": "k3_rotas",
+          "logicalName": "k3_rota"
+        },
+        "rotaad_mlar_": {
+          "entitySetName": "k3_rotaadimis",
+          "logicalName": "k3_rotaadimi"
+        },
+        "__emirleri": {
+          "entitySetName": "k3_isemris",
+          "logicalName": "k3_isemri"
+        },
+        "__emrioperasyonlar_": {
+          "entitySetName": "k3_isemriops",
+          "logicalName": "k3_isemriop"
+        },
+        "k_r_evrimleri": {
+          "entitySetName": "k3_kurcevrimis",
+          "logicalName": "k3_kurcevrimi"
+        },
+        "malzemekullan_mlar_": {
+          "entitySetName": "k3_tuketims",
+          "logicalName": "k3_tuketim"
+        },
+        "uygunsuzluklar_ncr_": {
+          "entitySetName": "k3_ncrs",
+          "logicalName": "k3_ncr"
+        },
+        "finalmuayeneler_fqc_": {
+          "entitySetName": "k3_muayenes",
+          "logicalName": "k3_muayene"
+        },
+        "_lkpar_amuayeneleri_fai_": {
+          "entitySetName": "k3_fais",
+          "logicalName": "k3_fai"
+        },
+        "karakteristik_l__mleri": {
+          "entitySetName": "k3_olcums",
+          "logicalName": "k3_olcum"
+        },
+        "capakay_tlar_": {
+          "entitySetName": "k3_capas",
+          "logicalName": "k3_capa"
+        },
+        "scarkay_tlar_": {
+          "entitySetName": "k3_scars",
+          "logicalName": "k3_scar"
+        },
+        "sevkiyatlar": {
+          "entitySetName": "k3_sevkiyats",
+          "logicalName": "k3_sevkiyat"
+        },
+        "cocbelgeleri": {
+          "entitySetName": "k3_cocs",
+          "logicalName": "k3_coc"
+        },
+        "sevkiyatkalemleri": {
+          "entitySetName": "k3_sevkkalemis",
+          "logicalName": "k3_sevkkalemi"
+        }
+      },
+      "environmentVariableName": ""
+    }
+  }
+}

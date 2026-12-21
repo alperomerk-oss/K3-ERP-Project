@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8"><title>K3 ERP Sistemi Ekran Özeti</title>
+<style>
+@page { size: A4 landscape; margin: 12mm 14mm; }
+* { box-sizing: border-box; }
+body { font-family: "Segoe UI", Arial, sans-serif; color: #14213d; margin: 0; }
+.page { page-break-after: always; height: 184mm; display: flex; flex-direction: column; }
+.page:last-child { page-break-after: auto; }
+.head { display: flex; align-items: baseline; justify-content: space-between; border-bottom: 2px solid #1d3461; padding-bottom: 4px; margin-bottom: 8px; }
+.head h2 { margin: 0; font-size: 18pt; }
+.head .no { color: #6b7a99; font-size: 10pt; }
+.desc { font-size: 10.5pt; line-height: 1.45; margin: 0 0 8px; color: #33415c; }
+.shot { flex: 1; display: flex; align-items: flex-start; justify-content: center; min-height: 0; }
+.shot img { max-width: 100%; max-height: 100%; border: 1px solid #d5dbe7; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+.cover { justify-content: center; }
+.cover h1 { font-size: 30pt; margin: 0 0 6px; }
+.cover .sub { font-size: 13pt; color: #4a5a7a; margin: 0 0 22px; }
+.flow { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 22px; }
+.flow span { background: #e8eefb; border: 1px solid #b9c8ea; border-radius: 6px; padding: 6px 10px; font-size: 10.5pt; font-weight: 600; }
+.flow b { color: #6b7a99; }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 22px; font-size: 10.5pt; }
+.grid div { border-left: 3px solid #1d3461; padding-left: 8px; }
+.note { margin-top: 18px; font-size: 9pt; color: #6b7a99; }
+</style></head><body>
+
+<section class="page cover">
+  <h1>K3 ERP Sistemi Ekran Özeti</h1>
+  <p class="sub">AS9100 uyumlu, talepten sevkiyata uçtan uca izlenebilirlik</p>
+  <div class="flow">
+    <span>Teklif</span><b>→</b><span>Sipariş + ürün ID (G1)</span><b>→</b><span>İş emri (G2)</span><b>→</b><span>Operatör ekranı</span><b>→</b><span>Final muayene + FAI (G3)</span><b>→</b><span>Sevkiyat + CoC</span>
+  </div>
+  <div class="grid">
+    <div><b>Tek zincir:</b> Her parça bir ürün ID taşır; teklif, sipariş, hammadde lotu, üretim adımları, kalite kayıtları ve sevkiyat bu numaraya bağlanır.</div>
+    <div><b>Kalite kapıları:</b> G1 sözleşme onayı, G2 üretime serbest bırakma, G3 ilk parça onayı ve sevkiyat kontrol listesi kural olarak uygulanır.</div>
+    <div><b>Hammadde takibi:</b> Mal kabulde lot, son kullanma tarihi ve out-time; üretimde lot okutularak tüketim kaydı.</div>
+    <div><b>Uygunsuzluk yönetimi:</b> NCR, MRB kararı, CAPA / 8D ve tedarikçi SCAR süreçleri birbirine bağlı.</div>
+    <div><b>QMS formlarıyla uyumlu:</b> FR-MFG-001, FR-QMS-007/009, FR-LOG-005/006, CoC (FR-QMS-013) çıktıları.</div>
+  </div>
+  <p class="note">Ekran görüntüleri geliştirme ortamından, deneme (TEST) verisiyle alınmıştır. Kullanıcı adları gizlenmiştir.</p>
+</section>
+
+<section class="page"><div class="head"><h2>Ana sayfa</h2><span class="no">K3 ERP Sistemi · 1 / 16</span></div>
+<p class="desc">Sol menüden tüm modüllere erişilir. Üstteki kutular açık teklifleri, G1 bekleyen siparişleri, karantinadaki lotları ve iz zinciri eksiksizliğini gösterir; "Ürün veya lot sorgula" ile herhangi bir kaydın zinciri açılır.</p>
+<div class="shot"><img src="01-ana-sayfa.png"></div></section>
+
+<section class="page"><div class="head"><h2>Teklifler</h2><span class="no">K3 ERP Sistemi · 2 / 16</span></div>
+<p class="desc">Teklif hazırlama, revizyon (TKL-…-rXX) ve müşteri kararı. Dönüşüm oranı ve bekleyen teklifler özetlenir; "Takip edilecekler" yanıt bekleyen teklifleri listeler. Kabul edilen teklif tek tuşla siparişe dönüşür.</p>
+<div class="shot"><img src="02-teklifler.png"></div></section>
+
+<section class="page"><div class="head"><h2>Siparişler</h2><span class="no">K3 ERP Sistemi · 3 / 16</span></div>
+<p class="desc">Müşteri siparişleri, lotlar ve parça bazında ürün ID tahsisi. G1 sözleşme gözden geçirmesi burada onaylanır; termini yaklaşan veya geçen siparişler otomatik işaretlenir.</p>
+<div class="shot"><img src="03-siparisler.png"></div></section>
+
+<section class="page"><div class="head"><h2>Mal kabul (IQC)</h2><span class="no">K3 ERP Sistemi · 4 / 16</span></div>
+<p class="desc">Satın alma siparişi okutularak teslimat alınır; PO eşleşmesi, giriş kontrolü ve kabul / şartlı kabul / ret kararı verilir. Kabul edilen kalemlerden hammadde lotu ve etiket oluşur.</p>
+<div class="shot"><img src="04-mal-kabul.png"></div></section>
+
+<section class="page"><div class="head"><h2>Hammadde lotları</h2><span class="no">K3 ERP Sistemi · 5 / 16</span></div>
+<p class="desc">Lot durumu (kabul / karantina), son kullanma tarihi, depo konumu ve prepreg out-time takibi. SKT'si yaklaşan veya geçen lotlar ve karantinadakiler öne çıkarılır.</p>
+<div class="shot"><img src="05-hammadde-lotlari.png"></div></section>
+
+<section class="page"><div class="head"><h2>İş emirleri</h2><span class="no">K3 ERP Sistemi · 6 / 16</span></div>
+<p class="desc">Sipariş kaleminden iş emri açılır, rota atanır ve G2 kontrol listesiyle üretime serbest bırakılır. İlerleme, HOLD durumları ve ilk seferde doğru (FPY) oranı izlenir.</p>
+<div class="shot"><img src="06-is-emirleri.png"></div></section>
+
+<section class="page"><div class="head"><h2>Operatör ekranı</h2><span class="no">K3 ERP Sistemi · 7 / 16</span></div>
+<p class="desc">Atölyede iş emri barkodu okutularak açılır. Operatör adımları başlatır / bitirir, hammadde lotunu okutur (SKT, stok ve out-time kontrolüyle), kür çevrimini girer; kalite onay noktalarında iş akışı kilitlenir.</p>
+<div class="shot"><img src="07-operator-ekrani.png"></div></section>
+
+<section class="page"><div class="head"><h2>Uygunsuzluk (NCR)</h2><span class="no">K3 ERP Sistemi · 8 / 16</span></div>
+<p class="desc">FR-QMS-002-F01 formuna göre uygunsuzluk kaydı, MRB kararı (kabul, tamir, yeniden işleme, hurda, iade), gerekirse müşteri onayı ve kapanış. Majör uygunsuzluklar CAPA'yı zorunlu kılar.</p>
+<div class="shot"><img src="08-ncr.png"></div></section>
+
+<section class="page"><div class="head"><h2>Final muayene (FQC)</h2><span class="no">K3 ERP Sistemi · 9 / 16</span></div>
+<p class="desc">FR-QMS-007 kontrol listesi ve ölçümlerle ürün ID bazında final muayene. Kalite onayı ve sevkiyat onayı alınmadan ürün serbest bırakılamaz; ilk geçiş onay oranı hesaplanır.</p>
+<div class="shot"><img src="09-fqc.png"></div></section>
+
+<section class="page"><div class="head"><h2>İlk parça muayenesi (FAI)</h2><span class="no">K3 ERP Sistemi · 10 / 16</span></div>
+<p class="desc">AS9102 Form 1–3 ile ilk parça muayenesi (FR-QMS-009). FAI gereken iş emirleri otomatik belirlenir; onaylı FAI olmadan seri ürün serbest bırakılmaz (G3).</p>
+<div class="shot"><img src="10-fai.png"></div></section>
+
+<section class="page"><div class="head"><h2>CAPA / 8D</h2><span class="no">K3 ERP Sistemi · 11 / 16</span></div>
+<p class="desc">Düzeltici ve önleyici faaliyetler: geçici aksiyon, kök neden analizi, aksiyon planı onayı, uygulama, etkinlik doğrulaması ve kapanış. 8D raporu aynı kayıt üzerinde tutulur; hedef süreler önceliğe göre izlenir.</p>
+<div class="shot"><img src="11-capa.png"></div></section>
+
+<section class="page"><div class="head"><h2>Tedarikçi SCAR</h2><span class="no">K3 ERP Sistemi · 12 / 16</span></div>
+<p class="desc">Tedarikçi kaynaklı uygunsuzluklar için düzeltici faaliyet talebi. Yanıt süresi (≤ 10 iş günü) ve etkinlik takip edilir; kapanış sonucu tedarikçinin onaylı tedarikçi listesindeki durumunu günceller.</p>
+<div class="shot"><img src="12-scar.png"></div></section>
+
+<section class="page"><div class="head"><h2>Sevkiyat ve CoC</h2><span class="no">K3 ERP Sistemi · 13 / 16</span></div>
+<p class="desc">Serbest bırakılmış ürünlerden sevkiyat hazırlanır. Sevke hazır ürünler, açık sevkiyatlar ve zamanında teslimat oranı (OTD) özetlenir.</p>
+<div class="shot"><img src="13-sevkiyat-liste.png"></div></section>
+
+<section class="page"><div class="head"><h2>Sevkiyat detayı</h2><span class="no">K3 ERP Sistemi · 14 / 16</span></div>
+<p class="desc">Sevk edilen ürün ID'leri, iş emri ve muayene bağlantıları, ambalaj listesi (FR-LOG-006), her iş emri için ürün uygunluk belgesi (CoC) ve FR-LOG-005 kalite onayı. Ambalaj listesi, kontrol listesi, CoC ve koli etiketleri yazdırılabilir.</p>
+<div class="shot"><img src="14-sevkiyat-detay.png"></div></section>
+
+<section class="page"><div class="head"><h2>İzlenebilirlik sorgusu</h2><span class="no">K3 ERP Sistemi · 15 / 16</span></div>
+<p class="desc">Ürün ID, HM lotu, iş emri, sipariş veya teklif numarasından 11 adımlı zincir açılır: talep, teklif, sipariş, ürün ID tahsisi, satın alma, mal kabul, hammadde lotu… Her adımda kimin ne zaman kaydettiği görünür; sonuç CSV olarak indirilebilir.</p>
+<div class="shot"><img src="15-izlenebilirlik-1.png"></div></section>
+
+<section class="page"><div class="head"><h2>İzlenebilirlik sorgusu (devam)</h2><span class="no">K3 ERP Sistemi · 16 / 16</span></div>
+<p class="desc">Zincirin devamı: hammadde lotu, iş emri ve kür çevrimleri, çıkan ürünün durumu, kalite kayıtları (FQC, FAI, NCR, onaylar) ve sevkiyat.</p>
+<div class="shot"><img src="16-izlenebilirlik-2.png"></div></section>
+
+</body></html>
