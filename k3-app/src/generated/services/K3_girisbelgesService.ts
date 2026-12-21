@@ -7,6 +7,7 @@ import type { GetEntityMetadataOptions, EntityMetadata } from '@microsoft/power-
 import type { IGetOptions, IGetAllOptions } from '../models/CommonModels';
 import type { IOperationResult } from '@microsoft/power-apps/data';
 import type { K3_girisbelgesBase, K3_girisbelges } from '../models/K3_girisbelgesModel';
+import type { K3_girisbelgesUploadColumnName } from '../models/K3_girisbelgesModel';
 import { dataSourcesInfo } from '../../../.power/schemas/appschemas/dataSourcesInfo';
 import { getClient } from '@microsoft/power-apps/data';
 
@@ -68,5 +69,18 @@ export class K3_girisbelgesService {
         },
       },
     });
+  }
+
+  public static async upload(id: string, columnName: K3_girisbelgesUploadColumnName, file: File, fileDisplayName?: string): Promise<IOperationResult<void>> {
+    const arrayBuffer = await file.arrayBuffer();
+    const data = new Uint8Array(arrayBuffer);
+    const result = await K3_girisbelgesService.client.uploadFileToRecord(
+      K3_girisbelgesService.dataSourceName,
+      id,
+      columnName,
+      fileDisplayName || file.name,
+      data,
+    );
+    return result;
   }
 }

@@ -348,6 +348,8 @@ table.bk td input { min-width: 120px; }
 /* supplier label block in the receiving form */
 fieldset.vlabel { border: 1px dashed var(--line); border-radius: 10px; padding: 8px 12px 10px; margin: 8px 0; }
 fieldset.vlabel legend { font-weight: 600; font-size: .85rem; color: var(--muted); padding: 0 6px; }
+.file-row { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; min-height: 40px; padding: 4px 0; border-top: 1px solid var(--line); } .file-row:first-of-type { border-top: 0; } .file-row > b { min-width: 48px; }
+.btn-file { display: inline-flex; align-items: center; min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; cursor: pointer; font-weight: 600; font-size: .85rem; background: var(--card, #fff); } .btn-file input { display: none; }
 .mono { font-family: ui-monospace, Consolas, monospace; letter-spacing: .3px; }
 
 /* filled QMS forms for wet signature (A4, uses the traveler page) */

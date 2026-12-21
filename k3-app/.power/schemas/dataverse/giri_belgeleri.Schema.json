@@ -109,6 +109,46 @@
           "x-ms-schema-name": "k3_dogrulayan",
           "maxLength": 100
         },
+        "k3_dosya": {
+          "type": "string",
+          "title": "Tedarikçi belgesi (dosya)",
+          "x-ms-dataverse-attribute": "k3_dosya",
+          "x-ms-dataverse-type": "FileType",
+          "x-ms-schema-name": "k3_dosya",
+          "x-ms-read-only": true
+        },
+        "k3_dosya_name": {
+          "type": "string",
+          "title": "k3_dosya_name",
+          "x-ms-dataverse-attribute": "k3_dosya_name",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_dosya_Name",
+          "x-ms-read-only": true,
+          "maxLength": 200
+        },
+        "k3_dosyaadi": {
+          "type": "string",
+          "title": "Dosya adı",
+          "x-ms-dataverse-attribute": "k3_dosyaadi",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_dosyaadi",
+          "maxLength": 260
+        },
+        "k3_dosyayukleyen": {
+          "type": "string",
+          "title": "Dosyayı yükleyen",
+          "x-ms-dataverse-attribute": "k3_dosyayukleyen",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_dosyayukleyen",
+          "maxLength": 200
+        },
+        "k3_dosyazamani": {
+          "type": "string",
+          "title": "Dosya yükleme zamanı",
+          "x-ms-dataverse-attribute": "k3_dosyazamani",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "k3_dosyazamani"
+        },
         "k3_durum": {
           "type": "string",
           "title": "Durum",

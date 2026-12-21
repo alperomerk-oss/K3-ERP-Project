@@ -31,6 +31,9 @@ export interface K3_girisbelgesBase {
   k3_belgetarihi?: string;
   k3_dogrulamazamani?: string;
   k3_dogrulayan?: string;
+  k3_dosyaadi?: string;
+  k3_dosyayukleyen?: string;
+  k3_dosyazamani?: string;
   k3_durum: K3_girisbelgesk3_durum;
   k3_gecmis?: string;
   k3_girisbelgeid: string;
@@ -56,6 +59,8 @@ export interface K3_girisbelges extends K3_girisbelgesBase {
   createdon?: string;
   createdonbehalfbyname?: string;
   createdonbehalfbyyominame: string;
+  k3_dosya?: string;
+  k3_dosya_name?: string;
   k3_durumname?: string;
   k3_hmlotname?: string;
   k3_malkabulkaleminame?: string;
@@ -96,3 +101,4 @@ export interface K3_girisbelges extends K3_girisbelgesBase {
   owninguser?: object;
   _owninguser_value?: string;
 }
+export type K3_girisbelgesUploadColumnName = 'k3_dosya';

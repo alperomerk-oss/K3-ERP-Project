@@ -2,7 +2,7 @@
 // C belge kontrolü, D kabul kararı, E imzalar) ve QP-QUA-001 r04 (IQC adımları, soğuk zincir, kabul / red / hold).
 // Sonuç: ret → NCR (FR-QMS-002-F01); kabul / şartlı kabul → CoC (FR-QMS-013 alanları); kimyasal → SDS/MSDS + CoA.
 // Kabul edilen lot, gerekli belgeler doğrulanana kadar "Beklemede" kalır ve üretimde kullanılamaz (FR-QMS-007 notu).
-import { bind, BIRIM, C, create, DEPO, fmtNum, get, label, list, nowIso, ref, SET, today, update, type Rec } from './data';
+import { bind, BIRIM, C, create, DEPO, fmtNum, get, label, list, nowIso, ref, SET, today, update, uploadFile, type Rec } from './data';
 import { openNcr } from './kalite';
 
 const stamp = (who: string) => `${new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} · ${who}`;
@@ -38,6 +38,8 @@ export type Line = {
   key: number; sak: Rec; include: boolean;
   ureticilotu: string; seri: string; etMusno: string; etMalzno: string; etMalzad: string; miktar: string; irsaliyemiktar: string; skt: string; sicaklik: string; aciklama: string;
   belge?: boolean; fiziksel?: boolean; teknik?: boolean; karar?: number; kimyasal: boolean;
+  /** Scanned supplier documents chosen at receipt, by document type (GB.coc / sds / coa). */
+  files?: Partial<Record<number, File>>;
 };
 /* ------------------------------------------------------------ tedarikçi etiketi → takip anahtarı */
 const norm = (s?: string) => (s ?? '').toLocaleUpperCase('tr').replace(/\s+/g, '');
@@ -60,6 +62,12 @@ export const frozen = (mz?: Rec) => mz?.k3_depolamasarti === C(0);
 /** QP-QUA-001 7.6: transport temperature must be −18 °C ± 2. */
 export const coldOk = (t: string) => t.trim() !== '' && num(t) >= -20 && num(t) <= -16;
 export const requiredDocs = (kimyasal: boolean) => (kimyasal ? [GB.coc, GB.sds, GB.coa] : [GB.coc]);
+export const DOC_AD = ['CoC', 'SDS', 'CoA'];
+export const docAd = (tur: number) => DOC_AD[tur - C(0)];
+/** Supplier documents are scans or PDFs; Dataverse file column limit set to 32 MB. */
+export const DOC_ACCEPT = '.pdf,.jpg,.jpeg,.png';
+export const DOC_MAX_MB = 32;
+export const fileError = (f: File) => (f.size > DOC_MAX_MB * 1024 * 1024 ? `${f.name}: dosya ${DOC_MAX_MB} MB'tan büyük` : !/\.(pdf|jpe?g|png)$/i.test(f.name) ? `${f.name}: yalnız PDF, JPG veya PNG` : '');
 /** Suggested decision from the three checks (FR-QMS-007 B). */
 export const suggest = (l: Line) => (l.belge && l.fiziksel && l.teknik ? KABUL : l.belge === false || l.fiziksel === false || l.teknik === false ? RET : undefined);
 
@@ -80,7 +88,10 @@ export function lineErrors(l: Line, mz: Rec | undefined, bk: BelgeKontrol): stri
     if (frozen(mz) && l.sicaklik.trim() && !coldOk(l.sicaklik)) e.push(`${n}: sıcaklık −18 °C ± 2 dışında; HOLD gerekir, "Kabul" seçilemez`);
     if (!rowOk(bk, 'irsaliye') || !rowOk(bk, 'coc')) e.push(`${n}: irsaliye ve CoC belge kontrolü uygun değilken "Kabul" seçilemez`);
     if (l.kimyasal && (!rowOk(bk, 'sds') || !rowOk(bk, 'coa'))) e.push(`${n}: kimyasalda SDS ve CoA mevcut ve uygun olmalı; değilse şartlı kabul seçin`);
+    const miss = requiredDocs(l.kimyasal).filter(t => !l.files?.[t]).map(docAd);
+    if (miss.length) e.push(`${n}: tam kabulde tedarikçi belgesi yüklenmeli (${miss.join(', ')}); belge gelmediyse şartlı kabul seçin`);
   }
+  if (l.karar !== RET) for (const f of Object.values(l.files ?? {})) { const fe = f && fileError(f); if (fe) e.push(`${n}: ${fe}`); }
   if ((l.karar === SARTLI || l.karar === RET) && !l.aciklama.trim()) e.push(`${n}: şartlı kabul / ret için açıklama yazın`);
   if (num(l.miktar) > 0 && num(l.irsaliyemiktar) > 0 && num(l.miktar) !== num(l.irsaliyemiktar) && !l.aciklama.trim())
     e.push(`${n}: teslim ve irsaliye miktarı farklı; açıklama yazın`);
@@ -171,12 +182,14 @@ export async function saveReceipt(p: ReceiptIn, who: string): Promise<string> {
       ncrs++;
     } else {
       for (const tur of requiredDocs(l.kimyasal)) {
-        await create(SET.girisbelge, {
+        const gb = await create(SET.girisbelge, {
           k3_tur: tur, k3_durum: GBD.bekliyor, 'k3_malkabul@odata.bind': bind(SET.malkabul, mkId), 'k3_malkabulkalemi@odata.bind': bind(SET.malkabulkalemi, mkkId),
           'k3_hmlot@odata.bind': bind(SET.hmlot, hmId), ...(tedId ? { 'k3_tedarikci@odata.bind': bind(SET.tedarikci, tedId) } : {}),
           k3_icerik: JSON.stringify(prefill(tur, { mz, lot, seri: l.seri.trim(), miktar, birim: label(BIRIM, mz.k3_birim), skt: l.skt, saNo: sa.k3_sano, satir: l.sak.k3_satir, ted: byId.get(tedId ?? '')?.k3_ad })),
           k3_gecmis: `${stamp(who)}: ${iqc} kabulünde açıldı.`,
         });
+        const f = l.files?.[tur];
+        if (f) await attachDoc({ k3_girisbelgeid: gb.k3_girisbelgeid, k3_durum: GBD.bekliyor, k3_gecmis: gb.k3_gecmis ?? `${stamp(who)}: ${iqc} kabulünde açıldı.` }, f, who);
         docs++;
       }
       recv.set(l.sak.k3_satinalmakalemiid, (recv.get(l.sak.k3_satinalmakalemiid) ?? 0) + miktar);
@@ -222,7 +235,7 @@ export function lineBlockers(d: Receipt, line: Rec): string[] {
     const doc = docsOf(d, line.k3_malkabulkalemiid).find(x => x.k3_tur === tur);
     const ad = ['CoC', 'SDS', 'CoA'][tur - C(0)];
     if (!doc) b.push(`${ad} kaydı yok`);
-    else if (doc.k3_durum === GBD.bekliyor) b.push(`${ad} doldurulup doğrulanmalı`);
+    else if (doc.k3_durum === GBD.bekliyor) b.push(doc.k3_dosyaadi ? `${ad} doldurulup doğrulanmalı` : `${ad} tedarikçi belgesi yüklenip doğrulanmalı`);
     else if (doc.k3_durum === GBD.uygunsuz) b.push(`${ad} uygun değil`);
   }
   if (line.k3_karar === SARTLI && !d.mk.k3_kkonaylayan) b.push('Şartlı kabul: kalite kontrol onayı gerekli');
@@ -374,8 +387,9 @@ function prefill(tur: number, p: Pre): DocData {
 
 const empty = (v: unknown) => v == null || (typeof v === 'string' && !v.trim()) || (Array.isArray(v) && !v.length);
 /** What prevents verifying the document as suitable. */
-export function docErrors(tur: number, data: DocData, belgeno: string, belgetarihi: string): string[] {
+export function docErrors(tur: number, data: DocData, belgeno: string, belgetarihi: string, hasFile = true): string[] {
   const e: string[] = [];
+  if (!hasFile) e.push('Tedarikçinin gönderdiği belgenin taranmış dosyasını (PDF / JPG) yükleyin');
   if (!belgeno.trim()) e.push('Tedarikçi belge no zorunlu');
   if (!belgetarihi) e.push('Belge tarihi zorunlu');
   for (const s of FORMS[tur].sections) for (const f of s.fields) {
@@ -403,7 +417,7 @@ export async function saveDoc(doc: Rec, data: DocData, belgeno: string, belgetar
 /** Verify (ok) or reject the document. Verifying releases the lot when nothing else is missing. Returns released lots. */
 export async function decideDoc(doc: Rec, data: DocData, belgeno: string, belgetarihi: string, ok: boolean, not: string, who: string): Promise<string[]> {
   const tur = doc.k3_tur as number;
-  if (ok) { const e = docErrors(tur, data, belgeno, belgetarihi); if (e.length) throw new Error(e.join(' · ')); }
+  if (ok) { const e = docErrors(tur, data, belgeno, belgetarihi, !!doc.k3_dosyaadi); if (e.length) throw new Error(e.join(' · ')); }
   else if (!not.trim()) throw new Error('Uygun değil kararı için neyin eksik / hatalı olduğunu yazın.');
   const mk = await get(SET.malkabul, ref(doc, 'k3_malkabul')!, ['k3_teslimalan']);
   const self = mk.k3_teslimalan === who;
@@ -413,6 +427,15 @@ export async function decideDoc(doc: Rec, data: DocData, belgeno: string, belget
     k3_gecmis: log(doc, who, ok ? `Doğrulandı.${self ? ' UYARI: mal kabulü yapan ile doğrulayan aynı kişi.' : ''}` : `Uygun değil: ${not.trim()}`),
   });
   return ok ? releaseLots(ref(doc, 'k3_malkabul')!, who) : [];
+}
+/** Stores the supplier's scanned document on the record (replaces an earlier file). */
+export async function attachDoc(doc: Rec, file: File, who: string) {
+  const fe = fileError(file);
+  if (fe) throw new Error(fe);
+  if (doc.k3_durum === GBD.dogru) throw new Error('Doğrulanmış belgenin dosyası değiştirilemez');
+  await uploadFile(SET.girisbelge, doc.k3_girisbelgeid, 'k3_dosya', file);
+  await update(SET.girisbelge, doc.k3_girisbelgeid, { k3_dosyaadi: file.name.slice(0, 260), k3_dosyayukleyen: who, k3_dosyazamani: nowIso(),
+    k3_gecmis: log(doc, who, `${doc.k3_dosyaadi ? 'Tedarikçi belgesi değiştirildi' : 'Tedarikçi belgesi yüklendi'}: ${file.name} (${Math.ceil(file.size / 1024)} KB).`) });
 }
 /** A document found unsuitable: open an NCR on the lot (puts it in quarantine). */
 export async function docNcr(doc: Rec, not: string, who: string) {

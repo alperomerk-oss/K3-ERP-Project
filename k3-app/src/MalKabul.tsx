@@ -2,7 +2,7 @@
 // tablosu, C belge kontrolü, D kabul kararı, E imzalar → IQC kaydı, HM lotları. Ret → NCR (FR-QMS-002-F01); kabul → CoC
 // (FR-QMS-013); kimyasal → SDS/MSDS + CoA. Lot, belgeler doğrulanınca serbest olur. Kurallar iqc.ts'te.
 import { useEffect, useMemo, useState } from 'react';
-import { BIRIM, C, DEPO, ESLESME, fmtDate, fmtDateTime, fmtNum, GB_DURUM, GB_KISA, GB_TUR, KALEM_KARAR, KALITE, KARAR, label, list, NCR_DURUM, ref, SA_DURUM, SET, TESLIM_TIPI, today, update, type Rec } from './data';
+import { BIRIM, C, DEPO, ESLESME, fmtDate, fmtDateTime, fmtNum, GB_DURUM, GB_KISA, GB_TUR, KALEM_KARAR, KALITE, KARAR, label, list, NCR_DURUM, ref, SA_DURUM, SET, TESLIM_TIPI, today, update, downloadFile, openBytes, type Rec } from './data';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
 import { Icon } from './icons';
 import { useNav } from './App';
@@ -10,7 +10,7 @@ import { Badge, Choice, Field, YesNo, useAction, useMasters, useMe } from './ui'
 import { LotLabelView, PrintArea, type LotLabel } from './Labels';
 import { DocPrint, Fr007Print } from './IqcPrint';
 import {
-  BELGE_ROWS, coldOk, decideDoc, docErrors, docNcr, docsOf, FORMS, frozen, GBD, GHS, lineBlockers, lineErrors, loadReceipt, lotOf, num, overall, parseJson,
+  attachDoc, DOC_ACCEPT, DOC_MAX_MB, docAd, fileError, BELGE_ROWS, coldOk, decideDoc, docErrors, docNcr, docsOf, FORMS, frozen, GBD, GHS, lineBlockers, lineErrors, loadReceipt, lotOf, num, overall, parseJson,
   receiptErrors, requiredDocs, sameKeyLots, saveDoc, saveReceipt, signReceipt, suggest, TEST_SUGGEST, trackKey, type Ans3, type BelgeKontrol, type DocData, type FDef, type Line, type Receipt, type TestRow,
 } from './iqc';
 
@@ -270,6 +270,17 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
               <Field label="Teknik uygunluk (şartname)"><YesNo value={r.teknik} onChange={v => setRow(r.key, { teknik: v })} no="Değil" /></Field>
               <Field label="Kabul türü *"><Choice options={KALEM_KARAR} only={KABUL_ONLY} value={r.karar} onChange={v => setRow(r.key, { karar: v })} /></Field>
               <Field label={`Açıklama${r.karar === C(2) || r.karar === C(3) ? ' *' : ''}`}><input value={r.aciklama} onChange={e => setRow(r.key, { aciklama: e.target.value })} placeholder={r.karar === C(3) ? 'Ret nedeni: NCR bulgusuna yazılır' : r.karar === C(2) ? 'Eksik belge / şart' : ''} /></Field>
+              {r.karar && r.karar !== C(3) && <fieldset className="vlabel">
+                <legend>Tedarikçi belgeleri {r.karar === C(1) ? '(tam kabulde zorunlu)' : '(gelmediyse sonra IQC sayfasından yüklenir)'}</legend>
+                <p className="muted small">Belgeyi tedarikçi düzenler; burada taranmış hali (PDF / JPG, en fazla {DOC_MAX_MB} MB) yüklenir. Kontrol alanları kayıttan sonra doldurulup doğrulanır.</p>
+                {requiredDocs(r.kimyasal).map(t => { const f = r.files?.[t]; const fe = f && fileError(f);
+                  return <div key={t} className="file-row">
+                    <b>{docAd(t)}</b>
+                    {f ? <span className={fe ? 'neg small' : 'small'}>{f.name} · {Math.ceil(f.size / 1024)} KB</span> : <span className="muted small">yüklenmedi</span>}
+                    <label className="btn-file">{f ? 'Değiştir' : 'Dosya seç'}<input type="file" accept={DOC_ACCEPT} onChange={e => { const x = e.target.files?.[0]; e.target.value = ''; if (x) setRow(r.key, { files: { ...r.files, [t]: x } }); }} /></label>
+                    {f && <button className="link" onClick={() => { const n = { ...r.files }; delete n[t]; setRow(r.key, { files: n }); }}>Kaldır</button>}
+                  </div>; })}
+              </fieldset>}
               {errs.map(e => <div key={e} className="neg small">✗ {e.replace(/^[^:]*: /, '')}</div>)}
               <div className="line-foot">
                 {r.karar === C(3) ? <Badge text="Ret: lot karantinaya, NCR (FR-QMS-002-F01) açılır" tone="red" />
@@ -397,12 +408,13 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
       <section className="card">
         <h2>Giriş belgeleri</h2>
         {!d.docs.length ? <p className="muted small">Kabul edilen kalem yok; belge gerekmiyor.</p> :
-          <table className="grid-table fit"><thead><tr><th>Kayıt no</th><th>Belge</th><th>Lot</th><th>Tedarikçi belge no</th><th>Durum</th><th></th></tr></thead><tbody>
+          <table className="grid-table fit"><thead><tr><th>Kayıt no</th><th>Belge</th><th>Lot</th><th>Tedarikçi belgesi</th><th>Durum</th><th></th></tr></thead><tbody>
             {d.docs.map(x => {
               const lot = d.lots.find(t => t.k3_hmlotid === ref(x, 'k3_hmlot'));
               return <tr key={x.k3_girisbelgeid}>
                 <td><b>{x.k3_kayitno}</b></td><td>{label(GB_TUR, x.k3_tur)}</td><td>{lot?.k3_hmlotno}<div className="muted small">{lot?.k3_ureticilotu}</div></td>
-                <td>{x.k3_belgeno || '—'}<div className="muted small">{fmtDate(x.k3_belgetarihi)}</div></td>
+                <td>{x.k3_dosyaadi ? <button className="link" onClick={() => run(async () => { openBytes(await downloadFile(SET.girisbelge, x.k3_girisbelgeid, 'k3_dosya'), x.k3_dosyaadi); return ''; })}>📎 {x.k3_dosyaadi}</button> : <span className="warn small">dosya yok</span>}
+                  <div className="muted small">{[x.k3_belgeno, fmtDate(x.k3_belgetarihi)].filter(Boolean).join(' · ')}</div></td>
                 <td><Badge text={label(GB_DURUM, x.k3_durum)} tone={docTone(x.k3_durum)} />{x.k3_dogrulayan && <div className="muted small">{x.k3_dogrulayan} · {fmtDateTime(x.k3_dogrulamazamani)}</div>}</td>
                 <td><button className={x.k3_durum === GBD.bekliyor ? 'primary' : 'secondary'} onClick={() => setDoc(x.k3_girisbelgeid)}>{x.k3_durum === GBD.bekliyor ? 'Doldur' : 'Aç'}</button></td>
               </tr>;
@@ -460,7 +472,7 @@ function DocForm({ d, doc, onBack, onChanged }: { d: Receipt; doc: Rec; onBack: 
   const line = d.lines.find(l => l.k3_malkabulkalemiid === ref(doc, 'k3_malkabulkalemi'));
   const lot = d.lots.find(t => t.k3_hmlotid === ref(doc, 'k3_hmlot'));
   const mz = byId.get(ref(line ?? {}, 'k3_malzeme') ?? '');
-  const errs = useMemo(() => (tried ? docErrors(tur, data, belgeno, tarih) : []), [tried, tur, data, belgeno, tarih]);
+  const errs = useMemo(() => (tried ? docErrors(tur, data, belgeno, tarih, !!doc.k3_dosyaadi) : []), [tried, tur, data, belgeno, tarih, doc.k3_dosyaadi]);
   const set = (k: string, v: unknown) => setData(x => ({ ...x, [k]: v }));
   const after = async (msg: string) => { await onChanged(); return msg; };
   const ncrOpen = lot?.k3_kalitedurumu === C(2);
@@ -483,6 +495,13 @@ function DocForm({ d, doc, onBack, onChanged }: { d: Receipt; doc: Rec; onBack: 
       <div className="card">
         <div className="row-main"><b>{doc.k3_kayitno}</b><Badge text={label(GB_DURUM, doc.k3_durum)} tone={docTone(doc.k3_durum)} /></div>
         <div className="row-sub"><span>{mz?.k3_ad}</span><span>{lot?.k3_hmlotno} · üretici lotu {lot?.k3_ureticilotu}</span><span>{d.mk.k3_iqcno}</span>{lot && <span>Lot: {label(KALITE, lot.k3_kalitedurumu)}</span>}</div>
+        <div className="file-row">
+          <b>Tedarikçi belgesi *</b>
+          {doc.k3_dosyaadi ? <><button className="link" disabled={busy} onClick={() => run(async () => { openBytes(await downloadFile(SET.girisbelge, doc.k3_girisbelgeid, 'k3_dosya'), doc.k3_dosyaadi); return ''; })}>📎 {doc.k3_dosyaadi}</button>
+            <span className="muted small">{doc.k3_dosyayukleyen} · {fmtDateTime(doc.k3_dosyazamani)}</span></> : <span className="warn small">Henüz yüklenmedi: tedarikçinin gönderdiği belgeyi tarayıp yükleyin (PDF / JPG, en fazla {DOC_MAX_MB} MB)</span>}
+          {!ro && <label className="btn-file">{doc.k3_dosyaadi ? 'Değiştir' : 'Dosya yükle'}<input type="file" accept={DOC_ACCEPT} disabled={busy} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) run(async () => { await attachDoc(doc, f, me); return after(`${f.name} yüklendi`); }); }} /></label>}
+        </div>
+        <p className="muted small">Belgeyi tedarikçi düzenler. Aşağıya yalnız kontrol için gereken bilgileri belgeden aktarın ve K3 doğrulamasını yapın.</p>
         <div className="grid2">
           <Field label="Tedarikçi belge no *"><input disabled={ro} value={belgeno} onChange={e => setBelgeno(e.target.value)} /></Field>
           <Field label="Belge tarihi *"><input type="date" disabled={ro} value={tarih} onChange={e => setTarih(e.target.value)} /></Field>
@@ -494,7 +513,7 @@ function DocForm({ d, doc, onBack, onChanged }: { d: Receipt; doc: Rec; onBack: 
       {!ro && <section className="card">
         <Field label="Uygun değil ise: eksik / hatalı olan"><input value={not} onChange={e => setNot(e.target.value)} /></Field>
         <div className="actions">
-          <button className="primary" disabled={busy} onClick={() => { setTried(true); run(async () => { const e = docErrors(tur, data, belgeno, tarih); if (e.length) throw new Error(`${e.length} eksik alan var; liste formun altında.`); const rel = await decideDoc(doc, data, belgeno, tarih, true, '', me); return after(`Belge doğrulandı${rel.length ? `; lot serbest: ${rel.join(', ')}` : ''}`); }); }}>Doğrula — uygun</button>
+          <button className="primary" disabled={busy} onClick={() => { setTried(true); run(async () => { const e = docErrors(tur, data, belgeno, tarih, !!doc.k3_dosyaadi); if (e.length) throw new Error(`${e.length} eksik alan var; liste formun altında.`); const rel = await decideDoc(doc, data, belgeno, tarih, true, '', me); return after(`Belge doğrulandı${rel.length ? `; lot serbest: ${rel.join(', ')}` : ''}`); }); }}>Doğrula — uygun</button>
           <button className="secondary" disabled={busy} onClick={() => run(async () => { await saveDoc(doc, data, belgeno, tarih, me); return after('Taslak kaydedildi'); })}>Taslak kaydet</button>
           <button className="secondary" disabled={busy} onClick={() => run(async () => { await decideDoc(doc, data, belgeno, tarih, false, not, me); return after('Belge uygun değil olarak işaretlendi; lot serbest bırakılmaz'); })}>Uygun değil</button>
         </div>
