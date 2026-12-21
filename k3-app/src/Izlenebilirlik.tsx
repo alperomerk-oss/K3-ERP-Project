@@ -121,7 +121,7 @@ async function traceLot(no: string, byId: Map<string, Rec>): Promise<Result | nu
     steps: [
       { n: 5, title: STEP_TITLES[5], no: sa.k3_sano, who: who(sa), when: sa.createdon, rows: [['Tedarikçi', t?.k3_ad ?? ''], ['Tedarikçi sipariş no', sa.k3_tedarikcisiparisno ?? '—'], ['Teyitteki K3 SA no', sa.k3_teyittekisano ?? '—'], ['PO eşleşme', label(ESLESME, sa.k3_eslesme)], ['SA satırı', `${sak.k3_satir} · ${fmtNum(sak.k3_miktar)} ${label(BIRIM, mz?.k3_birim)}`], ['Durum', label(SA_DURUM, sa.k3_durum)]] },
       { n: 6, title: STEP_TITLES[6], no: mk.k3_iqcno, who: who(mk), when: mk.k3_kabulzamani, rows: [['İrsaliye no', mk.k3_irsaliyeno ?? ''], ['Belgeler', mkk.k3_belgeuygun ? 'Uygun' : 'Uygun değil'], ['Ambalaj / fiziksel', mkk.k3_fizikseluygun ? 'Uygun' : 'Uygun değil'], ['Şartname', mkk.k3_teknikuygun ? 'Uygun' : 'Uygun değil'], ['Kalem kararı', label(KALEM_KARAR, mkk.k3_karar)]] },
-      { n: 7, title: STEP_TITLES[7], no, who: who(h), when: h.createdon, rows: [['Malzeme', `${mz?.k3_kod} ${mz?.k3_ad}`], ['Üretici lotu', h.k3_ureticilotu], ['CoC / CoA', h.k3_cocref ?? '—'], ['SKT', fmtDate(h.k3_skt)], ['Kalite durumu', label(KALITE, h.k3_kalitedurumu)], ['Konum', h.k3_konum ?? ''], ['Birikimli out-time', `${h.k3_outtimedakika ?? 0} dk`]] },
+      { n: 7, title: STEP_TITLES[7], no, who: who(h), when: h.createdon, rows: [['Malzeme', `${mz?.k3_kod} ${mz?.k3_ad}`], ['Tedarikçi etiketi', [h.k3_etiketmalzemeno, h.k3_etiketmalzemeadi, h.k3_etiketmusterino && `müşteri no ${h.k3_etiketmusterino}`].filter(Boolean).join(' · ') || '—'], ['Takip anahtarı', h.k3_takipkey ?? '—'], ['Kabul zamanı (out-time başlangıcı)', fmtDateTime(h.k3_kabulzamani) || '—'], ['Üretici lotu', h.k3_ureticilotu], ['CoC / CoA', h.k3_cocref ?? '—'], ['SKT', fmtDate(h.k3_skt)], ['Kalite durumu', label(KALITE, h.k3_kalitedurumu)], ['Konum', h.k3_konum ?? ''], ['Birikimli out-time', `${h.k3_outtimedakika ?? 0} dk`]] },
       ...(await forwardSteps(h)),
     ],
     extra: { title: 'Lot hareketleri', head: ['Hareket no', 'Tür', 'Miktar', 'Zaman', 'Açıklama'], rows: hr.map(x => [x.k3_hareketno, TUR[x.k3_tur - C(0)] ?? '', fmtNum(x.k3_miktar), fmtDateTime(x.k3_zaman), x.k3_aciklama ?? '']) },
@@ -148,6 +148,10 @@ async function resolve(q: string, byId: Map<string, Rec>): Promise<Result | null
   const s = q.trim().toUpperCase();
   if (/^\d{3}-\d{3}-\d{3}-\d{3}$/.test(s)) return traceProduct(s, byId);
   if (/^HM-/.test(s)) return traceLot(s, byId);
+  if (/^K3T-/.test(s)) { // tracking key from the internal label: the newest lot with this supplier label
+    const h = (await list(SET.hmlot, { filter: `k3_takipkey eq '${s}'`, select: ['k3_hmlotno'], orderBy: ['createdon desc'], top: 1 }))[0];
+    return h ? traceLot(h.k3_hmlotno, byId) : null;
+  }
   if (/^IE_/.test(s)) {
     const ie = await one(SET.isemri, `k3_iseno eq '${s}'`); if (!ie) return null;
     const us = await list(SET.urun, { filter: `_k3_isemri_value eq ${ie.k3_isemriid}`, orderBy: ['k3_urunkodu asc'] });
@@ -215,7 +219,7 @@ export default function Izlenebilirlik({ initialQuery }: { initialQuery?: string
         <input placeholder="Ürün ID, HM lotu, iş emri, sipariş, teklif, SA veya IQC no okutun / yazın" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && search()} />
         <button className="primary" disabled={busy} onClick={() => search()}>{busy ? 'Aranıyor…' : 'Sorgula'}</button>
       </div>
-      <p className="muted small">Örnekler: 039-001-000-001 · HM-2026-1000 · IE_2026_1000_00 · 03926121501 · SA-2026-1000 · IQC-2026-1000</p>
+      <p className="muted small">Örnekler: 039-001-000-001 · HM-2026-1000 · K3T-… (etiket takip anahtarı) · IE_2026_1000_00 · 03926121501 · SA-2026-1000 · IQC-2026-1000</p>
       {r === null && <div className="card warn">Kayıt bulunamadı. Numarayı kontrol edin.</div>}
       {r && (
         <>

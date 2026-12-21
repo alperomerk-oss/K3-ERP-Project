@@ -26,6 +26,9 @@ export interface K3_malkabulkalemisBase {
   k3_ad: string;
   k3_belgeuygun?: boolean;
   k3_cocref?: string;
+  k3_etiketmalzemeadi?: string;
+  k3_etiketmalzemeno?: string;
+  k3_etiketmusterino?: string;
   k3_fizikseluygun?: boolean;
   k3_irsaliyemiktar?: number;
   k3_karar?: K3_malkabulkalemisk3_karar;
@@ -40,6 +43,7 @@ export interface K3_malkabulkalemisBase {
   k3_seri?: string;
   k3_sicaklik?: number;
   k3_skt?: string;
+  k3_takipkey?: string;
   k3_teknikuygun?: boolean;
   k3_ureticilotu: string;
   overriddencreatedon?: string;

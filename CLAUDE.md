@@ -1,6 +1,6 @@
 # K3 İzlenebilirlik — devir notu (Claude ve geliştiriciler için)
 
-Bu dosya, projeye yeni katılan bir geliştiricinin ya da onun Claude oturumunun kaldığı yerden devam edebilmesi için yazıldı. Claude Code bu dosyayı proje klasöründe otomatik okur. Durum: **2026-12-21**, yayındaki sürüm **v=28**.
+Bu dosya, projeye yeni katılan bir geliştiricinin ya da onun Claude oturumunun kaldığı yerden devam edebilmesi için yazıldı. Claude Code bu dosyayı proje klasöründe otomatik okur. Durum: **2026-12-21**, yayındaki sürüm **v=30**.
 
 Ekranların kullanımı ve iş akışı diyagramı için ayrıca geliştirici dokümanı var (`docs/`, Word/PDF). Ayrıca müşteriye gönderilen ekran özeti `docs/K3_ERP_Sistemi_Ekran_Ozeti.pdf`.
 
@@ -24,7 +24,7 @@ K3 Kompozit için AS9100 uyumlu bir **izlenebilirlik uygulaması**. Bir müşter
 | Tenant | `4e2527d3-519c-4af4-bb97-408111a2a219` |
 | App ID | `900ddc38-8af5-4f1f-80f4-db0290c87143` |
 | Yayıncı öneki | `k3_` |
-| Uygulama linki | `https://apps.powerapps.com/play/e/24b1797e-445c-e579-9691-d2adba04bffe/app/900ddc38-8af5-4f1f-80f4-db0290c87143?tenantId=4e2527d3-519c-4af4-bb97-408111a2a219&v=28` |
+| Uygulama linki | `https://apps.powerapps.com/play/e/24b1797e-445c-e579-9691-d2adba04bffe/app/900ddc38-8af5-4f1f-80f4-db0290c87143?tenantId=4e2527d3-519c-4af4-bb97-408111a2a219&v=30` |
 
 **Yeni geliştiricinin erişimi:** Ortam sahibi sizi ortama **System Customizer** (veya System Administrator) rolüyle eklemeli. Sonra kendi hesabınızla `pac auth create --environment 24b1797e-445c-e579-9691-d2adba04bffe` çalıştırın. Ortam ayarlarında "code apps" açık olmalı (zaten açık).
 
@@ -165,7 +165,7 @@ Belgelerde ve `Kayıtlar/...` klasöründe **gerçek personel adları ve gerçek
 | Modül | Durum |
 |---|---|
 | Teklif → sipariş → ürün ID (G1) | Tamam |
-| Mal kabul (IQC, FR-QMS-007 r01 girdi muayenesi), HM lotları, etiket; ret → NCR, kabul → giriş belgeleri (CoC, kimyasalda SDS + CoA, `k3_girisbelge`, `schema7.js`, kurallar `iqc.ts`). Kabul lotu belgeler doğrulanınca serbest | Tamam (v=28) |
+| Mal kabul (IQC, FR-QMS-007 r01 girdi muayenesi), HM lotları, etiket; ret → NCR, kabul → giriş belgeleri (CoC, kimyasalda SDS + CoA, `k3_girisbelge`, `schema7.js`, kurallar `iqc.ts`). Kabul lotu belgeler doğrulanınca serbest. Tedarikçi etiketinden (malzeme no, lot, SKT, müşteri no) `K3T-…` takip anahtarı (`iqc.ts trackKey`, `schema8.js`), lotta kabul zamanı (out-time başlangıcı), logolu iç etiket; ıslak imza için doldurulmuş FR-QMS-007 / CoC / SDS / CoA baskıları (`IqcPrint.tsx`) | Tamam (v=30) |
 | Kabuk, ana sayfa, KPI panosu, izlenebilirlik (11 adım, CSV) | Tamam |
 | İş emri (G2, rota, HOLD) + operatör ekranı (lot okutma, SKT/stok/out-time, kür, KK noktaları) | Tamam |
 | Kalite: NCR/MRB, FQC, FAI (G3) | Tamam |

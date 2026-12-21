@@ -36,9 +36,26 @@ const rowOk = (bk: BelgeKontrol, k: string) => bk[k]?.m === 'E' && bk[k]?.u === 
 /* ------------------------------------------------------------ B. girdi muayene satırı */
 export type Line = {
   key: number; sak: Rec; include: boolean;
-  ureticilotu: string; seri: string; miktar: string; irsaliyemiktar: string; skt: string; sicaklik: string; aciklama: string;
+  ureticilotu: string; seri: string; etMusno: string; etMalzno: string; etMalzad: string; miktar: string; irsaliyemiktar: string; skt: string; sicaklik: string; aciklama: string;
   belge?: boolean; fiziksel?: boolean; teknik?: boolean; karar?: number; kimyasal: boolean;
 };
+/* ------------------------------------------------------------ tedarikçi etiketi → takip anahtarı */
+const norm = (s?: string) => (s ?? '').toLocaleUpperCase('tr').replace(/\s+/g, '');
+const fnv = (s: string, seed: number) => { let h = seed >>> 0; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return h; };
+/** Tracking key derived from the supplier's package label: material no | lot | SKT | customer no.
+ *  Same label data always gives the same key, so a second delivery of the same supplier lot is recognised. */
+export function trackKey(p: { malzno?: string; lot?: string; skt?: string; musno?: string }) {
+  const src = [norm(p.malzno), norm(p.lot), (p.skt ?? '').replace(/-/g, ''), norm(p.musno)].join('|');
+  const b36 = (n: number) => n.toString(36).toUpperCase().padStart(7, '0').slice(-7);
+  return { key: `K3T-${b36(fnv(src, 2166136261))}${b36(fnv(src, 374761393)).slice(0, 3)}`, src };
+}
+/** Lots already received with one of these keys (same supplier lot delivered before). */
+export async function sameKeyLots(keys: string[]) {
+  const k = [...new Set(keys.filter(Boolean))];
+  if (!k.length) return [];
+  return list(SET.hmlot, { filter: k.map(x => `k3_takipkey eq '${x}'`).join(' or '), select: ['k3_hmlotno', 'k3_takipkey', 'k3_kabulzamani'] });
+}
+
 export const frozen = (mz?: Rec) => mz?.k3_depolamasarti === C(0);
 /** QP-QUA-001 7.6: transport temperature must be −18 °C ± 2. */
 export const coldOk = (t: string) => t.trim() !== '' && num(t) >= -20 && num(t) <= -16;
@@ -50,6 +67,8 @@ export const suggest = (l: Line) => (l.belge && l.fiziksel && l.teknik ? KABUL :
 export function lineErrors(l: Line, mz: Rec | undefined, bk: BelgeKontrol): string[] {
   const n = `${mz?.k3_ad ?? 'Kalem'}${l.ureticilotu ? ' / ' + l.ureticilotu : ''}`, e: string[] = [];
   if (!l.ureticilotu.trim()) e.push(`${n}: üretici lot / seri no zorunlu`);
+  if (!l.etMalzno.trim()) e.push(`${n}: tedarikçi etiketindeki malzeme no zorunlu`);
+  if (!l.etMalzad.trim()) e.push(`${n}: tedarikçi etiketindeki malzeme adı zorunlu`);
   if (num(l.miktar) <= 0) e.push(`${n}: teslim miktarı girin`);
   if (num(l.irsaliyemiktar) <= 0) e.push(`${n}: irsaliye miktarı girin`);
   if (mz?.k3_rafomruzorunlu && !l.skt) e.push(`${n}: son kullanma tarihi zorunlu (raf ömürlü malzeme)`);
@@ -108,10 +127,12 @@ export async function saveReceipt(p: ReceiptIn, who: string): Promise<string> {
   const errs = receiptErrors(p);
   if (errs.length) throw new Error(errs.join(' · '));
   const { sa, byId } = p, act = p.lines.filter(l => l.include), tedId = ref(sa, 'k3_tedarikci');
-  const karar = overall(act, p.teyitsiz);
+  const karar = overall(act, p.teyitsiz), at = nowIso();
+  const keyOf = (l: Line) => trackKey({ malzno: l.etMalzno, lot: l.ureticilotu, skt: l.skt, musno: l.etMusno });
+  const dup = await sameKeyLots(act.map(l => keyOf(l).key));
   const mk = await create(SET.malkabul, {
     'k3_satinalma@odata.bind': bind(SET.satinalma, sa.k3_satinalmaid), ...(tedId ? { 'k3_tedarikci@odata.bind': bind(SET.tedarikci, tedId) } : {}),
-    k3_irsaliyeno: p.irsaliye.trim(), k3_kabulzamani: nowIso(), k3_teslimtipi: p.tip, k3_karar: karar, k3_teslimalan: who,
+    k3_irsaliyeno: p.irsaliye.trim(), k3_kabulzamani: at, k3_teslimtipi: p.tip, k3_karar: karar, k3_teslimalan: who,
     k3_belgekontrol: JSON.stringify(p.bk), k3_tedarikcibilgi: p.tedarikcibilgi,
     k3_aciklama: [p.genel.trim(), p.teyitsiz && 'Tedarikçi teyidi olmadan teslim alındı; lotlar karantinada.'].filter(Boolean).join('\n') || null,
     k3_gecmis: `${stamp(who)}: FR-QMS-007 girdi muayenesi kaydedildi (${act.length} kalem).`,
@@ -122,21 +143,23 @@ export async function saveReceipt(p: ReceiptIn, who: string): Promise<string> {
   for (const l of act) {
     satir += 10;
     const mzId = ref(l.sak, 'k3_malzeme')!, mz = byId.get(mzId)!;
-    const lot = l.ureticilotu.trim(), miktar = num(l.miktar);
+    const lot = l.ureticilotu.trim(), miktar = num(l.miktar), tk = keyOf(l);
+    const et = { k3_etiketmusterino: l.etMusno.trim() || null, k3_etiketmalzemeno: l.etMalzno.trim(), k3_etiketmalzemeadi: l.etMalzad.trim(), k3_takipkey: tk.key };
     const mkk = await create(SET.malkabulkalemi, {
       k3_ad: `${iqc} / ${satir}`, 'k3_malkabul@odata.bind': bind(SET.malkabul, mkId), 'k3_satinalmakalemi@odata.bind': bind(SET.satinalmakalemi, l.sak.k3_satinalmakalemiid),
       'k3_malzeme@odata.bind': bind(SET.malzeme, mzId), k3_satir: satir, k3_ureticilotu: lot, k3_seri: l.seri.trim() || null, k3_miktar: miktar,
       k3_irsaliyemiktar: num(l.irsaliyemiktar), k3_skt: l.skt || null, k3_belgeuygun: !!l.belge, k3_fizikseluygun: !!l.fiziksel, k3_teknikuygun: !!l.teknik,
-      k3_karar: l.karar, k3_kimyasal: l.kimyasal, k3_sicaklik: l.sicaklik.trim() ? num(l.sicaklik) : null, k3_aciklama: l.aciklama.trim() || null,
+      k3_karar: l.karar, k3_kimyasal: l.kimyasal, ...et, k3_sicaklik: l.sicaklik.trim() ? num(l.sicaklik) : null, k3_aciklama: l.aciklama.trim() || null,
     });
     const mkkId: string = mkk.k3_malkabulkalemiid;
     const kalite = l.karar === RET || p.teyitsiz ? LOT.karantina : l.skt && l.skt < today() ? LOT.sktGecti : LOT.bekle;
     const hm = await create(SET.hmlot, {
       'k3_malzeme@odata.bind': bind(SET.malzeme, mzId), 'k3_malkabulkalemi@odata.bind': bind(SET.malkabulkalemi, mkkId), k3_ureticilotu: lot,
       k3_skt: l.skt || null, k3_kalitedurumu: kalite, k3_konum: label(DEPO, mz.k3_depolamasarti) || null, k3_giris: miktar, k3_outtimedakika: 0, k3_disarida: false,
+      ...et, k3_takipkaynak: tk.src, k3_kabulzamani: at,
     });
     const hmId: string = hm.k3_hmlotid, hmNo: string = hm.k3_hmlotno ?? (await get(SET.hmlot, hmId)).k3_hmlotno;
-    await create(SET.hmhareket, { 'k3_hmlot@odata.bind': bind(SET.hmlot, hmId), k3_tur: C(0), k3_miktar: miktar, k3_zaman: nowIso(), k3_aciklama: `${iqc} mal kabul` });
+    await create(SET.hmhareket, { 'k3_hmlot@odata.bind': bind(SET.hmlot, hmId), k3_tur: C(0), k3_miktar: miktar, k3_zaman: at, k3_aciklama: `${iqc} mal kabul · ${tk.key}` });
     if (l.karar === RET) {
       const neden = [l.belge === false && 'belge eksik (CoC / CoA / SDS)', l.fiziksel === false && 'ambalaj / fiziksel hasar', l.teknik === false && 'şartnameye uygun değil'].filter(Boolean).join(', ');
       const ncr = await openNcr({
@@ -168,7 +191,8 @@ export async function saveReceipt(p: ReceiptIn, who: string): Promise<string> {
     if (t < (k.k3_miktar ?? 0)) complete = false;
   }
   await update(SET.satinalma, sa.k3_satinalmaid, { k3_durum: complete ? C(4) : C(3) });
-  await update(SET.malkabul, mkId, { k3_gecmis: log(mk, who, `${docs} giriş belgesi doldurulacak${ncrs ? `, ${ncrs} ret için NCR açıldı` : ''}.`) });
+  const dupTxt = dup.length ? ` UYARI: aynı tedarikçi etiketi (takip anahtarı) daha önce alındı: ${dup.map(x => `${x.k3_hmlotno} (${x.k3_takipkey})`).join(', ')}.` : '';
+  await update(SET.malkabul, mkId, { k3_gecmis: log(mk, who, `${docs} giriş belgesi doldurulacak${ncrs ? `, ${ncrs} ret için NCR açıldı` : ''}.${dupTxt}`) });
   return mkId;
 }
 
@@ -181,7 +205,8 @@ export async function loadReceipt(id: string) {
     ref(mk, 'k3_satinalma') ? get(SET.satinalma, ref(mk, 'k3_satinalma')!) : Promise.resolve(undefined),
   ]);
   const lots = lines.length ? await list(SET.hmlot, { filter: lines.map(l => `_k3_malkabulkalemi_value eq ${l.k3_malkabulkalemiid}`).join(' or '),
-    select: ['k3_hmlotid', 'k3_hmlotno', 'k3_kalitedurumu', '_k3_malkabulkalemi_value', 'k3_skt', 'k3_ureticilotu', 'k3_giris', '_k3_malzeme_value'] }) : [];
+    select: ['k3_hmlotid', 'k3_hmlotno', 'k3_kalitedurumu', '_k3_malkabulkalemi_value', 'k3_skt', 'k3_ureticilotu', 'k3_giris', '_k3_malzeme_value',
+      'k3_takipkey', 'k3_takipkaynak', 'k3_etiketmusterino', 'k3_etiketmalzemeno', 'k3_etiketmalzemeadi', 'k3_kabulzamani'] }) : [];
   const ncrIds = lines.map(l => ref(l, 'k3_ncr')).filter(Boolean) as string[];
   const ncrs = ncrIds.length ? await list(SET.ncr, { filter: ncrIds.map(n => `k3_ncrid eq ${n}`).join(' or '), select: ['k3_ncrid', 'k3_ncrno', 'k3_durum'] }) : [];
   return { mk, sa, lines, lots, docs, ncrs };

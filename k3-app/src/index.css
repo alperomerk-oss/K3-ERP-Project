@@ -49,6 +49,7 @@ input:focus, textarea:focus { outline: 3px solid #8fd3ff; border-color: var(--ac
 .choice, .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .choice button, .chips button { min-height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid #b8c6d6; background: #fff; cursor: pointer; }
 .choice button.on, .chips button.on { background: var(--brand); color: #fff; border-color: var(--brand); }
+.chips button.primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
 .chips { margin-bottom: 10px; }
 .yesno { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .yesno button { min-height: 52px; border-radius: 10px; border: 2px solid #b8c6d6; background: #fff; font-weight: 600; cursor: pointer; }
@@ -89,7 +90,10 @@ table { border-collapse: collapse; width: 100%; font-size: .92rem; } th, td { pa
   .label-top { display: flex; justify-content: space-between; font-size: 7.5pt; border-bottom: .3mm solid #000; padding-bottom: 1mm; }
   .label-state { font-weight: 700; padding: 0 2mm; }
   .lot-Karantina .label-state { background: #000; color: #fff; }
-  .label-id { font-size: 15pt; font-weight: 700; letter-spacing: .3pt; margin: 1mm 0 .5mm; }
+  .label-id { font-size: 15pt; font-weight: 700; letter-spacing: .3pt; margin: 1mm 0 .5mm; display: flex; justify-content: space-between; align-items: baseline; }
+  .label-id small { font-size: 8pt; font-weight: 600; font-family: ui-monospace, Consolas, monospace; }
+  .label-brand { display: inline-flex; align-items: center; gap: 1.5mm; } .label-brand img { height: 5mm; width: 5mm; object-fit: contain; }
+  .label .barcode { height: 10mm; }
   .barcode { width: 100%; height: 12mm; }
   .label-grid { display: grid; grid-template-columns: 22mm 1fr; gap: .3mm 2mm; margin-top: 1mm; } .label-grid span { color: #333; } .label-grid b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 }
@@ -340,3 +344,27 @@ table.grid-table td input[type="radio"] { width: auto; min-width: 0; }
 
 table.bk .chips { flex-wrap: nowrap; gap: 4px; margin: 0; } table.bk .chips button { min-height: 36px; padding: 0 10px; }
 table.bk td input { min-width: 120px; }
+
+/* supplier label block in the receiving form */
+fieldset.vlabel { border: 1px dashed var(--line); border-radius: 10px; padding: 8px 12px 10px; margin: 8px 0; }
+fieldset.vlabel legend { font-weight: 600; font-size: .85rem; color: var(--muted); padding: 0 6px; }
+.mono { font-family: ui-monospace, Consolas, monospace; letter-spacing: .3px; }
+
+/* filled QMS forms for wet signature (A4, uses the traveler page) */
+@media print {
+  .print-area .traveler + .traveler { break-before: page; }
+  .pform { font-size: 8.5pt; } .pform .tr-grid th, .pform .tr-grid td { font-size: 8.5pt; white-space: normal; overflow-wrap: anywhere; color: #000; }
+  .pf-head { width: 100%; border-collapse: collapse; margin-bottom: 2mm; }
+  .pf-head td { border: .3mm solid #000; padding: 1.5mm 2mm; vertical-align: middle; }
+  .pf-logo { width: 22mm; text-align: center; } .pf-logo img { height: 14mm; width: 14mm; object-fit: contain; }
+  .pf-title { font-size: 13pt; font-weight: 700; text-align: center; }
+  .pf-meta { width: 48mm; font-size: 8pt; line-height: 1.45; } .pf-meta span { display: inline-block; width: 16mm; color: #333; }
+  .pf-sec { background: #d9e2ec; border: .2mm solid #000; font-weight: 700; padding: 1mm 2mm; margin-top: 2mm; }
+  .pf-sh { background: #eef1f5 !important; }
+  .pform .pf-small th, .pform .pf-small td { font-size: 7.5pt; padding: .8mm 1.2mm; }
+  .pf-sub { font-size: 7pt; color: #333; }
+  .pf-box { white-space: nowrap; }
+  .pf-sig { height: 20mm; width: 33%; line-height: 1.6; }
+  .pf-note { font-size: 7.5pt; margin: 2mm 0; }
+  .pform .pf-pre { white-space: pre-wrap; }
+}

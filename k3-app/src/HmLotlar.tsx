@@ -1,6 +1,6 @@
 // Raw-material lots: summary, follow-up (expiry, quarantine, out-time), quality split and a filterable grid.
 import { useEffect, useState } from 'react';
-import { BIRIM, C, fmtDate, fmtNum, KALITE, label, list, ref, SET, today, type Rec } from './data';
+import { BIRIM, C, fmtDate, fmtDateTime, fmtNum, KALITE, label, list, ref, SET, today, type Rec } from './data';
 import { Badge, useMasters } from './ui';
 import { useNav } from './App';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
@@ -15,7 +15,7 @@ export default function HmLotlar() {
   const [st, setSt] = useState<number | string | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => {
-    list(SET.hmlot, { select: ['k3_hmlotid', 'k3_hmlotno', 'k3_ureticilotu', 'k3_kalitedurumu', 'k3_skt', 'k3_konum', 'k3_giris', 'k3_outtimedakika', '_k3_malzeme_value', 'createdon'], orderBy: ['createdon desc'] })
+    list(SET.hmlot, { select: ['k3_hmlotid', 'k3_hmlotno', 'k3_ureticilotu', 'k3_kalitedurumu', 'k3_skt', 'k3_konum', 'k3_giris', 'k3_outtimedakika', '_k3_malzeme_value', 'createdon', 'k3_takipkey', 'k3_kabulzamani'], orderBy: ['createdon desc'] })
       .then(setRows).catch(e => setErr(e.message));
   }, []);
   const all = rows ?? [];
@@ -36,7 +36,7 @@ export default function HmLotlar() {
     if (p != null && p >= 80 && r.k3_kalitedurumu === C(1)) follow.push({ ...base, key: r.k3_hmlotid + 'o', badge: { text: `Out-time %${p}`, tone: p >= 100 ? 'red' : 'amber' } });
   }
   const cols: Col<Rec>[] = [
-    { key: 'no', title: 'HM lotu / üretici lotu', value: r => `${r.k3_hmlotno} ${r.k3_ureticilotu ?? ''}`, filter: 'text', hideMobileLabel: true, render: r => <><b>{r.k3_hmlotno}</b><div className="muted small">{r.k3_ureticilotu}</div></> },
+    { key: 'no', title: 'HM lotu / üretici lotu', value: r => `${r.k3_hmlotno} ${r.k3_ureticilotu ?? ''} ${r.k3_takipkey ?? ''}`, filter: 'text', hideMobileLabel: true, render: r => <><b>{r.k3_hmlotno}</b><div className="muted small">{r.k3_ureticilotu}{r.k3_takipkey ? <> · <span className="mono">{r.k3_takipkey}</span></> : null}</div>{r.k3_kabulzamani && <div className="muted small">Kabul {fmtDateTime(r.k3_kabulzamani)}</div>}</> },
     { key: 'mz', title: 'Malzeme', value: r => mz(r)?.k3_ad, filter: 'select' },
     { key: 'gir', title: 'Giriş', value: r => r.k3_giris, align: 'right', render: r => `${fmtNum(r.k3_giris)} ${label(BIRIM, mz(r)?.k3_birim)}` },
     { key: 'skt', title: 'SKT', value: r => r.k3_skt, nowrap: true, render: r => {
@@ -68,7 +68,7 @@ export default function HmLotlar() {
           <FollowUp rows={follow} head={['Lot', 'Malzeme / konum', 'SKT']} />
           <StatusSplit title="Kalite durumu" rows={KALITE.map((t, i) => ({ key: t, label: t, tone: tone(C(i)), count: all.filter(r => r.k3_kalitedurumu === C(i)).length }))} active={st} onPick={setSt} />
         </div>
-        <DataGrid rows={all} cols={cols} rowKey={r => r.k3_hmlotid} onRow={iz} file="hammadde-lotlari" search="HM lotu, üretici lotu, malzeme ara…" pre={r => !st || label(KALITE, r.k3_kalitedurumu) === st} />
+        <DataGrid rows={all} cols={cols} rowKey={r => r.k3_hmlotid} onRow={iz} file="hammadde-lotlari" search="HM lotu, üretici lotu, takip anahtarı, malzeme ara…" pre={r => !st || label(KALITE, r.k3_kalitedurumu) === st} />
       </>}
     </div>
   );
