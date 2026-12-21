@@ -14,7 +14,7 @@ export const SET = {
   istasyon: 'k3_istasyons', operasyon: 'k3_operasyons', rota: 'k3_rotas', rotaadimi: 'k3_rotaadimis',
   isemri: 'k3_isemris', isemriop: 'k3_isemriops', kurcevrimi: 'k3_kurcevrimis', tuketim: 'k3_tuketims',
   ncr: 'k3_ncrs', muayene: 'k3_muayenes', fai: 'k3_fais', olcum: 'k3_olcums', capa: 'k3_capas', scar: 'k3_scars',
-  sevkiyat: 'k3_sevkiyats', coc: 'k3_cocs', sevkkalemi: 'k3_sevkkalemis',
+  sevkiyat: 'k3_sevkiyats', coc: 'k3_cocs', sevkkalemi: 'k3_sevkkalemis', girisbelge: 'k3_girisbelges',
 } as const;
 type SetName = (typeof SET)[keyof typeof SET];
 
@@ -109,6 +109,9 @@ export const ASL = ['A — Tercih edilen', 'B — Onaylı', 'C — Koşullu', 'D
 export const SEVK_DURUM = ['Hazırlanıyor', 'Kalite onayı bekliyor', 'Sevke hazır', 'Sevk edildi', 'İptal'];
 export const AMBALAJ_SINIF = ['A — Kritik yapı', 'B — Standart', 'C — Elektronik / hassas (ESD)', 'D — Müşteri özel'];
 export const COC_DURUM = ['Taslak', 'İmzalandı', 'Askıya alındı', 'İptal'];
+export const GB_TUR = ['CoC — Uygunluk belgesi', 'SDS / MSDS — Güvenlik bilgi formu', 'CoA — Analiz sertifikası'];
+export const GB_KISA = ['CoC', 'SDS', 'CoA'];
+export const GB_DURUM = ['Doldurulacak', 'Doğrulandı', 'Uygun değil'];
 export const label = (arr: string[], v?: number) => (v == null ? '' : arr[v - 313000000] ?? '');
 export async function remove(set: SetName, id: string): Promise<void> {
   await client.deleteRecordAsync(set, id);

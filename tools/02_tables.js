@@ -11,7 +11,7 @@ function attr([suf, disp, type, o = {}]) {
   const base = { SchemaName: sn(suf), DisplayName: L(disp), RequiredLevel: req(o.req), IsAuditEnabled: { Value: true, CanBeChanged: true } };
   switch (type) {
     case 'text': return { '@odata.type': 'Microsoft.Dynamics.CRM.StringAttributeMetadata', ...base, MaxLength: o.max || 100, FormatName: { Value: 'Text' } };
-    case 'memo': return { '@odata.type': 'Microsoft.Dynamics.CRM.MemoAttributeMetadata', ...base, MaxLength: 4000, Format: 'TextArea' };
+    case 'memo': return { '@odata.type': 'Microsoft.Dynamics.CRM.MemoAttributeMetadata', ...base, MaxLength: o.max || 4000, Format: 'TextArea' };
     case 'int': return { '@odata.type': 'Microsoft.Dynamics.CRM.IntegerAttributeMetadata', ...base, MinValue: o.min ?? -2147483648, MaxValue: o.max ?? 2147483647, Format: 'None' };
     case 'dec': return { '@odata.type': 'Microsoft.Dynamics.CRM.DecimalAttributeMetadata', ...base, Precision: 3, MinValue: o.min ?? -100000000000, MaxValue: o.max ?? 100000000000 };
     case 'date': return { '@odata.type': 'Microsoft.Dynamics.CRM.DateTimeAttributeMetadata', ...base, Format: 'DateOnly', DateTimeBehavior: { Value: 'DateOnly' } };

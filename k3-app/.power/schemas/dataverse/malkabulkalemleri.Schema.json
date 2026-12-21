@@ -79,6 +79,14 @@
           "x-ms-dataverse-type": "IntegerType",
           "x-ms-schema-name": "ImportSequenceNumber"
         },
+        "k3_aciklama": {
+          "type": "string",
+          "title": "Açıklama",
+          "x-ms-dataverse-attribute": "k3_aciklama",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_aciklama",
+          "maxLength": 500
+        },
         "k3_ad": {
           "type": "string",
           "title": "Kalem",
@@ -159,6 +167,13 @@
           "x-ms-schema-name": "k3_fizikseluygunName",
           "x-ms-read-only": true
         },
+        "k3_irsaliyemiktar": {
+          "type": "string",
+          "title": "İrsaliye miktarı",
+          "x-ms-dataverse-attribute": "k3_irsaliyemiktar",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "k3_irsaliyemiktar"
+        },
         "k3_karar": {
           "type": "string",
           "title": "Kalem kararı",
@@ -194,6 +209,37 @@
           "x-ms-dataverse-attribute": "k3_kararname",
           "x-ms-dataverse-type": "VirtualType",
           "x-ms-schema-name": "k3_kararName",
+          "x-ms-read-only": true
+        },
+        "k3_kimyasal": {
+          "type": "string",
+          "title": "Kimyasal (SDS / CoA zorunlu)",
+          "x-ms-dataverse-attribute": "k3_kimyasal",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "k3_kimyasal",
+          "enum": [
+            "Hayır",
+            "Evet"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "969fb72b-1afd-f111-a2cd-70a8a5b3839a",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Kimyasal (SDS / CoA zorunlu)",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "k3_kimyasalname": {
+          "type": "string",
+          "title": "k3_kimyasalname",
+          "x-ms-dataverse-attribute": "k3_kimyasalname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "k3_kimyasalName",
           "x-ms-read-only": true
         },
         "k3_malkabul": {
@@ -246,6 +292,22 @@
           "x-ms-dataverse-type": "DecimalType",
           "x-ms-schema-name": "k3_miktar"
         },
+        "k3_ncr": {
+          "type": "string",
+          "title": "NCR",
+          "x-ms-dataverse-attribute": "k3_ncr",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "k3_ncr"
+        },
+        "k3_ncrname": {
+          "type": "string",
+          "title": "k3_ncrname",
+          "x-ms-dataverse-attribute": "k3_ncrname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_ncrName",
+          "x-ms-read-only": true,
+          "maxLength": 30
+        },
         "k3_satinalmakalemi": {
           "type": "string",
           "title": "SA kalemi",
@@ -269,6 +331,21 @@
           "x-ms-dataverse-attribute": "k3_satir",
           "x-ms-dataverse-type": "IntegerType",
           "x-ms-schema-name": "k3_satir"
+        },
+        "k3_seri": {
+          "type": "string",
+          "title": "Model / seri no",
+          "x-ms-dataverse-attribute": "k3_seri",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_seri",
+          "maxLength": 100
+        },
+        "k3_sicaklik": {
+          "type": "string",
+          "title": "Teslim anı sıcaklığı (°C)",
+          "x-ms-dataverse-attribute": "k3_sicaklik",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "k3_sicaklik"
         },
         "k3_skt": {
           "type": "string",

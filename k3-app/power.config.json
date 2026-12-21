@@ -144,6 +144,10 @@
         "sevkiyatkalemleri": {
           "entitySetName": "k3_sevkkalemis",
           "logicalName": "k3_sevkkalemi"
+        },
+        "giri_belgeleri": {
+          "entitySetName": "k3_girisbelges",
+          "logicalName": "k3_girisbelge"
         }
       },
       "environmentVariableName": ""

@@ -22,17 +22,23 @@ export type K3_malkabulkalemisstatuscode = keyof typeof K3_malkabulkalemisstatus
 
 export interface K3_malkabulkalemisBase {
   importsequencenumber?: number;
+  k3_aciklama?: string;
   k3_ad: string;
   k3_belgeuygun?: boolean;
   k3_cocref?: string;
   k3_fizikseluygun?: boolean;
+  k3_irsaliyemiktar?: number;
   k3_karar?: K3_malkabulkalemisk3_karar;
+  k3_kimyasal?: boolean;
   "k3_malkabul@odata.bind": string;
   k3_malkabulkalemiid: string;
   "k3_malzeme@odata.bind"?: string;
   k3_miktar?: number;
+  "k3_ncr@odata.bind"?: string;
   "k3_satinalmakalemi@odata.bind": string;
   k3_satir?: number;
+  k3_seri?: string;
+  k3_sicaklik?: number;
   k3_skt?: string;
   k3_teknikuygun?: boolean;
   k3_ureticilotu: string;
@@ -54,8 +60,10 @@ export interface K3_malkabulkalemis extends K3_malkabulkalemisBase {
   k3_belgeuygunname?: string;
   k3_fizikseluygunname?: string;
   k3_kararname?: string;
+  k3_kimyasalname?: string;
   k3_malkabulname?: string;
   k3_malzemename?: string;
+  k3_ncrname?: string;
   k3_satinalmakaleminame?: string;
   k3_teknikuygunname?: string;
   modifiedbyname?: string;
@@ -77,6 +85,8 @@ export interface K3_malkabulkalemis extends K3_malkabulkalemisBase {
   _k3_malkabul_value?: string;
   k3_malzeme?: object;
   _k3_malzeme_value?: string;
+  k3_ncr?: object;
+  _k3_ncr_value?: string;
   k3_satinalmakalemi?: object;
   _k3_satinalmakalemi_value?: string;
   modifiedby?: object;

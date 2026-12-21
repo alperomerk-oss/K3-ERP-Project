@@ -2,6 +2,7 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { MastersProvider, MsgProvider } from './ui';
 import { Icon } from './icons';
+import logo from './assets/k3-logo.png?inline';
 import Home from './Home';
 import Teklif from './Teklif';
 import Siparisler from './Siparisler';
@@ -41,7 +42,7 @@ function Page({ route }: { route: Route }) {
   switch (route.page) {
     case 'teklif': return <Teklif initialId={route.id} />;
     case 'siparis': return <Siparisler />;
-    case 'malkabul': return <MalKabul />;
+    case 'malkabul': return <MalKabul initialId={route.id} />;
     case 'lot': return <HmLotlar />;
     case 'iz': return <Izlenebilirlik initialQuery={route.q} />;
     case 'rapor': return <Rapor />;
@@ -69,8 +70,8 @@ export default function App() {
         <div className={`shell ${open ? 'drawer-open' : ''}`}>
           <aside className="sidebar" aria-label="Ana menü">
             <div className="side-brand">
-              <span className="logo">K3</span>
-              <div><b>K3 Kompozit</b><small>İzlenebilirlik sistemi</small></div>
+              <span className="logo"><img src={logo} alt="K3 Kompozit logosu" /></span>
+              <div><b>K3 Kompozit</b><small>ERP · İzlenebilirlik</small></div>
               <button className="icon-btn only-mobile" onClick={() => setOpen(false)} aria-label="Menüyü kapat"><Icon name="close" /></button>
             </div>
             <nav>
@@ -93,7 +94,7 @@ export default function App() {
             <header className="mobile-bar">
               <button className="icon-btn" onClick={() => setOpen(true)} aria-label="Menüyü aç"><Icon name="menu" /></button>
               <b>{current?.label ?? 'K3'}</b>
-              <span className="logo sm">K3</span>
+              <span className="logo sm"><img src={logo} alt="K3" /></span>
             </header>
             <MastersProvider>
               <main key={n}><Page route={route} /></main>

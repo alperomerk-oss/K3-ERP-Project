@@ -26,6 +26,13 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "k3_girisbelges": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "k3_girisbelgeid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "k3_hmharekets": {
     "tableId": "",
     "version": "",

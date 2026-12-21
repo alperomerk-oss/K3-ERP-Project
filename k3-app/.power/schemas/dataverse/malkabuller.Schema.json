@@ -87,6 +87,22 @@
           "x-ms-schema-name": "k3_aciklama",
           "maxLength": 4000
         },
+        "k3_belgekontrol": {
+          "type": "string",
+          "title": "Belge kontrolü (FR-QMS-007 C, JSON)",
+          "x-ms-dataverse-attribute": "k3_belgekontrol",
+          "x-ms-dataverse-type": "MemoType",
+          "x-ms-schema-name": "k3_belgekontrol",
+          "maxLength": 4000
+        },
+        "k3_gecmis": {
+          "type": "string",
+          "title": "Geçmiş",
+          "x-ms-dataverse-attribute": "k3_gecmis",
+          "x-ms-dataverse-type": "MemoType",
+          "x-ms-schema-name": "k3_gecmis",
+          "maxLength": 4000
+        },
         "k3_iqcno": {
           "type": "string",
           "title": "Mal kabul no (IQC)",
@@ -148,6 +164,21 @@
           "x-ms-schema-name": "k3_kararName",
           "x-ms-read-only": true
         },
+        "k3_kkonaylayan": {
+          "type": "string",
+          "title": "Kalite kontrol onaylayan",
+          "x-ms-dataverse-attribute": "k3_kkonaylayan",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_kkonaylayan",
+          "maxLength": 100
+        },
+        "k3_kkonayzamani": {
+          "type": "string",
+          "title": "Kalite kontrol onay zamanı",
+          "x-ms-dataverse-attribute": "k3_kkonayzamani",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "k3_kkonayzamani"
+        },
         "k3_malkabulid": {
           "type": "string",
           "title": "Mal kabul",
@@ -157,6 +188,21 @@
           "x-ms-dataverse-primary-id": true,
           "required": true,
           "x-ms-keyType": "primary"
+        },
+        "k3_sabilgi": {
+          "type": "string",
+          "title": "Satın alma bilgi alan",
+          "x-ms-dataverse-attribute": "k3_sabilgi",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_sabilgi",
+          "maxLength": 100
+        },
+        "k3_sabilgizamani": {
+          "type": "string",
+          "title": "Satın alma bilgi zamanı",
+          "x-ms-dataverse-attribute": "k3_sabilgizamani",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "k3_sabilgizamani"
         },
         "k3_satinalma": {
           "type": "string",
@@ -182,6 +228,37 @@
           "x-ms-dataverse-type": "LookupType",
           "x-ms-schema-name": "k3_tedarikci"
         },
+        "k3_tedarikcibilgi": {
+          "type": "string",
+          "title": "Tedarikçi bilgilendirildi",
+          "x-ms-dataverse-attribute": "k3_tedarikcibilgi",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "k3_tedarikcibilgi",
+          "enum": [
+            "Hayır",
+            "Evet"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "613b5125-1afd-f111-a2cd-70a8a5b3839a",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Tedarikçi bilgilendirildi",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "k3_tedarikcibilginame": {
+          "type": "string",
+          "title": "k3_tedarikcibilginame",
+          "x-ms-dataverse-attribute": "k3_tedarikcibilginame",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "k3_tedarikcibilgiName",
+          "x-ms-read-only": true
+        },
         "k3_tedarikciname": {
           "type": "string",
           "title": "k3_tedarikciname",
@@ -190,6 +267,14 @@
           "x-ms-schema-name": "k3_tedarikciName",
           "x-ms-read-only": true,
           "maxLength": 200
+        },
+        "k3_teslimalan": {
+          "type": "string",
+          "title": "Teslim alan (mal kabul yapan)",
+          "x-ms-dataverse-attribute": "k3_teslimalan",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_teslimalan",
+          "maxLength": 100
         },
         "k3_teslimtipi": {
           "type": "string",
