@@ -378,7 +378,7 @@ function CapaPrint({ c, kind, ncr, ie, ted, mus }: { c: Rec; kind: 'f02' | 'f03'
   const d6 = [ak.map((a, i) => `${i + 1}. ${a.kanit ?? ''}${a.bitti ? ` (${fmtDate(a.bitti)})` : ''}`).join('\n'), c.k3_etkinlik != null && `Etkinlik: ${label(ETKINLIK, c.k3_etkinlik)} — ${c.k3_dogsonuc ?? ''}`].filter(Boolean).join('\n');
   if (kind === 'f02') return (
     <div className="traveler">
-      <div className="tr-head"><div><b>K3 Kompozit</b><div>Düzeltici ve önleyici faaliyet (CAPA) formu</div></div><div style={{ textAlign: 'right' }}><b>{c.k3_capano}</b><div>FR-QMS-002-F02</div></div></div>
+      <div className="tr-head"><div><b>K3 Teknoloji</b><div>Düzeltici ve önleyici faaliyet (CAPA) formu</div></div><div style={{ textAlign: 'right' }}><b>{c.k3_capano}</b><div>FR-QMS-002-F02</div></div></div>
       <table className="tr-grid"><tbody>
         {h('1. CAPA kimlik bilgileri')}
         {row('CAPA numarası / açılış tarihi', `${c.k3_capano} · ${fmtDate((c.k3_acilis ?? c.createdon).slice(0, 10))}`)}
@@ -412,7 +412,7 @@ function CapaPrint({ c, kind, ncr, ie, ted, mus }: { c: Rec; kind: 'f02' | 'f03'
   const sal = kind === 'sal';
   return (
     <div className="traveler">
-      <div className="tr-head"><div><b>K3 Kompozit</b><div>{sal ? '8D müşteri kapanış raporu' : '8D problem çözme raporu'}</div></div><div style={{ textAlign: 'right' }}><b>{c.k3_capano}</b><div>{sal ? 'FR-SAL-003-03' : 'FR-QMS-002-F03'}</div></div></div>
+      <div className="tr-head"><div><b>K3 Teknoloji</b><div>{sal ? '8D müşteri kapanış raporu' : '8D problem çözme raporu'}</div></div><div style={{ textAlign: 'right' }}><b>{c.k3_capano}</b><div>{sal ? 'FR-SAL-003-03' : 'FR-QMS-002-F03'}</div></div></div>
       <table className="tr-grid"><tbody>
         {h('0. Kimlik bilgileri')}
         {sal ? <>{row('Şikâyet no (FR-SAL-003-01) / 8D rapor no', `${c.k3_bulguref ?? ''} · ${c.k3_capano}`)}{row('Müşteri adı / parça no / lot', [mus?.k3_ad, c.k3_parcano, c.k3_etkilenen].filter(Boolean).join(' · '))}

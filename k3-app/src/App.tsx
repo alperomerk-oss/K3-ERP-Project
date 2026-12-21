@@ -70,8 +70,8 @@ export default function App() {
         <div className={`shell ${open ? 'drawer-open' : ''}`}>
           <aside className="sidebar" aria-label="Ana menü">
             <div className="side-brand">
-              <span className="logo"><img src={logo} alt="K3 Kompozit logosu" /></span>
-              <div><b>K3 Kompozit</b><small>ERP · İzlenebilirlik</small></div>
+              <span className="logo"><img src={logo} alt="K3 Teknoloji logosu" /></span>
+              <div><b>K3 Teknoloji</b><small>ERP</small></div>
               <button className="icon-btn only-mobile" onClick={() => setOpen(false)} aria-label="Menüyü kapat"><Icon name="close" /></button>
             </div>
             <nav>

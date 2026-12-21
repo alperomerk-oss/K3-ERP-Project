@@ -17,7 +17,7 @@ export function PrintArea({ children }: { children: React.ReactNode }) {
 export function ProductLabelView({ l }: { l: ProductLabel }) {
   return (
     <div className="label">
-      <div className="label-top"><b>K3 KOMPOZİT</b><span>ÜRÜN</span></div>
+      <div className="label-top"><b>K3 TEKNOLOJİ</b><span>ÜRÜN</span></div>
       <div className="label-id">{l.urunId}</div>
       <Barcode value={l.urunId} />
       <div className="label-grid">
@@ -34,11 +34,12 @@ export function ProductLabelView({ l }: { l: ProductLabel }) {
 export function LotLabelView({ l }: { l: LotLabel }) {
   return (
     <div className={`label lot-${l.durum}`}>
-      <div className="label-top"><span className="label-brand"><img src={logo} alt="" /><b>K3 KOMPOZİT</b> · iç takip</span><span className="label-state">{l.durum === 'Kabul' ? 'KABUL' : l.durum === 'Karantina' ? 'KARANTİNA' : 'BEKLEMEDE'}</span></div>
+      <div className="label-top"><span className="label-brand"><img src={logo} alt="" /><b>K3 TEKNOLOJİ</b></span><span className="label-state">{l.durum === 'Kabul' ? 'KABUL' : l.durum === 'Karantina' ? 'KARANTİNA' : 'BEKLEMEDE'}</span></div>
       <div className="label-id">{l.hmNo}<small>{l.key}</small></div>
       <Barcode value={l.hmNo} />
       <div className="label-grid">
-        <span>Malzeme</span><b>{[l.malzNo, l.malzAd || l.malzeme].filter(Boolean).join(' · ')}</b>
+        <span>Malzeme</span><b>{l.malzNo || '—'}</b>
+        <span /><b className="label-wrap">{l.malzAd || l.malzeme}</b>
         <span>Lot / SKT</span><b>{l.ureticiLotu} · SKT {l.skt ? fmtDate(l.skt) : '—'}</b>
         <span>Müşteri no</span><b>{l.musNo || '—'}</b>
         <span>Kabul</span><b>{l.kabul || l.tarih} · out-time başlangıcı</b>

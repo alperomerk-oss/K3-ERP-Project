@@ -25,7 +25,7 @@ export default function Home() {
     <div className="page wide">
       <div className="hero">
         <div>
-          <h1>K3 İzlenebilirlik</h1>
+          <h1>K3 Teknoloji ERP</h1>
           <p>Talepten sevkiyata 11 adımlık zincir. Her kayıt kim, ne zaman bilgisiyle saklanır.</p>
         </div>
         <button className="primary" onClick={() => go({ page: 'iz' })}><Icon name="search" size={18} /> Ürün veya lot sorgula</button>

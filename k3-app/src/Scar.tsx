@@ -260,7 +260,7 @@ function ScarPrint({ s, ted }: { s: Rec; ted: Rec }) {
   const sig = (t: string, who?: string, when?: string) => <td style={{ height: 56, verticalAlign: 'top' }}><b>{t}</b><div>Ad – Soyad: {who ?? ''}</div><div>İmza:</div><div>Tarih: {when ? fmtDate(when.slice(0, 10)) : ''}</div></td>;
   return (
     <div className="traveler">
-      <div className="tr-head"><div><b>K3 Kompozit</b><div>Tedarikçi düzeltici faaliyet talebi (SCAR)</div></div><div style={{ textAlign: 'right' }}><b>{s.k3_scarno}</b><div>FR-QMS-002-F04</div></div></div>
+      <div className="tr-head"><div><b>K3 Teknoloji</b><div>Tedarikçi düzeltici faaliyet talebi (SCAR)</div></div><div style={{ textAlign: 'right' }}><b>{s.k3_scarno}</b><div>FR-QMS-002-F04</div></div></div>
       <table className="tr-grid"><tbody>
         {h('1. SCAR kimlik ve tedarikçi bilgileri')}
         {row('SCAR numarası / tarihi', `${s.k3_scarno} · ${fmtDate((s.k3_acilis ?? s.createdon).slice(0, 10))}`)}

@@ -281,7 +281,7 @@ function FaiPrint({ f, defs, f2, urun, mus, im }: { f: Rec; defs: Rec[]; f2: For
   const done = [C(2), C(3), C(4)].includes(f.k3_durum);
   return (
     <div className="traveler">
-      <div className="tr-head"><div><b>K3 Kompozit</b><div>FAI — ilk parça muayene formu</div></div><div style={{ textAlign: 'right' }}><b>{f.k3_faino}</b><div>FR-QMS-009</div></div></div>
+      <div className="tr-head"><div><b>K3 Teknoloji</b><div>FAI — ilk parça muayene formu</div></div><div style={{ textAlign: 'right' }}><b>{f.k3_faino}</b><div>FR-QMS-009</div></div></div>
       <h3>A. Genel bilgiler</h3>
       <table className="tr-grid"><tbody>
         <tr><th>Müşteri</th><td>{mus?.k3_ad}</td><th>Parça no / rev.</th><td>{f.k3_parcano} {f.k3_parcarev}</td><th>Parça adı</th><td>{f.k3_parcaadi}</td></tr>

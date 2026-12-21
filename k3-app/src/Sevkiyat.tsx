@@ -382,7 +382,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
 /* ---------------------------------------------------------------- prints */
 const sig = (t: string, who?: string, when?: string) => <td style={{ height: 52, verticalAlign: 'top' }}><b>{t}</b><div>Ad Soyad: {who ?? ''}</div><div>İmza:</div><div>Tarih: {when ? fmtDate(when.slice(0, 10)) : ''}</div></td>;
 const row = (k: string, val?: React.ReactNode) => <tr><th style={{ width: '34%' }}>{k}</th><td>{val ?? ''}</td></tr>;
-const head = (no: string, title: string, form: string) => <div className="tr-head"><div><b>K3 Kompozit</b><div>{title}</div></div><div style={{ textAlign: 'right' }}><b>{no}</b><div>{form}</div></div></div>;
+const head = (no: string, title: string, form: string) => <div className="tr-head"><div><b>K3 Teknoloji</b><div>{title}</div></div><div style={{ textAlign: 'right' }}><b>{no}</b><div>{form}</div></div></div>;
 
 function Log005Print({ d, checks }: { d: Ship; checks: Kontrol }) {
   const s = d.s, v = itemView(d);
@@ -477,7 +477,7 @@ function PackageLabels({ d }: { d: Ship }) {
     const rs = rows.filter(r => r.paket === p);
     return (
       <div key={p} className="label">
-        <div className="label-top"><b>K3 KOMPOZİT</b><span className="label-state">KOLİ {p}/{n}</span></div>
+        <div className="label-top"><b>K3 TEKNOLOJİ</b><span className="label-state">KOLİ {p}/{n}</span></div>
         <div style={{ fontSize: '7.5pt', whiteSpace: 'pre-line', lineHeight: 1.15 }}><b>{s.k3_alici}</b>{'\n'}{s.k3_teslimadresi}</div>
         <Barcode value={`${s.k3_sevkno}-${p}`} />
         <div className="label-grid">

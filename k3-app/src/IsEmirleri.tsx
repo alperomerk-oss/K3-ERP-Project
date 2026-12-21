@@ -343,7 +343,7 @@ function Traveler({ ie, sip, m, ops, urun }: { ie: Rec; sip?: Rec; m?: Rec; ops:
   return (
     <div className="traveler">
       <div className="tr-head">
-        <div><b>FR-MFG-001 · Üretim iş emri ve yolculuk kartı</b><div>K3 Kompozit</div></div>
+        <div><b>FR-MFG-001 · Üretim iş emri ve yolculuk kartı</b><div>K3 Teknoloji</div></div>
         <div style={{ textAlign: 'right' }}><Barcode value={ie.k3_iseno} height={36} /><div><b>{ie.k3_iseno}</b></div></div>
       </div>
       <table className="tr-grid"><tbody>

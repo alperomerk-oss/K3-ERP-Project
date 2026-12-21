@@ -95,7 +95,7 @@ table { border-collapse: collapse; width: 100%; font-size: .92rem; } th, td { pa
   .label-brand { display: inline-flex; align-items: center; gap: 1.5mm; } .label-brand img { height: 5mm; width: 5mm; object-fit: contain; }
   .label .barcode { height: 10mm; }
   .barcode { width: 100%; height: 12mm; }
-  .label-grid { display: grid; grid-template-columns: 22mm 1fr; gap: .3mm 2mm; margin-top: 1mm; } .label-grid span { color: #333; } .label-grid b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .label-grid { display: grid; grid-template-columns: 22mm 1fr; gap: .3mm 2mm; margin-top: 1mm; } .label-grid span { color: #333; } .label-grid b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .label-grid b.label-wrap { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.15; }
 }
 
 /* ---------- shell: sidebar + main ---------- */
