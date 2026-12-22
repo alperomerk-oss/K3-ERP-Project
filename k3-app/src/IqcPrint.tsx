@@ -37,7 +37,9 @@ export function Fr007Print({ d, byId }: { d: Receipt; byId: Map<string, Rec> }) 
         <tr><td colSpan={6}>{TESLIM_TIPI.map((t, i) => <span key={t}>{box(mk.k3_teslimtipi === C(i), t)} </span>)}</td></tr>
       </tbody></table>
       {H('B.  GİRDİ MUAYENE TABLOSU')}
-      <table className="tr-grid pf-small"><thead><tr>
+      <table className="tr-grid pf-small" style={{ tableLayout: 'fixed', width: '100%' }}>
+        <colgroup><col style={{ width: '6mm' }} /><col style={{ width: '29mm' }} /><col style={{ width: '16mm' }} /><col style={{ width: '25mm' }} /><col style={{ width: '17mm' }} /><col style={{ width: '16mm' }} /><col style={{ width: '16mm' }} /><col style={{ width: '13mm' }} /><col /></colgroup>
+        <thead><tr>
         <th>No</th><th>Malzeme / Cihaz Adı</th><th>Miktar (Teslim / İrsaliye)</th><th>Model / Seri / Lot No</th><th>Belge Uygunluğu (CoC / CoA / SDS)</th>
         <th>Fiziksel Durum (Ambalaj / Hasar)</th><th>Teknik Uygunluk (Şartname)</th><th>Kabul Türü</th><th>Açıklama</th>
       </tr></thead><tbody>
@@ -52,7 +54,7 @@ export function Fr007Print({ d, byId }: { d: Receipt; byId: Map<string, Rec> }) 
             <td>{box(!!l.k3_fizikseluygun, 'Uygun')}<br />{box(!l.k3_fizikseluygun, 'Hasarlı')}</td>
             <td>{box(!!l.k3_teknikuygun, 'Uygun')}<br />{box(!l.k3_teknikuygun, 'Değil')}</td>
             <td>{box(l.k3_karar === C(1), 'Kabul')}<br />{box(l.k3_karar === C(2), 'Şartlı')}<br />{box(l.k3_karar === C(3), 'Ret')}</td>
-            <td>{l.k3_aciklama}</td>
+            <td className="pf-pre" style={{ overflowWrap: 'anywhere' }}>{l.k3_aciklama}</td>
           </tr>;
         })}
       </tbody></table>

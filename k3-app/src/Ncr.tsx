@@ -364,7 +364,7 @@ function NcrForm({ n, ie, lot, ted, mus }: { n: Rec; ie: Rec | null; lot: Rec | 
   const sig = (t: string, who?: string, when?: string) => <td style={{ height: 56, verticalAlign: 'top' }}><b>{t}</b><div>Ad – Soyad: {who ?? ''}</div><div>İmza:</div><div>Tarih: {when ? fmtDate(when.slice(0, 10)) : ''}</div></td>;
   return (
     <div className="traveler">
-      <div className="tr-head"><div><b>K3 Kompozit</b><div>Uygunsuzluk raporu (NCR)</div></div><div style={{ textAlign: 'right' }}><b>{n.k3_ncrno}</b><div>FR-QMS-002-F01</div></div></div>
+      <div className="tr-head"><div><b>K3 Teknoloji</b><div>Uygunsuzluk raporu (NCR)</div></div><div style={{ textAlign: 'right' }}><b>{n.k3_ncrno}</b><div>FR-QMS-002-F01</div></div></div>
       <table className="tr-grid"><tbody>
         {h('1. NCR kimlik bilgileri')}
         {row('NCR no / tarih', `${n.k3_ncrno} · ${fmtDateTime(n.k3_tespit)}`)}

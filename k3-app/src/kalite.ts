@@ -454,7 +454,7 @@ export async function createFai(p: { ie?: Rec; urunId?: string; parcano: string;
   const rec: Rec = {
     k3_parcano: p.parcano.trim(), k3_parcarev: p.parcarev.trim() || null, k3_parcaadi: p.parcaadi.trim() || null, k3_cizimno: p.cizimno.trim() || null,
     k3_tur: p.tur, k3_neden: p.neden, k3_durum: C(0), k3_hazirlayan: who,
-    k3_form1: JSON.stringify({ organizasyon: 'K3 Kompozit', parcano: p.parcano.trim(), rev: p.parcarev.trim(), cizim: p.cizimno.trim(), seri: '' }),
+    k3_form1: JSON.stringify({ organizasyon: 'K3 Teknoloji', parcano: p.parcano.trim(), rev: p.parcarev.trim(), cizim: p.cizimno.trim(), seri: '' }),
     k3_form2: JSON.stringify(form2),
   };
   if (p.ie) rec['k3_isemri@odata.bind'] = bind(SET.isemri, p.ie.k3_isemriid);

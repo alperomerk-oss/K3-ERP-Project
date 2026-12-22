@@ -257,7 +257,7 @@ function FqcForm({ d, chk, res, mus }: { d: D; chk: ReturnType<typeof fqcCheckli
   const done = d.m.k3_durum === C(1);
   return (
     <div className="traveler">
-      <div className="tr-head"><div><b>K3 Kompozit</b><div>Final muayene / sevkiyat onay formu</div></div><div style={{ textAlign: 'right' }}><b>{d.m.k3_muayeneno}</b><div>FR-QMS-007</div></div></div>
+      <div className="tr-head"><div><b>K3 Teknoloji</b><div>Final muayene / sevkiyat onay formu</div></div><div style={{ textAlign: 'right' }}><b>{d.m.k3_muayeneno}</b><div>FR-QMS-007</div></div></div>
       <h3>A. Ürün ve sipariş bilgileri</h3>
       <table className="tr-grid"><tbody>
         <tr><th>Müşteri</th><td>{mus?.k3_ad}</td><th>Sipariş no (PO)</th><td>{d.po}</td><th>İş emri no</th><td>{d.ie.k3_iseno}</td></tr>

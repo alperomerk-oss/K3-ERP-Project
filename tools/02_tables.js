@@ -16,6 +16,7 @@ function attr([suf, disp, type, o = {}]) {
     case 'dec': return { '@odata.type': 'Microsoft.Dynamics.CRM.DecimalAttributeMetadata', ...base, Precision: 3, MinValue: o.min ?? -100000000000, MaxValue: o.max ?? 100000000000 };
     case 'date': return { '@odata.type': 'Microsoft.Dynamics.CRM.DateTimeAttributeMetadata', ...base, Format: 'DateOnly', DateTimeBehavior: { Value: 'DateOnly' } };
     case 'datetime': return { '@odata.type': 'Microsoft.Dynamics.CRM.DateTimeAttributeMetadata', ...base, Format: 'DateAndTime', DateTimeBehavior: { Value: 'UserLocal' } };
+    case 'file': return { '@odata.type': 'Microsoft.Dynamics.CRM.FileAttributeMetadata', ...base, MaxSizeInKB: o.maxKb || 32768 };
     case 'bool': return { '@odata.type': 'Microsoft.Dynamics.CRM.BooleanAttributeMetadata', ...base, DefaultValue: false,
       OptionSet: { '@odata.type': 'Microsoft.Dynamics.CRM.BooleanOptionSetMetadata', TrueOption: { Value: 1, Label: L('Evet') }, FalseOption: { Value: 0, Label: L('Hayır') } } };
     case 'choice': return { '@odata.type': 'Microsoft.Dynamics.CRM.PicklistAttributeMetadata', ...base,

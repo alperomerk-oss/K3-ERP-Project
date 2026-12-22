@@ -40,6 +40,23 @@ export async function create(set: SetName, rec: Rec): Promise<Rec> {
 export async function update(set: SetName, id: string, rec: Rec): Promise<Rec> {
   return unwrap(await client.updateRecordAsync<Rec, Rec>(set, id, rec), `${set} güncellenemedi`);
 }
+/** Uploads a file into a Dataverse file column (max 32 MB here). */
+export async function uploadFile(set: SetName, id: string, col: string, file: File): Promise<void> {
+  unwrap(await client.uploadFileToRecord(set, id, col, file.name, new Uint8Array(await file.arrayBuffer())), 'Dosya yüklenemedi');
+}
+export async function downloadFile(set: SetName, id: string, col: string): Promise<Uint8Array> {
+  return unwrap(await client.downloadFileFromRecord(set, id, col), 'Dosya indirilemedi');
+}
+const MIME: Record<string, string> = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png' };
+/** Opens downloaded bytes in a new tab (PDF / image); falls back to saving the file. */
+export function openBytes(bytes: Uint8Array, name: string) {
+  const type = MIME[name.split('.').pop()?.toLowerCase() ?? ''] ?? 'application/octet-stream';
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
+  const w = window.open(url, '_blank');
+  if (!w) { const a = document.createElement('a'); a.href = url; a.download = name; a.click(); }
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 /** Value for an "@odata.bind" lookup. */
 export const bind = (set: SetName, id: string) => `/${set}(${id})`;
 /** Lookup id as returned by Dataverse. */
@@ -114,7 +131,7 @@ export const COC_DURUM = ['Taslak', 'İmzalandı', 'Askıya alındı', 'İptal']
 export const GB_TUR = ['CoC — Uygunluk belgesi', 'SDS / MSDS — Güvenlik bilgi formu', 'CoA — Analiz sertifikası'];
 export const GB_KISA = ['CoC', 'SDS', 'CoA'];
 export const GB_DURUM = ['Doldurulacak', 'Doğrulandı', 'Uygun değil'];
-/** Müşteri ana verisi (schema9.js; QP-SAL-001 §7.2, §11) */
+/** Müşteri ana verisi (schema11.js; QP-SAL-001 §7.2, §11) */
 export const MUSTERI_DURUM = ['Taslak', 'Üst yönetim onayı bekliyor', 'Onaylı', 'Pasif'];
 export const SEKTOR = ['Savunma', 'Havacılık', 'Sanayi', 'Diğer'];
 export const INCOTERMS = ['EXW', 'FCA', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP', 'FAS', 'FOB', 'CFR', 'CIF'];
