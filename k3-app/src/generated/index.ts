@@ -44,6 +44,7 @@ export * as K3_teklifkalemisModel from './models/K3_teklifkalemisModel';
 export * as K3_teklifsModel from './models/K3_teklifsModel';
 export * as K3_tuketimsModel from './models/K3_tuketimsModel';
 export * as K3_urunsModel from './models/K3_urunsModel';
+export * as Outlook_comModel from './models/Outlook_comModel';
 
 // Services
 export * from './services/K3_capasService';
@@ -85,3 +86,4 @@ export * from './services/K3_teklifkalemisService';
 export * from './services/K3_teklifsService';
 export * from './services/K3_tuketimsService';
 export * from './services/K3_urunsService';
+export * from './services/Outlook_comService';

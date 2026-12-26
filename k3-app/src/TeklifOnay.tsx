@@ -1,6 +1,7 @@
 // Teklif detayındaki onay + müşteriye gönderim paneli (kurallar teklifonaykural.ts / onay.ts).
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
-import { C, fmtDate, fmtDateTime, fmtNum, GONDERIM_KANAL, label, PARA, type Rec } from './data';
+import { C, fmtDate, fmtDateTime, fmtNum, GONDERIM_KANAL, label, PARA, SET, type Rec } from './data';
+import { notifyApprovers } from './bildirim';
 import { Badge, Field, useAction } from './ui';
 import { PrintArea } from './Labels';
 import { appLink, check, current, mailto, nextMails, openMail, parseChain, splitMails, useUser, type Adim } from './onay';
@@ -22,6 +23,11 @@ export default function TeklifOnay({ t, ks, m, onChanged }: { t: Rec; ks: Rec[];
   const cur = current(chain);
   const chk = d === TD.onayda && chain.length && u.name ? check(chain, u, t.k3_hazirlayan) : {};
   const act = (f: () => Promise<unknown>, msg: string) => run(async () => { await f(); await onChanged(); return msg; });
+
+  /** otomatik onay e-postası (Outlook bağlantısı); başarısızsa taslak düğmesi gösterilir */
+  const bild = (c: Adim[], hatirlatma = false) => notifyApprovers({ set: SET.teklif, id: t.k3_teklifid, page: 'teklif', belge: `Teklif ${t.k3_teklifno}`, chain: c, who: u.name, hatirlatma,
+    ozet: [['Müşteri', `${m?.k3_kod ?? ''} ${m?.k3_ad ?? ''}`.trim()], ['Tutar', `${fmtNum(t.k3_toplam)} ${label(PARA, t.k3_parabirimi)}`], ['Hazırlayan', t.k3_hazirlayan || u.name]] });
+  const say = (a: string, b: string) => [a, b].filter(Boolean).join('. ');
 
   const notifyApprover = async (c: Adim[]) => {
     const link = await appLink('teklif', t.k3_teklifid);
@@ -47,11 +53,11 @@ export default function TeklifOnay({ t, ks, m, onChanged }: { t: Rec; ks: Rec[];
       )}
 
       {d === TD.taslak && <div className="actions">
-        <button className="primary" disabled={busy} onClick={() => run(async () => { const c = await submitTeklif(t, m, u); setNotify(c); await onChanged(); return 'Teklif onaya gönderildi'; })}>Onaya gönder</button>
+        <button className="primary" disabled={busy} onClick={() => run(async () => { const c = await submitTeklif(t, m, u); const n = await bild(c); setNotify(n.ok ? null : c); await onChanged(); return say('Teklif onaya gönderildi', n.text); })}>Onaya gönder</button>
         <button className="secondary" onClick={() => setPrint(true)}>Teklif formu yazdır / PDF</button>
       </div>}
       {notify && d === TD.onayda && <div className="card accent">
-        <p className="small">Onaylayıcıya bildirim gönderin{nextMails(notify).length ? ` (${nextMails(notify).join(', ')})` : ' — matriste e-posta tanımlı değil, alıcıyı taslakta yazın'}.</p>
+        <p className="small">Otomatik e-posta gönderilemedi; taslakla bildirin{nextMails(notify).length ? ` (${nextMails(notify).join(', ')})` : ' — matriste e-posta tanımlı değil, alıcıyı taslakta yazın'}.</p>
         <div className="actions"><button className="secondary" onClick={() => notifyApprover(notify)}>Onaylayıcıya e-posta taslağı aç</button><button className="link" onClick={() => setNotify(null)}>Kapat</button></div>
       </div>}
 
@@ -61,9 +67,9 @@ export default function TeklifOnay({ t, ks, m, onChanged }: { t: Rec; ks: Rec[];
         {'warn' in chk && chk.warn && <p className="warn small">{chk.warn}</p>}
         <Field label="İade gerekçesi (iade için zorunlu)"><input value={note} onChange={e => setNote(e.target.value)} /></Field>
         <div className="actions">
-          <button className="primary" disabled={busy || !!('err' in chk && chk.err)} onClick={() => act(async () => { const r = await approveTeklif(t, m, u); if (!r.tamam) setNotify(r.chain); }, 'Onay verildi')}>Onayla</button>
+          <button className="primary" disabled={busy || !!('err' in chk && chk.err)} onClick={() => run(async () => { const r = await approveTeklif(t, m, u); const n = r.tamam ? { ok: true, text: '' } : await bild(r.chain); setNotify(n.ok ? null : r.chain); await onChanged(); return say(r.tamam ? 'Onay verildi; teklif onaylandı' : 'Onay verildi', n.text); })}>Onayla</button>
           <button className="secondary" disabled={busy} onClick={() => act(() => returnTeklif(t, note, u.name).then(() => setNote('')), 'Teklif düzeltmeye iade edildi')}>İade et</button>
-          <button className="link" onClick={() => notifyApprover(chain)}>Onaylayıcıya hatırlat</button>
+          <button className="link" disabled={busy} onClick={() => run(async () => { const n = await bild(chain, true); if (!n.ok) setNotify(chain); return n.text; })}>Onaylayıcıya hatırlat</button>
         </div>
       </section>}
 
