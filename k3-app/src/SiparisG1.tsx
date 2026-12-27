@@ -58,7 +58,7 @@ function G1Form({ sip, kalemler, onChanged }: { sip: Rec; kalemler: Rec[]; onCha
       {kilit && <p className="small">Verilen onaylar: {roller.filter(r => g.onay?.[r]).map(r => `${G1_ROL_AD[r]}: ${g.onay![r]!.ad} (${fmtDateTime(g.onay![r]!.zaman)})`).join(' · ')}</p>}
       {kilit && g.karar === 'S' && !kayitli.kapanis && <div className="grid2"><Field label="Koşulun kapandığını gösteren kanıt" hint={g.kosul}><input value={kapanis} onChange={e => setKapanis(e.target.value)} /></Field>
         <div className="actions"><button className="secondary" disabled={busy || !kapanis.trim()} onClick={() => run(async () => { const t = await g1Kapat(id, kapanis, me); await onChanged(); return t ? 'Koşul kapandı, G1 verildi' : 'Koşul kapandı'; })}>Koşulu kapat</button></div></div>}
-      {eksik.length > 0 && <ul className="small muted">{eksik.map(e => <li key={e}>{e}</li>)}</ul>}
+      {g.karar !== 'R' && eksik.length > 0 && <ul className="small muted">{eksik.map(e => <li key={e}>{e}</li>)}</ul>}
       <div className="actions">
         {!kilit && <button className="secondary" disabled={busy || !degisti} onClick={() => run(async () => { await g1Kaydet(id, g, plan); await onChanged(); return 'G1 listesi kaydedildi'; })}>Kaydet</button>}
         {g.karar === 'R' ? <button className="link danger" disabled={busy || degisti || !g.kosul?.trim()} onClick={() => run(async () => { await g1Ret(id, me); await onChanged(); return 'Sipariş reddedildi ve iptal edildi'; })}>Siparişi reddet</button>
@@ -76,8 +76,8 @@ function PlanTablosu({ kalemler, plan, setPlan, kilit }: { kalemler: Rec[]; plan
       <thead><tr><th>Satır / parça</th><th>Adet</th><th>Termin</th><th>Planlanan üretim başlangıcı *</th><th>Öncelik</th></tr></thead>
       <tbody>{kalemler.map(k => { const s = k.k3_sipariskalemiid, p = plan[s] ?? { planbas: '' }; return (
         <tr key={s}><td><b>{k.k3_k3satir} · {k.k3_musteriparcano}</b><div className="muted small">{k.k3_teknikresimrev}</div></td><td data-l="Adet: ">{fmtNum(k.k3_miktar)}</td><td data-l="Termin: ">{fmtDate(k.k3_termin)}</td>
-          <td><input type="date" disabled={kilit} value={p.planbas} max={k.k3_termin ?? undefined} onChange={e => setPlan({ ...plan, [s]: { ...p, planbas: e.target.value } })} /></td>
-          <td><Oncelik value={p.oncelik} disabled={kilit} onChange={v => setPlan({ ...plan, [s]: { ...p, oncelik: v } })} /></td></tr>); })}</tbody>
+          <td data-l="Üretim başlangıcı *: "><input type="date" disabled={kilit} value={p.planbas} max={k.k3_termin ?? undefined} onChange={e => setPlan({ ...plan, [s]: { ...p, planbas: e.target.value } })} /></td>
+          <td data-l="Öncelik: "><Oncelik value={p.oncelik} disabled={kilit} onChange={v => setPlan({ ...plan, [s]: { ...p, oncelik: v } })} /></td></tr>); })}</tbody>
     </table></div>
   );
 }

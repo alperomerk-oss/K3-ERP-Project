@@ -53,7 +53,7 @@ export async function isleriOku(byId: Map<string, Rec>, o: { siparis?: string; t
     listAll(SET.siparis, { filter: `k3_durum ne ${C(4)} and k3_durum ne ${C(5)}`, select: ['k3_siparisid', 'k3_siparisno', 'k3_g1onay', '_k3_musteri_value'] }),
     listAll(SET.sipariskalemi, { select: ['k3_sipariskalemiid', '_k3_siparis_value', 'k3_k3satir', 'k3_musteriparcano', 'k3_teknikresimrev', 'k3_miktar', 'k3_termin', 'k3_planbas', 'k3_oncelik'] }),
     listAll(SET.isemri, { filter: `k3_durum ne ${C(6)}`, select: ['k3_isemriid', 'k3_iseno', 'k3_partino', 'k3_planlanan', 'k3_durum', 'k3_plabas', 'k3_plabit', 'k3_parcano', 'k3_parcarev', '_k3_bom_value', '_k3_siparis_value', '_k3_sipariskalemi_value', '_k3_musteri_value'] }),
-    listAll(SET.bom, { filter: `k3_durum eq ${BD.yururluk}`, select: ['k3_bomid', 'k3_bomno', 'k3_versiyon', 'k3_durum', 'k3_parcano', 'k3_parcarev', '_k3_musteri_value'] }), aktifAyirmalar({ taslak: o.taslakAyirma }),
+    listAll(SET.bom, { filter: `k3_durum eq ${BD.yururluk}`, select: ['k3_bomid', 'k3_bomno', 'k3_anahtar', 'k3_versiyon', 'k3_durum', 'k3_parcano', 'k3_parcarev', '_k3_musteri_value'] }), aktifAyirmalar({ taslak: o.taslakAyirma }),
   ]);
   const sip = new Map(sips.filter(s => s.k3_g1onay || s.k3_siparisid === o.siparis).map(s => [s.k3_siparisid as string, s])), sk = new Map(sks.map(k => [k.k3_sipariskalemiid as string, k]));
   const bomOf = (musteri?: string, parca?: string, rev?: string) => bomBul(boms.filter(b => ref(b, 'k3_musteri') === musteri), parca, rev);

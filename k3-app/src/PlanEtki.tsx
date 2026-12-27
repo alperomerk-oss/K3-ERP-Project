@@ -14,7 +14,7 @@ export function EtkiListesi({ etki, bu, baslik = 'Eksiğe düşen işler' }: { e
   return <>
     <p className="warn small"><b>{baslik}</b></p>
     <table className="follow small"><thead><tr><th>İş</th><th>Malzeme</th><th>Eksik (önce → sonra)</th></tr></thead><tbody>{etki.map(e => { const m = byId.get(e.malzeme); return (
-      <tr key={e.is.id + e.malzeme}><td><b>{e.is.id === bu ? 'Bu iş' : e.is.ad}</b><div className="muted small">Başlangıç {e.is.bas.startsWith('9999') ? 'girilmedi' : fmtDate(e.is.bas)} · P{e.is.oncelik + 1}{e.is.termin ? ` · termin ${fmtDate(e.is.termin)}` : ''}</div></td>
+      <tr key={e.is.id + e.malzeme}><td><b>{e.is.id === bu ? 'Bu iş' : e.is.ad}</b><div className="muted small">{e.is.id !== bu && `Başlangıç ${e.is.bas.startsWith('9999') ? 'girilmedi' : fmtDate(e.is.bas)} · `}P{e.is.oncelik + 1}{e.is.termin ? ` · termin ${fmtDate(e.is.termin)}` : ''}</div></td>
         <td>{m?.k3_ad}<div className="muted small">{m?.k3_kod}</div></td><td>{fmtNum(e.once, 3)} → <b>{fmtNum(e.sonra, 3)}</b> {label(BIRIM, m?.k3_birim)}</td></tr>); })}</tbody></table>
   </>;
 }
