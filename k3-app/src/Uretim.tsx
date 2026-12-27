@@ -1,5 +1,6 @@
 // Shop-floor screen: scan a work order, run its steps, scan raw-material lots (out-time checked), record cure cycles, QC sign-off.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { BIRIM, C, CEVRIM_SONUC, fmtDate, fmtDateTime, fmtNum, ISEMRI_DURUM, ISTASYON_TUR, label, list, OP_DURUM, ref, SET, today, type Rec } from './data';
 import { Badge, Choice, Field, useAction, useMasters, useMe } from './ui';
 import { Icon } from './icons';
@@ -235,10 +236,10 @@ function Consume({ ie, op, tk, me, reload }: { ie: Rec; op: Rec; tk: Rec[]; me: 
   const check = () => run(async () => { setChk(await checkConsume(ie, op, lot, n(miktar), n(dk) || 0, byId)); });
   useEffect(() => { if (ie.k3_bomkontrol) isemriIhtiyaci(ie, byId).then(setListe).catch(() => setListe(null)); }, [ie, tk.length, byId]);
   const save = () => run(async () => {
-    const c = await checkConsume(ie, op, lot, n(miktar), n(dk) || 0, byId); setChk(c);
+    const c = await checkConsume(ie, op, lot, n(miktar), n(dk) || 0, byId); flushSync(() => setChk(c));
     if (ger.trim() && c.gerekceIster.join() !== (chk?.gerekceIster ?? []).join()) { setGer(''); throw new Error('Uyarılar değişti; yeni uyarıları okuyup gerekçeyi yeniden yazın.'); }
     // Gerekçe eksikse bildirim açma: bildirim gerekçe alanını örter. Uyarı kartta görünür, imleç alana gider.
-    if (!c.errors.length && c.gerekceIster.length && !ger.trim()) { setTimeout(() => gerRef.current?.focus()); return; }
+    if (!c.errors.length && c.gerekceIster.length && !ger.trim()) { gerRef.current?.focus(); return; }
     await consume(ie, op, c, n(miktar), n(dk) || 0, me, ger);
     setGer(''); setLot(''); setMiktar(''); setDk(''); setChk(null); await reload();
     return `${c.lot.k3_hmlotno} kaydedildi`;
