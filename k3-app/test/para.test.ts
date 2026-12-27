@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { anaTutar, genelToplam, gerekliKurlar, kurMetni, kurOku, tlTutari, topla, tutarMetni, type Kur } from '../src/para.ts';
 const T = 313000000, E = T + 1, U = T + 2;
 const tl = { [E]: 55, [U]: 50 };
-const kur: Kur = { tarih: '2026-12-25', kaynak: 'TCMB orta kuru', tl: { [E]: 54.983 }, cevrim: [E] };
+const kur: Kur = { tarih: '2026-12-25', kaynak: 'TCMB döviz satış', tl: { [E]: 54.983 }, cevrim: [E] };
 test('EUR kalem güncel kurla TRY toplama eklenir', () => assert.deepEqual(genelToplam([{ para: T, tutar: 1000 }, { para: E, tutar: 10 }], T, tl), { toplam: 1550, eksik: false }));
 test('ana birim EUR iken TRY ve USD kalem TL üzerinden çevrilir', () => {
   assert.equal(anaTutar({ para: T, tutar: 5500 }, E, tl), 100); assert.equal(anaTutar({ para: U, tutar: 110 }, E, tl), 100);
@@ -19,7 +19,7 @@ test('kur yalnız farklı birim varsa gerekir', () => {
   assert.deepEqual(gerekliKurlar([T, E], T), [E]); assert.deepEqual(gerekliKurlar([T], E), [E]); assert.deepEqual(gerekliKurlar([U], E), [E, U]);
 });
 test('kur metni ve TL eşiği', () => {
-  assert.equal(kurMetni(kur), '1 EUR = 54,983 TRY (TCMB orta kuru, 25.12.2026)'); assert.equal(kurMetni({ ...kur, cevrim: [] }), ''); assert.equal(kurMetni(null), '');
+  assert.equal(kurMetni(kur), '1 EUR = 54,983 TRY (TCMB döviz satış, 25.12.2026)'); assert.equal(kurMetni({ ...kur, cevrim: [] }), ''); assert.equal(kurMetni(null), '');
   assert.equal(tlTutari({ k3_toplam: 100, k3_parabirimi: E, k3_kurlar: JSON.stringify(kur) }), 5498.3);
   assert.equal(tlTutari({ k3_toplam: 100, k3_parabirimi: E }), null); assert.equal(tlTutari({ k3_toplam: 100 }), 100); assert.equal(kurOku({ k3_kurlar: 'bozuk' }), null);
 });

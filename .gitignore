@@ -14,3 +14,6 @@ Thumbs.db
 CLAUDE.local.md
 # QMS belgeleri (gerçek kayıt ve personel adı içerir, yerel kalır)
 K3_QMS_Guncel/
+
+# pac bağlayıcı şeması: kişi adı, e-posta ve imzalı adres içerir; uygulama kullanmaz
+k3-app/.power/schemas/new-5f*/

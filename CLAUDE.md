@@ -40,7 +40,7 @@ K3 Kompozit için AS9100 uyumlu bir **izlenebilirlik uygulaması**. Bir müşter
 2. Depoyu klonlayın ve `git checkout feature/musteri-sat-teklif-onay` yapın.
 3. `k3-app` ve `tools` klasörlerinin ikisinde de `npm install` çalıştırın.
 4. Power Platform CLI'ı (pac) kurun, `pac auth create --environment …` ile oturum açın, `pac auth list` ile doğru ortamı kontrol edin.
-5. **`k3-app/power.config.json`'ı geliştirme uygulamasına çevirin.** Git'teki sürüm ASIL uygulamayı gösterir; klonlayıp hemen `pac code push` yapmak canlı uygulamanın üstüne yazar. Yerelde `appId` = `e9df6a06-9d51-46da-b569-7f46a60d9f2f`, `appDisplayName` = `K3 Izlenebilirlik (Gelistirme)` yapın, `connectionReferences`'a Outlook bağlantısını ekleyin, sonra dosyayı git'ten gizleyin:
+5. **`k3-app/power.config.json`'ı geliştirme uygulamasına çevirin.** Git'teki sürüm ASIL uygulamayı gösterir; klonlayıp hemen `pac code push` yapmak canlı uygulamanın üstüne yazar. Yerelde `appId` = `e9df6a06-9d51-46da-b569-7f46a60d9f2f`, `appDisplayName` = `K3 Izlenebilirlik (Gelistirme)` yapın, `connectionReferences`'a Outlook ve TCMB Kur bağlantılarını ekleyin, sonra dosyayı git'ten gizleyin:
    ```bash
    git update-index --skip-worktree k3-app/power.config.json
    git ls-files -v k3-app/power.config.json   # başında S olmalı
@@ -86,7 +86,7 @@ Kural: **ekran dosyası** (`X.tsx`) yalnız arayüzdür; iş kuralları ayrı **
 | `onay.ts` | **Ortak onay katmanı:** `k3_onaymatrisi` akışından onay zinciri (`loadRules` → `buildChain`), `onayla` (admin geçişi dahil), `useAdmin`, geçmiş satırı (`log`), derin link (`appLink`), e-posta taslağı (`mailto`), `useUser`, `VARSAYILAN` (prosedürdeki akışlar), `KOSULLAR` (belgede seçilebilen koşullar). Yeni bir belgeye onay eklerken bunu kullanın. Zincirin saf kuralları (`akisOku`, `adimlariKur`, `check`, `approveStep`) `zincir.ts` içindedir (testleri `test/zincir.test.ts`) |
 | `alan.ts` | Hata mesajından ilgili form alanını bulma (testleri `test/alan.test.ts`). `useAction` hata alınca alanı kırmızı yapıp oraya kayar; bu yüzden hata metni alanın etiketini içermeli |
 | `para.ts` | Teklifin ana para birimi: başka birimdeki kalem kurla ana birime çevrilir, tek toplam olur (`genelToplam`, `anaTutar`, `tlTutari`; testleri `test/para.test.ts`). Kurlar her zaman "1 döviz kaç TL" saklanır (`teklif.k3_kurlar` JSON: tarih, kaynak, tl, cevrim) |
-| `kur.ts` | Güncel kuru okur: TCMB alış/satış ortası, `api.frankfurter.dev` üzerinden (TCMB sayfası CORS vermez). Power Apps CSP bu adresi varsayılan olarak engeller; izin verilmezse ekranda kur elle yazılır |
+| `kur.ts` | Güncel kuru okur: TCMB'nin resmî günlük bülteni, döviz satış (kullanıcı kararı, 2026-12-27). Tarayıcı TCMB'ye doğrudan bağlanamadığı için "TCMB Kur" özel bağlayıcısı kullanılır (kaynağı `tools/tcmb/`; XML'i JSON'a `script.csx` çevirir). Okunamazsa ekranda kur elle yazılır |
 | `teklifpdf.ts` | Müşteri mailine eklenen teklif PDF'i (pdfmake, yalnız gerektiğinde yüklenir). Teklif formu baskısı değişirse bu da değişmeli |
 | `bildirim.ts` | Otomatik onay e-postası: `notifyApprovers` (teklif, SAT, SA, BOM), `sendMail` (Outlook bağlantısı). Hata iş akışını durdurmaz; ekranda e-posta taslağı düğmesi yedek kalır |
 | `teklifonaykural.ts`, `TeklifOnay.tsx` | Teklif iç onayı, müşteriye gönderim penceresi (To/CC/konu/ileti), `k3_teklifgonderim` kaydı, teklif formu baskısı |
@@ -193,7 +193,7 @@ npm run build
 (& "$env:LOCALAPPDATA\Microsoft\PowerAppsCLI\pac.cmd" code push 2>&1 | Out-String) -match 'pushed successfully'
 ```
 
-- **İki uygulama, tek veritabanı:** asıl uygulama `900ddc38…`, geliştirme uygulaması `e9df6a06-9d51-46da-b569-7f46a60d9f2f` (K3 Izlenebilirlik (Gelistirme)). Git'teki `power.config.json` asıl uygulamayı gösterir (yerelde nasıl çevrileceği §2'de); **her push'tan önce `appId`'yi kontrol edin**. Şema değişikliği ikisini de etkiler. Geliştirme uygulamasında bir Outlook bağlantısı vardır; `connectionReferences` boşken yapılan push onu silebilir.
+- **İki uygulama, tek veritabanı:** asıl uygulama `900ddc38…`, geliştirme uygulaması `e9df6a06-9d51-46da-b569-7f46a60d9f2f` (K3 Izlenebilirlik (Gelistirme)). Git'teki `power.config.json` asıl uygulamayı gösterir (yerelde nasıl çevrileceği §2'de); **her push'tan önce `appId`'yi kontrol edin**. Şema değişikliği ikisini de etkiler. Geliştirme uygulamasında Outlook ve TCMB Kur bağlantıları vardır; `connectionReferences` boşken yapılan push onları silebilir.
 - **Outlook bağlantısı kişiseldir:** geliştirme uygulamasındaki bağlantı bir geliştiricinin kendi Outlook.com hesabıyla kuruldu (`shared_outlook`). Onaya gönderilen her TEST belgesi matristeki adreslere **gerçek e-posta** yollar. Canlıya geçerken bu bağlantı silinmeli, yerine şirketin Office 365 Outlook bağlantısı konmalı (`bildirim.ts` içindeki servis de değişir).
 - Yayın hemen etkilidir. Uygulamayı açık tutanlar üstte "eski sürüm / Yenile" şeridi görür. Test linkindeki `&v=N`'yi bir artırmak önbelleği atlatır.
 - **Yeni tablo eklemek:** `tools/schemaN.js` yazın (biçim: `{name, display, plural, primary:[suffix, display, maxLen, autoNumber?], cols:[[suffix, display, type, opts]]}`) → `tools` içinde `SCHEMA=./schemaN node 02_tables.js` (tekrar çalıştırılabilir) → gerekirse `04_keys.js` / `08_options.js` → `k3-app` içinde `pac code add-data-source -a dataverse -t k3_x` → `data.ts` `SET`'e ekleyin.
@@ -272,7 +272,7 @@ Belgelerde ve `Kayıtlar/...` klasöründe **gerçek personel adları ve gerçek
 7. **Canlıya geçiş** için ayrı bir üretim ortamı, çözüm (solution) taşıma ve lisans planı henüz yapılmadı.
 8. Sıradaki aday modüller: haftalık plan ve makine doluluğu, Makineler/kalibrasyon (OEE göstergesi bunu bekliyor), rol bazlı yetkinin kalanı, RFQ ekranı.
 9. **Eski iki müşteri durumu** (Taslak, Üst yönetim onayı bekliyor) seçenek listesinde duruyor, yeni kayıtta kullanılmıyor. Asıl uygulama müşteriyi hâlâ kendi kurallarıyla açar.
-10. **Güncel kurun kendiliğinden gelmesi ortam ayarı bekliyor:** Power Platform admin center → ortam → Settings → Privacy + Security → Content security policy → App → `connect-src`'ye `https://api.frankfurter.dev` eklenmeli (iki uygulamayı da etkiler). Eklenene kadar kur elle yazılır. Asıl uygulama kalem para birimini ve kuru bilmez; orada düzenlenen dövizli teklifin toplamı yanlış olur.
+10. **"TCMB Kur" bağlayıcısı yalnız geliştirme uygulamasına bağlı.** Asıl uygulamaya ya da yeni ortama geçerken bağlayıcı `pac connector create` (`tools/tcmb`) ile kurulmalı, bağlantısı açılmalı ve `connectionReferences`'a eklenmeli. Özel bağlayıcı premium sayılır (code app zaten premium lisans ister). İkinci bir kullanıcıyla denenmedi. Asıl uygulama kalem para birimini ve kuru bilmez; orada düzenlenen dövizli teklifin toplamı yanlış olur.
 11. **Şirket adı karışık:** kabuk "K3 Teknoloji" yazıyor; teklif ve SA formları ile e-posta metinleri "K3 Kompozit" yazıyor. Karar bekliyor.
 12. **Malzeme planında ekranda denenmeyenler:** tek siparişe bağlanan öneri, hiç mal gelmeden tamamı kapatılan SA, kapatılmış SA'ya mal kabul.
 

@@ -39,7 +39,7 @@ export function kurOku(t: Kayit): Kur | null {
 }
 /** "1.000 TRY · 500 EUR" */
 export const tutarMetni = (ts: Tutar[]) => ts.map(t => `${t.tutar.toLocaleString('tr-TR', { maximumFractionDigits: 2 })} ${ad(t.para)}`).join(' · ');
-/** "1 EUR = 54,983 TRY (TCMB orta kuru, 25.12.2026)"; kur çevrimi yapılmadıysa boş. */
+/** "1 EUR = 54,983 TRY (TCMB döviz satış, 25.12.2026)"; kur çevrimi yapılmadıysa boş. */
 export function kurMetni(k: Kur | null): string {
   if (!k?.cevrim.length) return '';
   return `${k.cevrim.map(p => `1 ${ad(p)} = ${(k.tl[p] ?? 0).toLocaleString('tr-TR', { maximumFractionDigits: 5 })} TRY`).join(' · ')} (${k.kaynak}, ${k.tarih.split('-').reverse().join('.')})`;

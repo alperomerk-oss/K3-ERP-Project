@@ -211,7 +211,7 @@ function TeklifEdit({ id, musteri: preMusteri, onDone }: { id?: string; musteri?
         <div className="line-head"><b>Kur</b><button className="link" disabled={busy} onClick={() => kurAl(true)}>Güncel kuru al</button></div>
         <div className="grid2">{gerekli.map(p => <Field key={p} label={kurAdi(p)}><input inputMode="decimal" value={kur?.tl[p] ?? ''} onChange={e => kurYaz(p, e.target.value)} /></Field>)}</div>
         {kur && <p className="muted small">{kur.kaynak} · {fmtDate(kur.tarih)}. Kaydedince bu kur teklife yazılır; teklif taslaktayken yeniden düzenlenirse güncel kur alınır (elle yazılan kur korunur).</p>}
-        {kurHata && <p className="warn small">Güncel kur okunamadı (internet yok ya da kur adresi ortam ayarlarında izinli değil){kur ? '; yukarıdaki kur kullanılıyor' : ''}. Kuru elle yazabilirsiniz.</p>}
+        {kurHata && <p className="warn small">Güncel kur okunamadı{kur ? '; yukarıdaki kur kullanılıyor' : ''}. Kuru elle yazabilirsiniz.</p>}
       </div>}
       <div className="sticky-bar">
         <div><small>Toplam</small><b>{tutarMetni([{ para: ana, tutar: toplam }])}{eksik && <small className="warn"> + kuru eksik kalem</small>}</b></div>

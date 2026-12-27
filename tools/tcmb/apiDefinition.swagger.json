@@ -1,0 +1,36 @@
+{
+  "swagger": "2.0",
+  "info": { "title": "TCMB Kur", "description": "TCMB gunluk doviz kuru bulteni (EUR ve USD). Kaynak: https://www.tcmb.gov.tr/kurlar/today.xml", "version": "1.0" },
+  "host": "www.tcmb.gov.tr",
+  "basePath": "/kurlar",
+  "schemes": ["https"],
+  "consumes": [],
+  "produces": ["application/json"],
+  "paths": {
+    "/today.xml": {
+      "get": {
+        "summary": "Gunluk kur",
+        "description": "Son yayinlanan TCMB bulteni: tarih, bulten no, EUR ve USD doviz alis ve satis.",
+        "operationId": "GunlukKur",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Kurlar",
+            "schema": {
+              "type": "object",
+              "properties": {
+                "tarih": { "type": "string", "description": "yyyy-MM-dd" },
+                "bulten": { "type": "string" },
+                "eurAlis": { "type": "number", "format": "double" },
+                "eurSatis": { "type": "number", "format": "double" },
+                "usdAlis": { "type": "number", "format": "double" },
+                "usdSatis": { "type": "number", "format": "double" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {}, "parameters": {}, "responses": {}, "securityDefinitions": {}, "security": [], "tags": []
+}
