@@ -4,12 +4,15 @@ import { flushSync } from 'react-dom';
 import { sayiOku } from './ihtiyac';
 import { BIRIM, C, CEVRIM_SONUC, fmtDate, fmtDateTime, fmtNum, ISEMRI_DURUM, ISTASYON_TUR, label, list, OP_DURUM, ref, SET, today, type Rec } from './data';
 import { Badge, Choice, Field, useAction, useMasters, useMe, Yukleniyor } from './ui';
+import { cevrimAdaylari, type Kapsam } from './cevrim';
+import { kurDisi } from './planlama';
+import { CevrimKapsami, partiAdi } from './PartiListe';
 import { Icon } from './icons';
 import { useNav } from './App';
 import { durumTone } from './IsEmirleri';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
 import { bomAdi, isemriIhtiyaci, type IeIhtiyac } from './bomkural';
-import { blockingHold, checkConsume, consume, finishOp, kkApprove, loadWorkOrder, saveCycle, skipOp, startOp, type ConsumeCheck } from './mfg';
+import { blockingHold, checkConsume, consume, finishOp, kkApprove, loadWorkOrder, saveCycle, skipOp, startOp, urunlerOf, type ConsumeCheck } from './mfg';
 
 export default function Uretim({ initialId }: { initialId?: string }) {
   const [id, setId] = useState(initialId);
@@ -117,7 +120,7 @@ function Run({ id, onBack }: { id: string; onBack: () => void }) {
       <div className="page-head"><button className="link" onClick={onBack}>← İş emri seç</button><button className="link" onClick={() => go({ page: 'isemri', id })}>Planlama görünümü</button></div>
       <div className="card">
         <div className="row-main"><h2 style={{ margin: 0 }}>{ie.k3_iseno}</h2><Badge text={label(ISEMRI_DURUM, ie.k3_durum)} tone={durumTone(ie.k3_durum)} /></div>
-        <div className="row-sub">{ie.k3_parcano} {ie.k3_parcarev} · {ie.k3_parcaadi} · {ie.k3_planlanan} adet</div>
+        <div className="row-sub">{ie.k3_parcano} {ie.k3_parcarev} · {ie.k3_parcaadi} · {ie.k3_planlanan} adet{ie.k3_partino ? ` · ${partiAdi(ie)}` : ''}</div>
         {ie.k3_talimat && <p className="small" style={{ whiteSpace: 'pre-wrap' }}><b>Talimat:</b> {ie.k3_talimat}</p>}
         {ie.k3_durum === C(3) && <p className="warn">HOLD: kalite kararı bekleniyor. Adım başlatılamaz.</p>}
         {!ie.k3_g2onay && <p className="warn">G2 üretime izin verilmemiş.</p>}
@@ -131,7 +134,7 @@ function Run({ id, onBack }: { id: string; onBack: () => void }) {
                 <b>{o.k3_ad}</b>
                 <Badge text={o.k3_durum === C(3) && o._needKk && !o.k3_kkonay ? 'KK onayı bekliyor' : label(OP_DURUM, o.k3_durum)} tone={o.k3_durum === C(3) ? (o._needKk && !o.k3_kkonay ? 'amber' : 'green') : o.k3_durum === C(1) ? 'blue' : 'grey'} />
               </button>
-              {open === o.k3_isemriopid && <OpPanel ie={ie} op={o} ops={ops} ist={ist} me={me} tk={d.tk.filter(t => ref(t, 'k3_isemriop') === o.k3_isemriopid)} cy={d.cy.filter(c => ref(c, 'k3_isemriop') === o.k3_isemriopid)} reload={load} />}
+              {open === o.k3_isemriopid && <OpPanel ie={ie} op={o} ops={ops} ist={ist} me={me} tk={d.tk.filter(t => ref(t, 'k3_isemriop') === o.k3_isemriopid)} cy={d.cy.filter(c => c._ops.includes(o.k3_isemriopid))} reload={load} />}
             </div>
           </li>
         ))}
@@ -281,20 +284,45 @@ function Cycle({ ie, op, cy, ist, me, reload }: { ie: Rec; op: Rec; cy: Rec[]; i
   const kur = ist.filter(s => [C(0), C(1), C(2)].includes(s.k3_tur));
   const daq = ist.filter(s => s.k3_tur === C(8));
   const [v, setV] = useState<Rec>({ ekipman: ref(op, 'k3_istasyon') ?? kur[0]?.k3_istasyonid ?? '', daq: daq[0]?.k3_istasyonid ?? '', recete: '', kalip: '', sh: '', sa: '', su: '', sure: '', basinc: '', vakum: '', bas: '', bit: '', daqdosya: '', sonuc: C(0), sapma: '' });
+  // İlk eleman bu iş emri; diğerleri kür adımı süren iş emirleri. Bu iş emrinin çevrime girmemiş ürünleri işaretli gelir.
+  const [adaylar, setAdaylar] = useState<Kapsam[] | null>(null);
+  const [sec, setSec] = useState<Set<string>>(new Set());
+  const [aErr, setAErr] = useState('');
+  const [tazele, setTazele] = useState(0);
+  useEffect(() => {
+    Promise.all([urunlerOf(ie.k3_isemriid), cevrimAdaylari(ie.k3_isemriid)]).then(([us, diger]) => {
+      const my = us.filter(u => u.k3_durum !== C(5)), dis = new Set(kurDisi(my.map(u => ({ id: u.k3_urunid, kod: u.k3_urunkodu, hurda: false })), cy.map(c => ({ urunler: c._urunler }))));
+      setAdaylar([{ ie, op, urunler: my }, ...diger]); setSec(new Set(my.filter(u => dis.has(u.k3_urunkodu)).map(u => u.k3_urunid))); setAErr('');
+    }).catch(e => setAErr((e as Error).message));
+    // yalnız yeni çevrim kaydedilince veya istenince yenilenir: hatalı kayıttan sonra yapılan seçim kaybolmamalı
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ie.k3_isemriid, op.k3_isemriopid, cy.map(c => c.k3_kurcevrimiid).join(), tazele]);
+  const isaretle = (us: Rec[], on: boolean) => setSec(x => { const y = new Set(x); us.forEach(u => (on ? y.add(u.k3_urunid) : y.delete(u.k3_urunid))); return y; });
   const s = (k: string) => (e: { target: { value: string } }) => setV({ ...v, [k]: e.target.value });
   const num = (x: string) => (x === '' ? null : Number(String(x).replace(',', '.')));
   const save = () => run(async () => {
     if (!v.recete) throw new Error('Reçete / talimat / şartname no yazılmalı.');
     if (v.sonuc === C(0)) throw new Error('Çevrim kararı seçilmeli.');
     const t = (x: string) => (x ? new Date(x).toISOString() : '');
-    await saveCycle(ie, op, { ...v, sh: num(v.sh), sa: num(v.sa), su: num(v.su), sure: num(v.sure), bas: t(v.bas), bit: t(v.bit) }, me);
-    await reload(); return v.sonuc === C(1) ? 'Kür çevrimi kaydedildi' : 'Kür çevrimi kaydedildi. NCR açıldı, iş emri HOLD durumuna alındı.';
+    if (!adaylar) throw new Error('Çevrime girecek ürünler henüz okunmadı.');
+    const kapsam = adaylar.map((k, i) => ({ ...k, ana: !i, urunler: k.urunler.filter(u => sec.has(u.k3_urunid)) })).filter(k => k.ana || k.urunler.length);
+    try { await saveCycle({ ...v, sh: num(v.sh), sa: num(v.sa), su: num(v.su), sure: num(v.sure), bas: t(v.bas), bit: t(v.bit) }, me, kapsam); }
+    finally { await reload(); }
+    return v.sonuc === C(1) ? 'Kür çevrimi kaydedildi' : kapsam.length > 1 ? `Kür çevrimi kaydedildi. ${kapsam.length} iş emrine NCR açıldı ve hepsi HOLD durumuna alındı.` : 'Kür çevrimi kaydedildi. NCR açıldı, iş emri HOLD durumuna alındı.';
   });
   const outOfLimit = v.sh !== '' && ((v.sa !== '' && num(v.sh)! < num(v.sa)!) || (v.su !== '' && num(v.sh)! > num(v.su)!));
   return (
     <div className="consume">
       <b>C1–C2 · Kür çevrimi</b>
-      {cy.length > 0 && <ul className="small">{cy.map(c => <li key={c.k3_kurcevrimiid}>{c.k3_cyno} · {label(CEVRIM_SONUC, c.k3_sonuc)}</li>)}</ul>}
+      {cy.length > 0 && <ul className="small">{cy.map(c => <li key={c.k3_kurcevrimiid}>{c.k3_cyno} · {label(CEVRIM_SONUC, c.k3_sonuc)}{c._ana ? '' : ' · ortak çevrim'}<CevrimKapsami cy={c} /></li>)}</ul>}
+      <b className="small">Çevrime giren iş emirleri ve ürünler</b>
+      <p className="muted small">Aynı anda kürlenen bütün iş emirlerini ve ürünleri işaretleyin; ölçümler bir kez girilir. Aradığınız iş emri yoksa önce onun kür adımını başlatın, sonra <button className="link" onClick={() => setTazele(x => x + 1)}>listeyi yenileyin</button>.</p>
+      {aErr && <p className="warn small">Ürünler okunamadı: {aErr}</p>}
+      {(adaylar ?? []).map((k, i) => { const n = k.urunler.filter(u => sec.has(u.k3_urunid)).length; return (
+        <div key={k.op.k3_isemriopid} className="small" style={{ margin: '6px 0' }}>
+          <label className="check"><input type="checkbox" checked={n > 0 && n === k.urunler.length} onChange={e => isaretle(k.urunler, e.target.checked)} /> <b>{k.ie.k3_iseno}</b>{k.ie.k3_partino ? ` · ${partiAdi(k.ie)}` : ''} · {k.ie.k3_parcano}{i ? '' : ' (bu iş emri)'} · {n} / {k.urunler.length} ürün</label>
+          <details><summary className="muted small">Ürünleri tek tek seç</summary>{k.urunler.map(u => <label key={u.k3_urunid} className="check"><input type="checkbox" checked={sec.has(u.k3_urunid)} onChange={e => isaretle([u], e.target.checked)} /> {u.k3_urunkodu}</label>)}</details>
+        </div>); })}
       <div className="grid3">
         <Field label="Kür ekipmanı"><select value={v.ekipman} onChange={s('ekipman')}>{kur.map(x => <option key={x.k3_istasyonid} value={x.k3_istasyonid}>{x.k3_kod} · {x.k3_ad}</option>)}</select></Field>
         <Field label="DAQ"><select value={v.daq} onChange={s('daq')}><option value="">Manuel okuma</option>{daq.map(x => <option key={x.k3_istasyonid} value={x.k3_istasyonid}>{x.k3_kod} · {x.k3_ad}</option>)}</select></Field>
@@ -311,7 +339,7 @@ function Cycle({ ie, op, cy, ist, me, reload }: { ie: Rec; op: Rec; cy: Rec[]; i
       </div>
       {outOfLimit && <p className="warn small">Hedef sıcaklık girilen limitlerin dışında.</p>}
       <Field label="Çevrim kararı"><Choice options={CEVRIM_SONUC.slice(1)} value={v.sonuc === C(0) ? undefined : v.sonuc - 1} onChange={x => setV({ ...v, sonuc: x + 1 })} /></Field>
-      {[C(2), C(3)].includes(v.sonuc) && <Field label="Sapma açıklaması (kaydedince NCR otomatik açılır, iş emri HOLD olur)"><textarea rows={2} value={v.sapma} onChange={s('sapma')} /></Field>}
+      {[C(2), C(3)].includes(v.sonuc) && <Field label="Sapma açıklaması (kaydedince çevrime giren her iş emrine NCR açılır ve iş emri HOLD olur)"><textarea rows={2} value={v.sapma} onChange={s('sapma')} /></Field>}
       <button className="primary" disabled={busy} onClick={save}>Çevrimi kaydet</button>
     </div>
   );

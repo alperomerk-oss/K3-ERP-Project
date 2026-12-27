@@ -124,7 +124,7 @@ function NewCapa({ pre, onDone }: { pre?: string; onDone: (id?: string) => void 
         <Field label="Mevcut durumda etkilenen ürün / süreç / müşteri"><textarea rows={2} value={v.etkilenen} onChange={e => upd({ etkilenen: e.target.value })} /></Field>
         <div className="grid2">
           <Field label="CAPA sorumlusu"><input value={v.sorumlu} onChange={e => upd({ sorumlu: e.target.value })} /></Field>
-          <Field label="Hedef kapatma tarihi" hint="Varsayılan: P1 30 gün, P2/P3 45 gün (QP-QMS-004 §11)"><input type="date" value={v.hedef} onChange={e => upd({ hedef: e.target.value, hedefEdited: true })} /></Field>
+          <Field label="Hedef kapatma tarihi" hint="Varsayılan: P1 30, P2 45, P3 30 gün (QP-QMS-004 §11, FR-QMS-002)"><input type="date" value={v.hedef} onChange={e => upd({ hedef: e.target.value, hedefEdited: true })} /></Field>
         </div>
         <label className="check"><input type="checkbox" checked={v.sekizd} onChange={e => upd({ sekizd: e.target.checked, sekizdEdited: true })} /> 8D metodolojisi uygulanacak (FR-QMS-002-F03) — P1 müşteri şikâyeti ve kritik tetkik bulgularında zorunlu (§8)</label>
         <div className="actions"><button className="primary" disabled={busy} onClick={save}>CAPA aç</button></div>

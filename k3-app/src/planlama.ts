@@ -55,3 +55,6 @@ export function kurDisi(urunler: { id: string; kod: string; hurda: boolean }[], 
   const giren = new Set(cevrimler.flatMap(c => c.urunler!));
   return urunler.filter(u => !u.hurda && !giren.has(u.id)).map(u => u.kod);
 }
+
+/** İş emri kaydından parti. Numarası olmayan eski iş emri 1 sayılır: o dönemde kaleme tek iş emri açılırdı. */
+export const partiOf = (ie: Record<string, unknown>): Parti => ({ id: String(ie.k3_isemriid ?? ''), no: Number(ie.k3_partino ?? 1), adet: Number(ie.k3_planlanan ?? 0), durum: Number(ie.k3_durum ?? 313000000) - 313000000 });

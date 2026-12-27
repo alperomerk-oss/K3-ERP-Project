@@ -2,6 +2,7 @@
 // tespit → ayırma → MRB kararı → müşteri onayı → kök neden / DÖF → doğrulama → kapanış.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { C, fmtDate, fmtDateTime, fmtNum, get, KOK_KATEGORI, label, list, MUSTERI_ONAY, NCR_DURUM, NCR_KAPSAM, NCR_KARAR, NCR_KARAR_FORM, NCR_KATEGORI, NCR_KAYNAK, NCR_KAYNAK_FORM, NCR_SINIF, ref, SET, YM_SONUC, type Rec } from './data';
+import { CevrimKapsami } from './PartiListe';
 import { Badge, Choice, Field, Picker, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { PrintArea } from './Labels';
@@ -204,7 +205,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
     const x = await get(SET.ncr, id); setN(x);
     setIe(ref(x, 'k3_isemri') ? await get(SET.isemri, ref(x, 'k3_isemri')!, ['k3_isemriid', 'k3_iseno', 'k3_durum', 'k3_parcano', 'k3_parcaadi', '_k3_holdncr_value', 'k3_kalitenot']) : null);
     setLot(ref(x, 'k3_hmlot') ? await get(SET.hmlot, ref(x, 'k3_hmlot')!, ['k3_hmlotno', 'k3_kalitedurumu', 'k3_ureticilotu', '_k3_malzeme_value']) : null);
-    setCy(ref(x, 'k3_kurcevrimi') ? await get(SET.kurcevrimi, ref(x, 'k3_kurcevrimi')!, ['k3_cyno', 'k3_recete']) : null);
+    setCy(ref(x, 'k3_kurcevrimi') ? await get(SET.kurcevrimi, ref(x, 'k3_kurcevrimi')!, ['k3_kurcevrimiid', 'k3_cyno', 'k3_recete', '_k3_isemri_value']) : null);
     setMk(ref(x, 'k3_malkabul') ? await get(SET.malkabul, ref(x, 'k3_malkabul')!, ['k3_iqcno', 'k3_irsaliyeno']) : null);
   }, [id]);
   useEffect(() => { load(); }, [load]);
@@ -243,7 +244,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
           {kv('Ürün ID', n.k3_urunler && <span className="chips">{String(n.k3_urunler).split(/[,\s]+/).filter(Boolean).map(c => <button key={c} onClick={() => go({ page: 'iz', q: c })}>{c}</button>)}</span>)}
           {kv('HM lotu', lot && <button className="link" onClick={() => go({ page: 'iz', q: lot.k3_hmlotno })}>{lot.k3_hmlotno} · {byId.get(ref(lot, 'k3_malzeme') ?? '')?.k3_ad}</button>)}
           {kv('Mal kabul', mk && `${mk.k3_iqcno} · irsaliye ${mk.k3_irsaliyeno ?? ''}`)}
-          {kv('Kür çevrimi', cy && `${cy.k3_cyno} · ${cy.k3_recete ?? ''}`)}
+          {kv('Kür çevrimi', cy && `${cy.k3_cyno} · ${cy.k3_recete ?? ''}`)}{kv('Çevrime giren iş emirleri', cy && <CevrimKapsami cy={cy} />)}
           {kv('Tedarikçi', ted?.k3_ad)}{kv('Müşteri', mus?.k3_ad)}
           {kv('Parça no / revizyon', n.k3_parcano)}{kv('Etkilenen miktar', [label(NCR_KAPSAM, n.k3_kapsam), n.k3_miktar != null && fmtNum(n.k3_miktar)].filter(Boolean).join(' · '))}
           {kv('Referans spesifikasyon', n.k3_gereksinim)}{kv('Nesnel kanıt', n.k3_kanit)}

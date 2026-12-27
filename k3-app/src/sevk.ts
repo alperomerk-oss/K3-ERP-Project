@@ -3,6 +3,7 @@
 // Flow: hazırlanıyor (ürün seçimi, ambalaj listesi, CoC) → kalite onayı (FR-LOG-005) → sevke hazır → sevk edildi.
 import { bind, C, create, FQC_SONUC, get, label, list, MUSTERI_ONAY, NCR_KARAR, nowIso, ref, remove, SET, update, URUN_DURUM, type Rec } from './data';
 import { sayiOku } from './ihtiyac';
+import { cevrimlerOf } from './cevrim';
 
 const stamp = (who: string) => `${new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} · ${who}`;
 const log = (r: Rec, who: string, text: string) => [r.k3_gecmis, `${stamp(who)}: ${text}`].filter(Boolean).join('\n');
@@ -192,7 +193,7 @@ export async function savePacking(d: Ship, p: Packing, done: boolean, who: strin
 async function cocContent(ev: Evidence, sk: Rec | undefined, codes: string[]) {
   const { ie, fqc, fai } = ev;
   const [cy, tk, ncrs] = await Promise.all([
-    list(SET.kurcevrimi, { filter: `_k3_isemri_value eq ${ie.k3_isemriid}`, select: ['k3_cyno'] }),
+    cevrimlerOf(ie.k3_isemriid),
     list(SET.tuketim, { filter: `_k3_isemri_value eq ${ie.k3_isemriid}`, select: ['_k3_hmlot_value'] }),
     list(SET.ncr, { filter: `_k3_isemri_value eq ${ie.k3_isemriid} and k3_durum ne ${C(6)}`, select: ['k3_ncrno', 'k3_karar', 'k3_musterionay', 'k3_musterionayref'] }),
   ]);

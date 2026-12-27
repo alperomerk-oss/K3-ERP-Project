@@ -5,6 +5,7 @@ import { Badge, Choice, Field, Picker, useAction, useMasters, useMe, Yukleniyor 
 import { useNav } from './App';
 import { PrintArea } from './Labels';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
+import { faiSirasi, partiOf } from './planlama';
 import { addChar, createFai, customerFai, decideFai, FAI_DOGRULAMA, faiIssues, faiNeed, fullFaiOnly, loadFai, parseJson, refreshForm2, saveForm2, saveValue, signProduction, submitFai, type Char, type FaiTest, type Form2 } from './kalite';
 
 export const faiTone = (v?: number): Tone => (v === C(3) ? 'green' : v === C(4) ? 'red' : v === C(5) ? 'grey' : v === C(0) ? 'blue' : 'amber');
@@ -26,12 +27,14 @@ function FaiList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (ie?:
   useEffect(() => {
     Promise.all([
       list(SET.fai, { orderBy: ['createdon desc'], top: 1000 }),
-      list(SET.isemri, { filter: `k3_durum lt ${C(5)} and k3_faigerekli eq true`, select: ['k3_isemriid', 'k3_iseno', 'k3_parcano', 'k3_parcarev', 'k3_parcaadi', '_k3_fai_value', '_k3_musteri_value', 'k3_durum'] }),
+      list(SET.isemri, { filter: `k3_durum lt ${C(5)} and k3_faigerekli eq true`, select: ['k3_isemriid', 'k3_iseno', 'k3_parcano', 'k3_parcarev', 'k3_parcaadi', '_k3_fai_value', '_k3_musteri_value', 'k3_durum', 'k3_partino', '_k3_sipariskalemi_value'] }),
     ]).then(([a, b]) => { setRows(a); setIes(b); }).catch(e => setErr(e.message));
   }, []);
   const all = rows ?? [];
   const faiOf = (i: Rec) => all.find(f => f.k3_faiid === ref(i, 'k3_fai'));
-  const noFai = ies.filter(i => !faiOf(i) || faiOf(i)!.k3_durum === C(4) || faiOf(i)!.k3_durum === C(5));
+  // FAI ilk partide yapılır; aynı kalemin sonraki partileri burada beklemez
+  const sirasiGelen = (i: Rec) => !ref(i, 'k3_sipariskalemi') || !faiSirasi(ies.filter(x => ref(x, 'k3_sipariskalemi') === ref(i, 'k3_sipariskalemi')).map(partiOf), i.k3_isemriid);
+  const noFai = ies.filter(sirasiGelen).filter(i => !faiOf(i) || faiOf(i)!.k3_durum === C(4) || faiOf(i)!.k3_durum === C(5));
   const follow: FollowRow[] = [
     ...noFai.map(i => ({ key: i.k3_isemriid, title: i.k3_iseno, sub: byId.get(ref(i, 'k3_musteri') ?? '')?.k3_ad, mid: `${i.k3_parcano ?? ''} ${i.k3_parcarev ?? ''}`, midSub: i.k3_parcaadi, badge: { text: 'G3: FAI başlatılmadı', tone: 'red' as Tone }, onClick: () => onNew(i.k3_isemriid) })),
     ...all.filter(f => [C(0), C(1), C(2)].includes(f.k3_durum)).map(f => ({ key: f.k3_faiid, title: f.k3_faino, sub: label(FAI_TUR, f.k3_tur), mid: `${f.k3_parcano} ${f.k3_parcarev ?? ''}`, midSub: label(FAI_NEDEN, f.k3_neden), right: fmtDate(f.createdon?.slice(0, 10)), badge: { text: label(FAI_DURUM, f.k3_durum), tone: faiTone(f.k3_durum) }, onClick: () => onOpen(f.k3_faiid) })),

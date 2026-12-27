@@ -41,8 +41,8 @@ export function containmentDue(c: Rec): { due: Date; rule: string } {
   }
   return { due: addDays(a, 30), rule: 'P3: 30 gün' };
 }
-/** Default target close date from the CAPA KPI (QP-QMS-004 §11: P1 ≤ 30, P2 ≤ 45 gün). P3 has no target in the procedure; 45 is used. */
-export const defaultHedef = (oncelik?: number) => isoDate(addDays(new Date(), oncelik === C(0) ? 30 : 45));
+/** Varsayılan hedef kapatma tarihi: P1 30, P2 45 gün (QP-QMS-004 §11), P3 30 gün (FR-QMS-002). */
+export const defaultHedef = (oncelik?: number) => isoDate(addDays(new Date(), oncelik === C(1) ? 45 : 30));
 /** 8D applies to P1 customer complaints and critical audit findings (QP-QMS-004 §8). */
 export const suggests8D = (tetik?: number, oncelik?: number) => oncelik === C(0) && (tetik === C(2) || TETKIK.includes(tetik ?? -1));
 export const isOpenCapa = (c: Rec) => c.k3_durum < C(6);

@@ -61,6 +61,9 @@ Kural: **ekran dosyası** (`X.tsx`) yalnız arayüzdür; iş kuralları ayrı **
 | `sevk.ts` | Sevkiyat: uygunluk (`checkItem`), paketleme, CoC üretme/imzalama, FR-LOG-005 kontrol listesi, onay, sevk |
 | `ihtiyac.ts` | Malzeme ihtiyacı hesabı (saf fonksiyonlar, Dataverse yok; testleri `test/ihtiyac.test.ts`): BOM patlatma, kullanılabilir/gelecek/eksik, BOM satır kontrolleri, tüketim kontrolü (plan aşımı, FIFO) |
 | `malzemekural.ts` | Malzeme kartı kuralları, `loadStok` (lot stokları + yoldaki miktar), `listByIds` |
+| `planlama.ts` | Parti ve kür çevrimi kuralları (saf fonksiyonlar; testleri `test/planlama.test.ts`): kalan adet, ürün ID aralığı, bölme koşulu, FAI sırası, çevrime girmeyen ürünler |
+| `partikural.ts` | Parti kayıtları: `kalemPartileri`, `boluIsEmri` (G2 geri alma ve hata olursa geri sarma dahil), `g3Kontrol` |
+| `cevrim.ts` | Kür çevrimine giren iş emirleri ve ürünler. Çevrimi okuyan her yer `cevrimlerOf` kullanır; `kurcevrimi`'ni doğrudan `_k3_isemri_value` ile sorgulamayın, ortak çevrimler görünmez |
 | `bomkural.ts` | Parça BOM'u: versiyon, ECO, onay; sipariş ve iş emri ihtiyacı; iş emrine BOM kopyası; `g2MalzemeHatalari` |
 | `kpi.ts` | Ana sayfa ve KPI panosu sayıları (`loadSnapshot`, `kpis`), OTD hesabı |
 | Ekranlar | `Home`, `Teklif`, `Siparisler`, `MalKabul`, `HmLotlar`, `Malzemeler`, `Bom`, `IhtiyacTablo` (ortak tablo), `IsEmirleri`, `Uretim` (operatör), `Ncr`, `Fqc`, `Fai`, `KaliteIe`, `Capa`, `Scar`, `Sevkiyat`, `Izlenebilirlik`, `Rapor` |
@@ -81,7 +84,7 @@ Uygunsuzluk her yerde: NCR ─► MRB kararı ─► CAPA/8D ─► (tedarikçi 
 | Kapı | Nerede | Koşul (özet) |
 |---|---|---|
 | **G1** sözleşme onayı | `Teklif.tsx` (kabul) → `orders.ts` | Teklif kabul edildi; sipariş "Kabul edildi (G1)" |
-| **G2** üretime serbest | `mfg.ts approveG2` | G2 kontrol listesi (FR-MFG-001-01) tam; rota atanmış; `k3_bomkontrol` iş emirlerinde yürürlükteki BOM iş emrine alınmış ve her malzemenin kullanılabilir stoğu yeterli (`bomkural.ts`; istisna yolu yok) |
+| **G2** üretime serbest | `mfg.ts approveG2` | G2 kontrol listesi (FR-MFG-001-01) tam; rota atanmış; `k3_bomkontrol` iş emirlerinde yürürlükteki BOM iş emrine alınmış ve her malzemenin kullanılabilir stoğu yeterli (`bomkural.ts`; istisna yolu yok); planlanan adet = bağlı ürün ID sayısı; FAI gerekiyorsa önceki partide onaylanmış |
 | **G3** FAI onayı | `kalite.ts decideFai` | FAI gerekli ise (yeni P/N, revizyon …) AS9102 formu onaylı |
 | İş emri kapanışı | `kalite.ts closeChecks` | Serbest ürün için: FAI (gerekiyorsa), tamamlanmış ve onaylı FQC, MRB kararı olmayan red ölçüm yok, açık NCR yok. Rework/hurda için NCR şart |
 | **FR-LOG-005** sevkiyat onayı | `sevk.ts decideShipment` | 13 madde cevaplı, "Hayır" yok, elle N/A için not; ürünler `checkItem`'dan geçmiş |
@@ -101,6 +104,7 @@ Zincirin anahtarı `k3_urun` (ürün ID), hammaddede `k3_hmlot`. Bağlantı `k3_
 | Tedarik | `satinalma`, `satinalmakalemi`, `malkabul`, `malkabulkalemi`, `hmlot`, `hmhareket` | `schema.js` |
 | Üretim | `isemri`, `isemriop`, `kurcevrimi`, `tuketim` | `schema2.js`, `schema3.js` |
 | BOM | `bom`, `bomkalemi`, `isemrimalzeme` (iş emri kopyası); `malzeme.k3_minstok/k3_pasif`, `isemri.k3_bom/k3_bomkontrol`, `tuketim.k3_isemrimalzeme/k3_uyari` | `schema12.js`, `12_options.js` |
+| Parti | `isemri.k3_partino` (boşsa parti 1), `cevrimurun` (çevrime giren ürün; satırı yoksa çevrim ana iş emrinin bütün ürünlerini kapsar) | `schema13.js` |
 | Kalite | `ncr`, `muayene` (FQC), `fai`, `olcum` | `schema3.js`, `schema4.js` |
 | İyileştirme | `capa`, `scar` | `schema5.js` |
 | Lojistik | `sevkiyat`, `coc`, `sevkkalemi` (+ `musteri.k3_adres`) | `schema6.js` |
@@ -188,7 +192,7 @@ Belgelerde ve `Kayıtlar/...` klasöründe **gerçek personel adları ve gerçek
 2. **E-posta yok.** Müşteri bildirimi, SCAR talebi, onay istekleri yalnız kayıt olarak tutulur.
 3. **Yazdırma çıktıları** (FR-LOG-005/006, CoC, koli etiketi, 8D formları) görsel olarak doğrulanmadı; PDF arşivleme yok.
 4. **CoC çok satırlı alanları** v=25'te düzeltildi (`white-space: pre-wrap`), ekranda tekrar kontrol edilmedi.
-5. **CAPA P3 hedef süresi (45 gün)** varsayımdır; QP-QMS-004'te yazmıyor. Kalite ile teyit edilmeli.
+5. **Yanlış açılan parti geri birleştirilemez** ve iş emri ekranında iptal düğmesi yok. Asıl uygulama ortak çevrimi yalnız ana iş emrinde gösterir ve parti açamaz.
 6. **TEST kayıtları** ortamda duruyor (TEST siparişi ve bağlı kayıtlar, SEV-2026-1000, COC-2026-1000, FQC-2026-1001 / FAI-2026-1000 üzerindeki test değişiklikleri). Canlıya geçmeden temizlenmeli.
 7. **Canlıya geçiş** için ayrı bir üretim ortamı, çözüm (solution) taşıma ve lisans planı henüz yapılmadı.
 8. Sıradaki aday modüller: Makineler/kalibrasyon (OEE göstergesi bunu bekliyor), rol bazlı yetki, RFQ ekranı.

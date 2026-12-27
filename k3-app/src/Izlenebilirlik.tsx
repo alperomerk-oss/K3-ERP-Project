@@ -1,6 +1,8 @@
 // Traceability report: any K3 number → the 11-step chain it belongs to, with who/when and a CSV export.
 import { useEffect, useState } from 'react';
 import { FAI_DURUM, FQC_SONUC, NCR_DURUM, NCR_KARAR, NCR_KAYNAK, OLCUM_SONUC, BIRIM, C, CEVRIM_SONUC, ISEMRI_DURUM, URUN_DURUM, ESLESME, fmtDate, fmtDateTime, fmtNum, get, KALEM_KARAR, KALITE, label, list, PARA, ref, SA_DURUM, SET, SIPARIS_DURUM, TEKLIF_DURUM, SEVK_DURUM, COC_DURUM, type Rec } from './data';
+import { cevrimKapsami, cevrimlerOf } from './cevrim';
+import { partiOf } from './planlama';
 import { Badge, useAction, useMasters } from './ui';
 import { Icon } from './icons';
 
@@ -68,9 +70,10 @@ async function buildProduction(u: Rec, byId: Map<string, Rec>): Promise<{ steps:
   ] };
   const [ie, ops, tk, cy, ist] = await Promise.all([
     get(SET.isemri, ieId), list(SET.isemriop, { filter: `_k3_isemri_value eq ${ieId}`, orderBy: ['k3_sira asc'] }),
-    list(SET.tuketim, { filter: `_k3_isemri_value eq ${ieId}` }), list(SET.kurcevrimi, { filter: `_k3_isemri_value eq ${ieId}` }), list(SET.istasyon, {}),
+    list(SET.tuketim, { filter: `_k3_isemri_value eq ${ieId}` }), cevrimlerOf(ieId).then(cs => cs.filter(c => !c._urunler || c._urunler.includes(u.k3_urunid))), list(SET.istasyon, {}),
   ]);
   const bom = ref(ie, 'k3_bom') ? await get(SET.bom, ref(ie, 'k3_bom')!, ['k3_bomno', 'k3_versiyon']) : undefined;
+  const ortak = [...new Set((await Promise.all(cy.filter(c => c._urunler).map(cevrimKapsami))).flat().filter(k => k.ie.k3_isemriid !== ieId).map(k => k.ie.k3_iseno as string))];
   const istAd = new Map(ist.map(s => [s.k3_istasyonid, `${s.k3_kod} ${s.k3_ad}`]));
   const [fqcs, ncrs, fai] = await Promise.all([
     list(SET.muayene, { filter: `_k3_isemri_value eq ${ieId}`, orderBy: ['createdon desc'] }),
@@ -92,7 +95,7 @@ async function buildProduction(u: Rec, byId: Map<string, Rec>): Promise<{ steps:
     ch.length ? { n: 5, title: STEP_TITLES[5], no: [...new Set(ch.map(c => c.sa.k3_sano))].join(', '), rows: ch.map(c => [c.h.k3_hmlotno, `${c.sa.k3_sano} · ${c.t?.k3_ad ?? ''} · PO eşleşme ${label(ESLESME, c.sa.k3_eslesme)}`] as [string, string]) } : none(5, 'İş emrinde henüz malzeme kullanımı yok'),
     ch.length ? { n: 6, title: STEP_TITLES[6], no: [...new Set(ch.map(c => c.mk.k3_iqcno))].join(', '), rows: ch.map(c => [c.h.k3_hmlotno, `${c.mk.k3_iqcno} · irsaliye ${c.mk.k3_irsaliyeno ?? ''} · ${label(KALEM_KARAR, c.mkk.k3_karar)}`] as [string, string]) } : none(6, 'İş emrinde henüz malzeme kullanımı yok'),
     ch.length ? { n: 7, title: STEP_TITLES[7], no: ch.map(c => c.h.k3_hmlotno).join(', '), rows: ch.map(c => [c.h.k3_hmlotno, `${c.mz?.k3_ad ?? ''} · üretici lotu ${c.h.k3_ureticilotu} · SKT ${fmtDate(c.h.k3_skt)} · out-time ${c.h.k3_outtimedakika ?? 0} dk`] as [string, string]) } : none(7, 'İş emrinde henüz malzeme kullanımı yok'),
-    { n: 8, title: STEP_TITLES[8], no: ie.k3_iseno, who: ie.k3_g2onaylayan, when: ie.k3_g2zaman, rows: [['Durum', label(ISEMRI_DURUM, ie.k3_durum)], ['Parça', `${ie.k3_parcano} ${ie.k3_parcarev ?? ''} ${ie.k3_parcaadi ?? ''}`], ['BOM', bom ? `${bom.k3_bomno} v${bom.k3_versiyon}` : '—'], ['G2 üretime izin', ie.k3_g2onay ? 'Verildi' : 'Bekliyor'], ['Tamamlanan adım', `${done.length} / ${applicable.length}`], ['Kür çevrimleri', cy.map(c => `${c.k3_cyno} ${label(CEVRIM_SONUC, c.k3_sonuc)}`).join(', ') || '—']] },
+    { n: 8, title: STEP_TITLES[8], no: ie.k3_iseno, who: ie.k3_g2onaylayan, when: ie.k3_g2zaman, rows: [['Durum', label(ISEMRI_DURUM, ie.k3_durum)], ['Parti', `Parti ${partiOf(ie).no} · ${ie.k3_planlanan ?? '—'} adet`], ['Parça', `${ie.k3_parcano} ${ie.k3_parcarev ?? ''} ${ie.k3_parcaadi ?? ''}`], ['BOM', bom ? `${bom.k3_bomno} v${bom.k3_versiyon}` : '—'], ['G2 üretime izin', ie.k3_g2onay ? 'Verildi' : 'Bekliyor'], ['Tamamlanan adım', `${done.length} / ${applicable.length}`], ['Kür çevrimleri', cy.map(c => `${c.k3_cyno} ${label(CEVRIM_SONUC, c.k3_sonuc)}`).join(', ') || '—'], ...(ortak.length ? [['Aynı çevrime giren iş emirleri', ortak.join(', ')] as [string, string]] : [])] },
     ie.k3_durum >= C(4) ? { n: 9, title: STEP_TITLES[9], no: u.k3_urunkodu, when: ie.k3_kapanis, rows: [['Ürün durumu', label(URUN_DURUM, u.k3_durum)], ['İş emri sonucu', `${ie.k3_kabul} kabul · ${ie.k3_red} ret · ${ie.k3_hurda} hurda / ${ie.k3_uretilen}`]] } : none(9, `Üretim sürüyor (ürün durumu: ${label(URUN_DURUM, u.k3_durum)})`),
     fqc || fin?.k3_kkonay ? { n: 10, title: STEP_TITLES[10], no: fqc?.k3_muayeneno, who: fqc?.k3_muayeneci ?? fin?.k3_kkonaylayan, when: fqc?.k3_bitis ?? fin?.k3_kkzaman, rows: [
       ['Final muayene (FQC)', fqc ? `${fqc.k3_muayeneno} · bu ürün: ${fqcRes} · ${myOlc.length} ölçüm` : 'Kayıt yok'],
@@ -152,6 +155,13 @@ async function resolve(q: string, byId: Map<string, Rec>): Promise<Result | null
   if (/^K3T-/.test(s)) { // tracking key from the internal label: the newest lot with this supplier label
     const h = (await list(SET.hmlot, { filter: `k3_takipkey eq '${s}'`, select: ['k3_hmlotno'], orderBy: ['createdon desc'], top: 1 }))[0];
     return h ? traceLot(h.k3_hmlotno, byId) : null;
+  }
+  if (/^CY-/.test(s)) {
+    const c = await one(SET.kurcevrimi, `k3_cyno eq '${s.replace(/'/g, "''")}'`); if (!c) return null;
+    const kap = await cevrimKapsami(c), ilk = kap.flatMap(k => k.urunler)[0]; if (!ilk) return null;
+    const r = await traceProduct(ilk.k3_urunkodu, byId);
+    if (r) { r.kind = 'Kür çevrimi'; r.head = s; r.extra = { title: `Bu çevrime giren ürünler (${label(CEVRIM_SONUC, c.k3_sonuc)}); zincir ilk ürün için gösterilir`, head: ['Ürün ID', 'İş emri', 'Parti', 'Ürün durumu'], rows: kap.flatMap(k => k.urunler.map(x => [x.k3_urunkodu, k.ie.k3_iseno + (k.ana && kap.length > 1 ? ' (ana kayıt)' : ''), String(partiOf(k.ie).no), label(URUN_DURUM, x.k3_durum)])) }; }
+    return r;
   }
   if (/^IE_/.test(s)) {
     const ie = await one(SET.isemri, `k3_iseno eq '${s}'`); if (!ie) return null;
@@ -217,10 +227,10 @@ export default function Izlenebilirlik({ initialQuery }: { initialQuery?: string
       <div className="page-head"><h1>İzlenebilirlik</h1></div>
       <div className="search-hero">
         <Icon name="search" />
-        <input placeholder="Ürün ID, HM lotu, iş emri, sipariş, teklif, SA veya IQC no okutun / yazın" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && search()} />
+        <input placeholder="Ürün ID, HM lotu, iş emri, kür çevrimi, sipariş, teklif, SA veya IQC no okutun / yazın" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.key === 'Enter' && search()} />
         <button className="primary" disabled={busy} onClick={() => search()}>{busy ? 'Aranıyor…' : 'Sorgula'}</button>
       </div>
-      <p className="muted small">Örnekler: 039-001-000-001 · HM-2026-1000 · K3T-… (etiket takip anahtarı) · IE_2026_1000_00 · 03926121501 · SA-2026-1000 · IQC-2026-1000</p>
+      <p className="muted small">Örnekler: 039-001-000-001 · HM-2026-1000 · K3T-… (etiket takip anahtarı) · IE_2026_1000_00 · CY-2026-1000 · 03926121501 · SA-2026-1000 · IQC-2026-1000</p>
       {r === null && <div className="card warn">Kayıt bulunamadı. Numarayı kontrol edin.</div>}
       {r && (
         <>

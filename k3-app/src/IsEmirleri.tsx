@@ -1,6 +1,6 @@
 // Work orders (planning side): list, open from an order line, G2 gate, progress, HOLD release, section D close-out, traveler print.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { C, CEVRIM_SONUC, fmtDate, fmtDateTime, fmtNum, get, ISEMRI_DURUM, ISEMRI_TUR, label, list, OP_DURUM, ref, SET, today, URUN_DURUM, type Rec } from './data';
+import { C, CEVRIM_SONUC, fmtDate, fmtDateTime, fmtNum, get, ISEMRI_DURUM, ISEMRI_TUR, label, list, listAll, OP_DURUM, ref, SET, today, URUN_DURUM, type Rec } from './data';
 import { Badge, Barcode, Choice, Field, Picker, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { PrintArea, ProductLabelView } from './Labels';
@@ -8,6 +8,10 @@ import KaliteIe from './KaliteIe';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
 import { bomAdi, bomuIsEmrineAl, isemriIhtiyaci, type IeIhtiyac } from './bomkural';
 import { IhtiyacTablo } from './IhtiyacTablo';
+import { sayiOku } from './ihtiyac';
+import { CevrimKapsami, partiAdi, PartiBol, PartiListe } from './PartiListe';
+import { kalemPartileri, type KalemPartileri } from './partikural';
+import { acikAdet, partiOf } from './planlama';
 import { approveG2, closeWorkOrder, createWorkOrder, G2_ITEMS, g2Missing, loadWorkOrder, parseG2, releaseHold, saveG2, urunlerOf, type G2State } from './mfg';
 
 // same-day ranges read "15.12.2026 12:32–13:02"; otherwise both full stamps
@@ -37,7 +41,7 @@ function WorkOrderList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew:
   const [err, setErr] = useState('');
   useEffect(() => {
     Promise.all([
-      list(SET.isemri, { orderBy: ['createdon desc'], select: ['k3_isemriid', 'k3_iseno', 'k3_parcano', 'k3_parcaadi', 'k3_planlanan', 'k3_plabas', 'k3_plabit', 'k3_durum', 'k3_tur', 'k3_uretilen', 'k3_kabul', 'k3_hurda', '_k3_musteri_value', 'createdon'] }),
+      list(SET.isemri, { orderBy: ['createdon desc'], select: ['k3_isemriid', 'k3_iseno', 'k3_partino', 'k3_parcano', 'k3_parcaadi', 'k3_planlanan', 'k3_plabas', 'k3_plabit', 'k3_durum', 'k3_tur', 'k3_uretilen', 'k3_kabul', 'k3_hurda', '_k3_musteri_value', 'createdon'] }),
       list(SET.isemriop, { select: ['k3_isemriopid', '_k3_isemri_value', '_k3_operasyon_value', 'k3_durum', 'k3_kkonay', 'k3_ad', 'k3_sira'] }),
       list(SET.operasyon, { select: ['k3_operasyonid', 'k3_kkonay'] }),
     ]).then(([a, b, c]) => {
@@ -66,7 +70,7 @@ function WorkOrderList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew:
     if (r.k3_durum === C(2) && p.n && p.done === p.n) follow.push({ ...base, key: r.k3_isemriid + 'c', badge: { text: 'Kapanış (D) bekliyor', tone: 'blue' } });
   }
   const cols: Col<Rec>[] = [
-    { key: 'no', title: 'İş emri', value: r => r.k3_iseno, filter: 'text', hideMobileLabel: true, render: r => <><b>{r.k3_iseno}</b>{r.k3_tur !== C(0) && r.k3_tur != null && <> <Badge text={label(ISEMRI_TUR, r.k3_tur)} tone={r.k3_tur === C(1) ? 'red' : 'blue'} /></>}</> },
+    { key: 'no', title: 'İş emri', value: r => r.k3_iseno, filter: 'text', hideMobileLabel: true, render: r => <><b>{r.k3_iseno}</b>{r.k3_tur !== C(0) && r.k3_tur != null && <> <Badge text={label(ISEMRI_TUR, r.k3_tur)} tone={r.k3_tur === C(1) ? 'red' : 'blue'} /></>}<div className="muted small">{partiAdi(r)}</div></> },
     { key: 'mus', title: 'Müşteri', value: cust, filter: 'select' },
     { key: 'parca', title: 'Parça', value: r => `${r.k3_parcano ?? ''} ${r.k3_parcaadi ?? ''}`, filter: 'text', render: r => <>{r.k3_parcano}<div className="muted small">{r.k3_parcaadi}</div></> },
     { key: 'adet', title: 'Miktar', value: r => r.k3_planlanan, align: 'right' },
@@ -102,20 +106,20 @@ function WorkOrderList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew:
 function NewWorkOrder({ onDone }: { onDone: (id?: string) => void }) {
   const { byId } = useMasters();
   const { busy, run } = useAction();
-  const [lines, setLines] = useState<{ sk: Rec; sip: Rec }[] | null>(null);
+  const [lines, setLines] = useState<{ sk: Rec; sip: Rec; kalan: number }[] | null>(null);
   const [rotas, setRotas] = useState<Rec[]>([]);
   const [pick, setPick] = useState<{ sk: Rec; sip: Rec } | null>(null);
   const [rota, setRota] = useState('');
   const [steps, setSteps] = useState<{ adim: Rec; op: Rec; dahil: boolean }[]>([]);
-  const [f, setF] = useState({ parcaadi: '', tur: C(0), plabas: today(), plabit: '', talimat: '' });
+  const [f, setF] = useState({ parcaadi: '', tur: C(0), plabas: today(), plabit: '', talimat: '', adet: '', ilk: '' });
+  const [kp, setKp] = useState<KalemPartileri | null>(null);
   useEffect(() => {
     Promise.all([
-      list(SET.sipariskalemi, { orderBy: ['createdon desc'] }), list(SET.siparis, {}),
-      list(SET.isemri, { filter: `k3_durum ne ${C(6)}`, select: ['_k3_sipariskalemi_value'] }), list(SET.rota, { filter: 'k3_aktif eq true' }),
+      listAll(SET.sipariskalemi, { orderBy: ['createdon desc'] }), listAll(SET.siparis, {}),
+      listAll(SET.isemri, { filter: `k3_durum ne ${C(6)}`, select: ['k3_isemriid', '_k3_sipariskalemi_value', 'k3_planlanan', 'k3_durum', 'k3_partino'] }), list(SET.rota, { filter: 'k3_aktif eq true' }),
     ]).then(([sk, sp, ie, ro]) => {
-      const used = new Set(ie.map(x => ref(x, 'k3_sipariskalemi')));
       const sipById = new Map(sp.map(s => [s.k3_siparisid, s]));
-      setLines(sk.filter(k => !used.has(k.k3_sipariskalemiid)).map(k => ({ sk: k, sip: sipById.get(ref(k, 'k3_siparis')!)! })).filter(x => x.sip && x.sip.k3_durum !== C(5)));
+      setLines(sk.map(k => ({ sk: k, sip: sipById.get(ref(k, 'k3_siparis')!)!, kalan: acikAdet(k.k3_miktar ?? 0, ie.filter(x => ref(x, 'k3_sipariskalemi') === k.k3_sipariskalemiid).map(partiOf)) })).filter(x => x.sip && x.kalan > 0 && x.sip.k3_durum !== C(5)));
       setRotas(ro); if (ro[0]) setRota(ro[0].k3_rotaid);
     });
   }, []);
@@ -130,16 +134,16 @@ function NewWorkOrder({ onDone }: { onDone: (id?: string) => void }) {
   if (!pick) return (
     <div className="page">
       <div className="page-head"><h1>Yeni iş emri</h1><button className="link" onClick={() => onDone()}>Vazgeç</button></div>
-      <p className="muted">İş emri açılacak sipariş kalemini seçin. Her kalem için bir iş emri açılır; kalemin ürün ID'leri bu iş emrine bağlanır.</p>
-      <Picker items={lines} placeholder="Sipariş no, parça no veya müşteri ara" onPick={p => { setPick(p); setF(x => ({ ...x, plabit: p.sk.k3_termin ?? '' })); }}
+      <p className="muted">İş emri açılacak sipariş kalemini seçin. Bir kalem birden çok iş emrine (parti) bölünebilir; partilerin toplamı sipariş adedini aşamaz.</p>
+      <Picker items={lines} placeholder="Sipariş no, parça no veya müşteri ara" onPick={p => { setPick(p); setKp(null); setF(x => ({ ...x, plabit: p.sk.k3_termin ?? '', adet: String(p.kalan), ilk: '' })); kalemPartileri(p.sk.k3_sipariskalemiid).then(setKp).catch(() => undefined); }}
         text={x => `${x.sip.k3_siparisno} · Lot ${String(x.sk.k3_lot).padStart(3, '0')} · ${x.sk.k3_musteriparcano ?? ''}`}
-        sub={x => `${byId.get(ref(x.sip, 'k3_musteri')!)?.k3_ad ?? ''} · ${x.sk.k3_miktar} adet · termin ${fmtDate(x.sk.k3_termin)}${x.sip.k3_g1onay ? '' : ' · G1 bekliyor'}`} />
+        sub={x => `${byId.get(ref(x.sip, 'k3_musteri')!)?.k3_ad ?? ''} · ${x.kalan === x.sk.k3_miktar ? '' : `${x.kalan} / `}${x.sk.k3_miktar} adet${x.kalan === x.sk.k3_miktar ? '' : ' açılmadı'} · termin ${fmtDate(x.sk.k3_termin)}${x.sip.k3_g1onay ? '' : ' · G1 bekliyor'}`} />
     </div>
   );
   const save = () => run(async () => {
     if (!f.parcaadi.trim()) throw new Error('Parça adı yazılmalı.');
     if (!rota) throw new Error('Rota seçilmeli.');
-    const id = await createWorkOrder({ ...pick, rotaId: rota, steps, ...f }, byId);
+    const id = await createWorkOrder({ ...pick, rotaId: rota, steps, parcaadi: f.parcaadi, tur: f.tur, plabas: f.plabas, plabit: f.plabit, talimat: f.talimat, adet: sayiOku(f.adet, 'Bu partinin adedi') ?? NaN, ilkUrun: f.ilk || undefined }, byId);
     onDone(id); return 'İş emri açıldı. G2 kontrol listesini doldurun.';
   });
   return (
@@ -148,10 +152,13 @@ function NewWorkOrder({ onDone }: { onDone: (id?: string) => void }) {
       <div className="card">
         <div className="kv"><span>Sipariş / lot</span><b>{pick.sip.k3_siparisno} · Lot {String(pick.sk.k3_lot).padStart(3, '0')}</b></div>
         <div className="kv"><span>Müşteri parça no / rev.</span><b>{pick.sk.k3_musteriparcano} {pick.sk.k3_teknikresimrev}</b></div>
-        <div className="kv"><span>Planlanan miktar</span><b>{pick.sk.k3_miktar} adet</b></div>
+        <div className="kv"><span>Sipariş miktarı</span><b>{pick.sk.k3_miktar} adet</b></div>
+        <PartiListe skId={pick.sk.k3_sipariskalemiid} miktar={pick.sk.k3_miktar ?? 0} />
         {!pick.sip.k3_g1onay && <p className="warn small">Bu siparişte G1 sözleşme onayı yok. İş emri açılabilir ama G2 üretime izni verilemez.</p>}
       </div>
       <div className="grid2">
+        <Field label="Bu partinin adedi" hint="Kalanı sonra ayrı iş emriyle açabilirsiniz"><input inputMode="numeric" value={f.adet} onChange={e => setF({ ...f, adet: e.target.value })} /></Field>
+        <Field label="İlk ürün ID" hint="Ürünler buradan başlayarak sırayla bağlanır"><select value={f.ilk} onChange={e => setF({ ...f, ilk: e.target.value })}><option value="">Boştaki en küçük numara</option>{[...(kp?.bos ?? [])].sort((a, b) => a.kod.localeCompare(b.kod)).map(u => <option key={u.id}>{u.kod}</option>)}</select></Field>
         <Field label="Parça adı"><input value={f.parcaadi} onChange={e => setF({ ...f, parcaadi: e.target.value })} placeholder="Ör. Backcover, STD" /></Field>
         <Field label="Rota"><select value={rota} onChange={e => setRota(e.target.value)}>{rotas.map(r => <option key={r.k3_rotaid} value={r.k3_rotaid}>{r.k3_ad}</option>)}</select></Field>
         <Field label="Planlanan başlangıç"><input type="date" value={f.plabas} onChange={e => setF({ ...f, plabas: e.target.value })} /></Field>
@@ -181,7 +188,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const go = useNav();
   const me = useMe();
   const { busy, run } = useAction();
-  const [d, setD] = useState<Awaited<ReturnType<typeof loadWorkOrder>> & { sip?: Rec; urun: Rec[]; ist: Map<string, Rec>; lots: Map<string, Rec> } | null>(null);
+  const [d, setD] = useState<Awaited<ReturnType<typeof loadWorkOrder>> & { sip?: Rec; sk?: Rec; urun: Rec[]; ist: Map<string, Rec>; lots: Map<string, Rec> } | null>(null);
   const [g2, setG2] = useState<G2State>({});
   const [hold, setHold] = useState('');
   const [res, setRes] = useState<Record<string, number>>({});
@@ -192,11 +199,12 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   /** `g2Koru`: ekrandaki kaydedilmemiş G2 girişleri silinmesin. */
   const load = useCallback(async (g2Koru = false) => {
     const w = await loadWorkOrder(id);
-    const [sip, urun, ist, lots] = await Promise.all([
+    const [sk, sip, urun, ist, lots] = await Promise.all([
+      ref(w.ie, 'k3_sipariskalemi') ? get(SET.sipariskalemi, ref(w.ie, 'k3_sipariskalemi')!, ['k3_sipariskalemiid', 'k3_miktar', 'k3_k3satir']) : Promise.resolve(undefined),
       ref(w.ie, 'k3_siparis') ? get(SET.siparis, ref(w.ie, 'k3_siparis')!) : Promise.resolve(undefined), urunlerOf(id), list(SET.istasyon, {}),
       w.tk.length ? list(SET.hmlot, { filter: w.tk.map(t => `k3_hmlotid eq ${ref(t, 'k3_hmlot')}`).join(' or ') }) : Promise.resolve([]),
     ]);
-    setD({ ...w, sip, urun, ist: new Map(ist.map(s => [s.k3_istasyonid, s])), lots: new Map(lots.map(l => [l.k3_hmlotid, l])) });
+    setD({ ...w, sip, sk, urun, ist: new Map(ist.map(s => [s.k3_istasyonid, s])), lots: new Map(lots.map(l => [l.k3_hmlotid, l])) });
     if (!g2Koru) setG2(parseG2(w.ie.k3_g2kontrol));
     if (!w.ie.k3_bomkontrol) return;
     try {
@@ -225,7 +233,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
     <div className="page wide">
       <div className="page-head"><button className="link" onClick={onBack}>← İş emirleri</button></div>
       <div className="trace-head">
-        <div><span className="muted small">İş emri</span><h2>{ie.k3_iseno} <Badge text={label(ISEMRI_DURUM, ie.k3_durum)} tone={durumTone(ie.k3_durum)} /></h2></div>
+        <div><span className="muted small">İş emri{ie.k3_partino ? ` · ${partiAdi(ie)}` : ''}</span><h2>{ie.k3_iseno} <Badge text={label(ISEMRI_DURUM, ie.k3_durum)} tone={durumTone(ie.k3_durum)} /></h2></div>
         <div className="actions">
           <button className="secondary" onClick={() => setPrint('kart')}>Yolculuk kartı yazdır</button>
           {urun.length > 0 && <button className="secondary" onClick={() => setPrint('etiket')}>Ürün etiketlerini yazdır ({urun.length})</button>}
@@ -239,6 +247,14 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
         <div className="stat"><span className="stat-label">İlerleme</span><b>{done} / {applicable.length} adım</b><div className="pbar"><i style={{ width: `${applicable.length ? (100 * done) / applicable.length : 0}%` }} /></div></div>
       </div>
       {ie.k3_talimat && <div className="card"><b>İşe özel talimat</b><p style={{ whiteSpace: 'pre-wrap', margin: '6px 0 0' }}>{ie.k3_talimat}</p></div>}
+
+      {d.sk && (
+        <section className="card">
+          <h2>Sipariş kaleminin partileri</h2>
+          <PartiListe key={`${ie.k3_planlanan}-${ie.k3_durum}`} skId={d.sk.k3_sipariskalemiid} miktar={d.sk.k3_miktar ?? 0} aktif={id} />
+          {[C(0), C(1)].includes(ie.k3_durum) && urun.length > 1 && !tk.length && ops.every(o => [C(0), C(4)].includes(o.k3_durum)) && <PartiBol key={`b${ie.k3_planlanan}`} ie={ie} urun={urun} onDone={() => load()} />}
+        </section>
+      )}
 
       {/* Malzeme listesi (BOM) ve ihtiyaç */}
       <section className="card">
@@ -325,7 +341,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
           <thead><tr><th>CY no</th><th>Ekipman / DAQ</th><th>Reçete</th><th>Sıcaklık hedef (alt–üst)</th><th>Süre</th><th>Basınç / vakum</th><th>Zaman</th><th>Karar</th></tr></thead>
           <tbody>{cy.map(c => (
             <tr key={c.k3_kurcevrimiid}>
-              <td><b>{c.k3_cyno}</b></td><td>{d.ist.get(ref(c, 'k3_ekipman') ?? '')?.k3_ad}<br /><span className="muted small">{d.ist.get(ref(c, 'k3_daq') ?? '')?.k3_ad} {c.k3_daqdosya}</span></td>
+              <td><b>{c.k3_cyno}</b>{!c._ana && <div className="muted small">Ortak çevrim</div>}<CevrimKapsami cy={c} /></td><td>{d.ist.get(ref(c, 'k3_ekipman') ?? '')?.k3_ad}<br /><span className="muted small">{d.ist.get(ref(c, 'k3_daq') ?? '')?.k3_ad} {c.k3_daqdosya}</span></td>
               <td>{c.k3_recete}</td><td>{fmtNum(c.k3_sicaklikhedef)} °C ({fmtNum(c.k3_sicaklikalt)}–{fmtNum(c.k3_sicaklikust)})</td><td>{c.k3_surehedef} dk</td>
               <td>{c.k3_basinc} / {c.k3_vakum}</td><td>{fmtDateTime(c.k3_baslangic)} – {fmtDateTime(c.k3_bitis)}</td>
               <td><Badge text={label(CEVRIM_SONUC, c.k3_sonuc)} tone={c.k3_sonuc === C(1) ? 'green' : c.k3_sonuc === C(0) ? 'grey' : 'red'} />{c.k3_sapma && <div className="muted small">{c.k3_sapma}</div>}</td>
@@ -359,6 +375,8 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
         </section>
       ) : <p className="muted">Tüm adımlar tamamlanınca ürün ID bazında sonuç girilir.</p>}
 
+      {ie.k3_kalitenot && <><h2>İş emri geçmişi ve kalite notu</h2><p className="pre small">{ie.k3_kalitenot}</p></>}
+
       <h2>Bu iş emrinin ürün ID'leri</h2>
       <div className="chips">{urun.map(u => <button key={u.k3_urunid} onClick={() => go({ page: 'iz', q: u.k3_urunkodu })}>{u.k3_urunkodu} · {label(URUN_DURUM, u.k3_durum)}</button>)}</div>
 
@@ -378,7 +396,7 @@ function Traveler({ ie, sip, m, ops, urun, bom }: { ie: Rec; sip?: Rec; m?: Rec;
       <table className="tr-grid"><tbody>
         <tr><th>Müşteri</th><td>{m?.k3_kod} {m?.k3_ad}</td><th>Müşteri PO</th><td>{sip?.k3_musteripono}</td><th>K3 sipariş no</th><td>{sip?.k3_siparisno}</td></tr>
         <tr><th>Parça no</th><td>{ie.k3_parcano}</td><th>Parça adı</th><td>{ie.k3_parcaadi}</td><th>Revizyon</th><td>{ie.k3_parcarev}</td></tr>
-        <tr><th>Miktar</th><td>{ie.k3_planlanan} adet</td><th>Plan</th><td>{fmtDate(ie.k3_plabas)} – {fmtDate(ie.k3_plabit)}</td><th>Tür</th><td>{label(ISEMRI_TUR, ie.k3_tur)}</td></tr>
+        <tr><th>Miktar</th><td>{ie.k3_planlanan} adet{ie.k3_partino ? ` · ${partiAdi(ie)}` : ''}</td><th>Plan</th><td>{fmtDate(ie.k3_plabas)} – {fmtDate(ie.k3_plabit)}</td><th>Tür</th><td>{label(ISEMRI_TUR, ie.k3_tur)}</td></tr>
         <tr><th>BOM</th><td colSpan={5}>{bom || '—'}</td></tr>
         <tr><th>Ürün ID</th><td colSpan={5}>{urun.map(u => u.k3_urunkodu).join(', ')}</td></tr>
       </tbody></table>

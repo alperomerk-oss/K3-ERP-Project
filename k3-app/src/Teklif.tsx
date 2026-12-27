@@ -5,6 +5,7 @@ import { nextIcNo, teklifNo } from './numbering';
 import { siparisIhtiyaci, type Ihtiyac } from './bomkural';
 import { sayi, sayiOku, sayiYaz } from './ihtiyac';
 import { IhtiyacTablo } from './IhtiyacTablo';
+import { PartiListe } from './PartiListe';
 import { createOrder, loadOrder, type PoInfo } from './orders';
 import { Badge, Choice, Field, Picker, useAction, useMasters, Yukleniyor } from './ui';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
@@ -287,6 +288,7 @@ function TeklifDetail({ id, go }: { id: string; go: (v: View) => void }) {
           {order.kalemler.map(k => (
             <div key={k.k3_sipariskalemiid} className="lot-block">
               <b>Satır {k.k3_k3satir} · {k.k3_musteriparcano} · {k.k3_miktar} adet</b>
+              <PartiListe skId={k.k3_sipariskalemiid} miktar={k.k3_miktar ?? 0} />
             </div>
           ))}
           <SiparisIhtiyac sip={order.sip} />

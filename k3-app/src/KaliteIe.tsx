@@ -6,19 +6,21 @@ import { useNav } from './App';
 import { ncrTone } from './Ncr';
 import { faiTone } from './Fai';
 import { startFqc } from './kalite';
+import { g3Kontrol } from './partikural';
 
 export default function KaliteIe({ ie }: { ie: Rec }) {
   const go = useNav();
   const me = useMe();
   const { busy, run } = useAction();
-  const [x, setX] = useState<{ fai?: Rec; fqc: Rec[]; ncr: Rec[] } | null>(null);
+  const [x, setX] = useState<{ fai?: Rec; fqc: Rec[]; ncr: Rec[]; g3?: string } | null>(null);
   useEffect(() => {
     const id = ie.k3_isemriid;
     Promise.all([
       ref(ie, 'k3_fai') ? get(SET.fai, ref(ie, 'k3_fai')!, ['k3_faiid', 'k3_faino', 'k3_durum', 'k3_onayzamani']) : Promise.resolve(undefined),
       list(SET.muayene, { filter: `_k3_isemri_value eq ${id}`, orderBy: ['createdon desc'] }),
       list(SET.ncr, { filter: `_k3_isemri_value eq ${id}`, orderBy: ['createdon desc'] }),
-    ]).then(([fai, fqc, ncr]) => setX({ fai, fqc, ncr })).catch(() => setX({ fqc: [], ncr: [] }));
+      ie.k3_faigerekli && !ref(ie, 'k3_fai') ? g3Kontrol(ie) : Promise.resolve(undefined),
+    ]).then(([fai, fqc, ncr, g3]) => setX({ fai, fqc, ncr, g3: g3?.hata })).catch(() => setX({ fqc: [], ncr: [] }));
   }, [ie]);
   if (!x) return null;
   const openNcr = x.ncr.filter(n => n.k3_durum < C(5));
@@ -32,8 +34,9 @@ export default function KaliteIe({ ie }: { ie: Rec }) {
           <b>G3 · İlk parça (FAI)</b>
           {!ie.k3_faigerekli && !x.fai ? <span className="small">Bu parça / revizyon için geçerli FAI var veya gerekmiyor.</span>
             : x.fai ? <span className="small"><button className="link" onClick={() => go({ page: 'fai', id: x.fai!.k3_faiid })}>{x.fai.k3_faino}</button> <Badge text={label(FAI_DURUM, x.fai.k3_durum)} tone={faiTone(x.fai.k3_durum)} /></span>
+            : x.g3 ? <span className="small">{x.g3}</span>
             : <span className="small">FAI gerekli, henüz başlatılmadı. Onaylanmadan ürün serbest bırakılamaz.</span>}
-          {ie.k3_faigerekli && (!x.fai || [C(4), C(5)].includes(x.fai.k3_durum)) && <button className="secondary" onClick={() => go({ page: 'fai', q: `new?ie=${ie.k3_isemriid}` })}>FAI başlat</button>}
+          {ie.k3_faigerekli && !x.g3 && (!x.fai || [C(4), C(5)].includes(x.fai.k3_durum)) && <button className="secondary" onClick={() => go({ page: 'fai', q: `new?ie=${ie.k3_isemriid}` })}>FAI başlat</button>}
         </div>
         <div className={`q-box ${x.fqc.some(m => m.k3_durum === C(1)) ? 'ok' : ''}`}>
           <b>Final muayene (FQC)</b>

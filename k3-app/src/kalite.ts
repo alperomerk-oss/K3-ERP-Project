@@ -1,6 +1,7 @@
 // Quality rules: NCR / MRB (FR-QMS-002, AS9100 8.7), final inspection FQC (FR-QMS-007), FAI (AS9100 8.5.1.3, AS9102) and the G3 gate.
 import { bind, C, create, get, list, nowIso, ref, SET, today, update, type Rec } from './data';
 import { capaFromNcr, linkNcrToCapa } from './capaflow';
+import { cevrimlerOf } from './cevrim';
 
 const chunks = async <T,>(xs: T[], f: (x: T) => Promise<unknown>, n = 8) => { for (let i = 0; i < xs.length; i += n) await Promise.all(xs.slice(i, i + n).map(f)); };
 const join = (...xs: (string | undefined | false)[]) => xs.filter(Boolean).join('\n');
@@ -328,7 +329,7 @@ export async function fqcPrecheck(ie: Rec, defs: Rec[], ist: Map<string, Rec>) {
     list(SET.isemriop, { filter: `_k3_isemri_value eq ${id}`, select: ['k3_durum'] }),
     list(SET.ncr, { filter: `_k3_isemri_value eq ${id} and k3_durum lt ${C(5)}`, select: ['k3_ncrno'] }),
     list(SET.tuketim, { filter: `_k3_isemri_value eq ${id}`, select: ['_k3_hmlot_value'] }),
-    list(SET.kurcevrimi, { filter: `_k3_isemri_value eq ${id}`, select: ['k3_cyno', 'k3_sonuc'] }),
+    cevrimlerOf(id),
   ]);
   const lots = await Promise.all([...new Set(tk.map(t => ref(t, 'k3_hmlot')!).filter(Boolean))].map(l => get(SET.hmlot, l, ['k3_hmlotno', 'k3_cocref'])));
   const openOps = ops.filter(o => ![C(3), C(4)].includes(o.k3_durum)).length;
@@ -436,7 +437,7 @@ export async function faiNeed(parcano?: string, rev?: string): Promise<{ need: b
 export async function buildForm2(isemriId: string): Promise<Form2> {
   const [tk, cy] = await Promise.all([
     list(SET.tuketim, { filter: `_k3_isemri_value eq ${isemriId}`, select: ['_k3_hmlot_value', 'k3_miktar'] }),
-    list(SET.kurcevrimi, { filter: `_k3_isemri_value eq ${isemriId}`, select: ['k3_cyno', 'k3_recete', 'k3_sonuc', '_k3_ekipman_value', 'k3_sicaklikhedef', 'k3_surehedef', 'k3_basinc'] }),
+    cevrimlerOf(isemriId),
   ]);
   const lots = await Promise.all([...new Set(tk.map(t => ref(t, 'k3_hmlot')!))].map(id => get(SET.hmlot, id, ['k3_hmlotno', 'k3_ureticilotu', 'k3_cocref', '_k3_malzeme_value', 'k3_skt'])));
   const mz = await Promise.all([...new Set(lots.map(l => ref(l, 'k3_malzeme')!))].map(id => get(SET.malzeme, id, ['k3_malzemeid', 'k3_ad', 'k3_kod', 'k3_sartname', 'k3_uretici'])));

@@ -3,6 +3,7 @@
 import { bind, BIRIM, BOM_DURUM, C, create, fmtNum, get, isDuplicate, label, listAll, nowIso, ref, remove, SET, today, update, type Rec } from './data';
 import { bomHatalari, gerekler, ihtiyacHesapla, kullanimDus, parcaAnahtari, planla, yuvarla, type IhtiyacSatiri, type Satir } from './ihtiyac';
 import { listByIds, loadStok } from './malzemekural';
+import { acikAdet, partiOf } from './planlama';
 import { approveStep, buildChain, BT, loadRules, log, parseChain, type Adim, type Kullanici } from './onay';
 
 export const BD = { taslak: C(0), onayda: C(1), yururluk: C(2), arsiv: C(3), iptal: C(4) };
@@ -173,10 +174,10 @@ export async function bomsuzKalemler(boms: Rec[]): Promise<{ sk: Rec; sip: Rec }
   const [sip, sk, ies] = await Promise.all([
     listAll(SET.siparis, { select: ['k3_siparisid', 'k3_siparisno', '_k3_musteri_value', 'k3_durum'], filter: `k3_durum ne ${C(4)} and k3_durum ne ${C(5)}` }),
     listAll(SET.sipariskalemi, { select: ['k3_sipariskalemiid', '_k3_siparis_value', 'k3_musteriparcano', 'k3_teknikresimrev', 'k3_miktar', 'k3_k3satir'] }),
-    listAll(SET.isemri, { select: ['_k3_sipariskalemi_value', 'k3_durum'], filter: `k3_durum ne ${C(6)} and _k3_sipariskalemi_value ne null` }),
+    listAll(SET.isemri, { select: ['_k3_sipariskalemi_value', 'k3_durum', 'k3_planlanan'], filter: `k3_durum ne ${C(6)} and _k3_sipariskalemi_value ne null` }),
   ]);
-  const acikIe = new Set(ies.filter(i => !URETIMI_BITTI.includes(i.k3_durum)).map(i => ref(i, 'k3_sipariskalemi')));
-  const biten = new Set(ies.map(i => ref(i, 'k3_sipariskalemi')).filter(id => !acikIe.has(id))); // üretimi biten kaleme artık BOM gerekmez
+  // Bütün adedi üretilmiş kaleme artık BOM gerekmez.
+  const biten = new Set(sk.filter(k => { const my = ies.filter(i => ref(i, 'k3_sipariskalemi') === k.k3_sipariskalemiid); return my.length && my.every(i => URETIMI_BITTI.includes(i.k3_durum)) && !acikAdet(k.k3_miktar ?? 0, my.map(partiOf)); }).map(k => k.k3_sipariskalemiid));
   const s = new Map(sip.map(x => [x.k3_siparisid, x]));
   return sk.map(k => ({ sk: k, sip: s.get(ref(k, 'k3_siparis') ?? '')! })).filter(x => x.sip && !biten.has(x.sk.k3_sipariskalemiid) && x.sk.k3_musteriparcano?.trim()
     && !bomBul(boms.filter(b => ref(b, 'k3_musteri') === ref(x.sip, 'k3_musteri')), x.sk.k3_musteriparcano, x.sk.k3_teknikresimrev));
@@ -211,7 +212,7 @@ async function hesapla(xs: { satirlar: Satir[]; adet: number }[], byId: Map<stri
   return ihtiyacHesapla(g, lotlar, gelecek, today());
 }
 
-/** Siparişin tüm kalemlerinin malzeme ihtiyacı. İş emrine alınmış kalemde iş emrindeki liste ve kalan miktar kullanılır; üretimi biten kalem sayılmaz. */
+/** Siparişin tüm kalemlerinin malzeme ihtiyacı: açılmış partiler (listesi alınmışsa o liste ve kalan miktar) + iş emri açılmamış adet. Üretimi biten parti sayılmaz. */
 export async function siparisIhtiyaci(siparisId: string, byId: Map<string, Rec>): Promise<Ihtiyac> {
   const [sip, sks, ies] = await Promise.all([
     get(SET.siparis, siparisId, ['_k3_musteri_value']), listAll(SET.sipariskalemi, { filter: `_k3_siparis_value eq ${siparisId}`, orderBy: ['k3_k3satir asc'] }),
@@ -222,21 +223,23 @@ export async function siparisIhtiyaci(siparisId: string, byId: Map<string, Rec>)
   const [kopya, kul] = await Promise.all([kopyaSatirlari(alinan.map(i => i.k3_isemriid)), kullanilanlar(alinan.map(i => i.k3_isemriid))]);
   const xs: { satirlar: Satir[]; adet: number }[] = [], bomsuz: Rec[] = [], bomlar: Rec[] = [], tarihler: string[] = [];
   for (const sk of sks) {
-    const ie = ies.find(i => ref(i, 'k3_sipariskalemi') === sk.k3_sipariskalemiid);
-    if (ie && URETIMI_BITTI.includes(ie.k3_durum)) continue;
-    const t = ie?.k3_plabas ?? sk.k3_termin; if (t) tarihler.push(t);
-    if (ie && ref(ie, 'k3_bom')) {
+    const my = ies.filter(i => ref(i, 'k3_sipariskalemi') === sk.k3_sipariskalemiid), acik = my.filter(i => !URETIMI_BITTI.includes(i.k3_durum));
+    const kalan = acikAdet(sk.k3_miktar ?? 0, my.map(partiOf));
+    tarihler.push(...acik.map(i => i.k3_plabas ?? sk.k3_termin), ...(kalan ? [sk.k3_termin] : []));
+    const alinmis = acik.filter(i => ref(i, 'k3_bom')), alinmamis = acik.filter(i => !ref(i, 'k3_bom'));
+    for (const ie of alinmis) {
       xs.push({ adet: 1, satirlar: kopya.filter(k => ref(k, 'k3_isemri') === ie.k3_isemriid).map(k => kalanSatir(toSatir(k, byId), kul)) });
       const b = boms.find(y => y.k3_bomid === ref(ie, 'k3_bom')); if (b) bomlar.push(b);
-      continue;
     }
+    if (!alinmamis.length && !kalan) continue;
     const b = bomBul(boms, sk.k3_musteriparcano, sk.k3_teknikresimrev);
-    if (!b) { bomsuz.push({ ...sk, _musteri: ref(sip, 'k3_musteri') }); continue; }
+    if (!b) { bomsuz.push({ ...sk, k3_miktar: kalan + alinmamis.reduce((a, i) => a + (i.k3_planlanan ?? 0), 0), _musteri: ref(sip, 'k3_musteri') }); continue; }
     bomlar.push(b);
-    const satirlar = (await bomKalemleri(b.k3_bomid)).map(k => toSatir(k, byId)), adet = sk.k3_miktar ?? 0;
-    xs.push(ie ? { adet: 1, satirlar: kullanimDus(satirlar, adet, await lottanKullanilan(ie.k3_isemriid)) } : { adet, satirlar });
+    const satirlar = (await bomKalemleri(b.k3_bomid)).map(k => toSatir(k, byId));
+    for (const ie of alinmamis) xs.push({ adet: 1, satirlar: kullanimDus(satirlar, ie.k3_planlanan ?? 0, await lottanKullanilan(ie.k3_isemriid)) });
+    if (kalan) xs.push({ adet: kalan, satirlar });
   }
-  return { satirlar: await hesapla(xs, byId), bomsuz, bomlar, tarih: tarihler.sort()[0] };
+  return { satirlar: await hesapla(xs, byId), bomsuz, bomlar, tarih: tarihler.filter(Boolean).sort()[0] };
 }
 
 /** İş emrinin malzeme listesi, kullanılanı ve kalan ihtiyacı. Liste alınmamışsa yürürlükteki BOM'dan hesaplar. */
