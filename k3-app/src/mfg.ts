@@ -109,7 +109,9 @@ export async function startOp(ie: Rec, op: Rec, ops: Rec[], istasyon: Rec | unde
 export async function finishOp(op: Rec, gozlem: string, isKur: boolean) {
   if (isKur) {
     const ieId = ref(op, 'k3_isemri')!;
-    const [hepsi, us] = await Promise.all([cevrimlerOf(ieId), urunlerOf(ieId)]);
+    const [ie, hepsi, us] = await Promise.all([get(SET.isemri, ieId, ['k3_durum']), cevrimlerOf(ieId), urunlerOf(ieId)]);
+    // adım açık kalmalı: MRB yeniden kür isterse yeni çevrim bu adıma kaydedilir
+    if (ie.k3_durum === C(3)) throw new Error('İş emri HOLD durumunda. Kür adımı, NCR kararı verilip HOLD kaldırıldıktan sonra bitirilebilir.');
     const cy = hepsi.filter(c => c._ops.includes(op.k3_isemriopid));
     if (!cy.length) throw new Error('Kür operasyonu için önce kür çevrimi (C1–C2) kaydedilmeli.');
     if (cy.some(c => c.k3_sonuc === C(0))) throw new Error('Kür çevrimi kararı verilmemiş (Değerlendirmede).');

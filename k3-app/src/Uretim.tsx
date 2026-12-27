@@ -306,7 +306,7 @@ function Cycle({ ie, op, cy, ist, me, reload }: { ie: Rec; op: Rec; cy: Rec[]; i
     const t = (x: string) => (x ? new Date(x).toISOString() : '');
     if (!adaylar) throw new Error('Çevrime girecek ürünler henüz okunmadı.');
     const kapsam = adaylar.map((k, i) => ({ ...k, ana: !i, urunler: k.urunler.filter(u => sec.has(u.k3_urunid)) })).filter(k => k.ana || k.urunler.length);
-    try { await saveCycle({ ...v, sh: num(v.sh), sa: num(v.sa), su: num(v.su), sure: num(v.sure), bas: t(v.bas), bit: t(v.bit) }, me, kapsam); }
+    try { await saveCycle({ ...v, sh: num(v.sh), sa: num(v.sa), su: num(v.su), sure: num(v.sure), bas: t(v.bas), bit: t(v.bit) }, me, kapsam); setV(x => ({ ...x, bas: '', bit: '', daqdosya: '', sonuc: C(0), sapma: '' })); }
     finally { await reload(); }
     return v.sonuc === C(1) ? 'Kür çevrimi kaydedildi' : kapsam.length > 1 ? `Kür çevrimi kaydedildi. ${kapsam.length} iş emrine NCR açıldı ve hepsi HOLD durumuna alındı.` : 'Kür çevrimi kaydedildi. NCR açıldı, iş emri HOLD durumuna alındı.';
   });
@@ -314,8 +314,8 @@ function Cycle({ ie, op, cy, ist, me, reload }: { ie: Rec; op: Rec; cy: Rec[]; i
   return (
     <div className="consume">
       <b>C1–C2 · Kür çevrimi</b>
-      {cy.length > 0 && <ul className="small">{cy.map(c => <li key={c.k3_kurcevrimiid}>{c.k3_cyno} · {label(CEVRIM_SONUC, c.k3_sonuc)}{c._ana ? '' : ' · ortak çevrim'}<CevrimKapsami cy={c} /></li>)}</ul>}
-      <b className="small">Çevrime giren iş emirleri ve ürünler</b>
+      {cy.length > 0 && <div className="small">{cy.map(c => <div key={c.k3_kurcevrimiid} style={{ margin: '6px 0' }}>{c.k3_cyno} · {label(CEVRIM_SONUC, c.k3_sonuc)}{c._ana ? '' : ' · ortak çevrim'}<CevrimKapsami cy={c} /></div>)}</div>}
+      <p className="small" style={{ margin: '10px 0 4px' }}><b>Çevrime giren iş emirleri ve ürünler</b></p>
       <p className="muted small">Aynı anda kürlenen bütün iş emirlerini ve ürünleri işaretleyin; ölçümler bir kez girilir. Aradığınız iş emri yoksa önce onun kür adımını başlatın, sonra <button className="link" onClick={() => setTazele(x => x + 1)}>listeyi yenileyin</button>.</p>
       {aErr && <p className="warn small">Ürünler okunamadı: {aErr}</p>}
       {(adaylar ?? []).map((k, i) => { const n = k.urunler.filter(u => sec.has(u.k3_urunid)).length; return (

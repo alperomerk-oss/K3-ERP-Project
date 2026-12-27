@@ -1,5 +1,5 @@
 // Work orders (planning side): list, open from an order line, G2 gate, progress, HOLD release, section D close-out, traveler print.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { C, CEVRIM_SONUC, fmtDate, fmtDateTime, fmtNum, get, ISEMRI_DURUM, ISEMRI_TUR, label, list, listAll, OP_DURUM, ref, SET, today, URUN_DURUM, type Rec } from './data';
 import { Badge, Barcode, Choice, Field, Picker, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { useNav } from './App';
@@ -338,14 +338,16 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
       <h2>C1–C2 · Kür çevrimleri</h2>
       {cy.length ? (
         <div className="table-wrap"><table className="fit">
-          <thead><tr><th>CY no</th><th>Ekipman / DAQ</th><th>Reçete</th><th>Sıcaklık hedef (alt–üst)</th><th>Süre</th><th>Basınç / vakum</th><th>Zaman</th><th>Karar</th></tr></thead>
-          <tbody>{cy.map(c => (
-            <tr key={c.k3_kurcevrimiid}>
-              <td><b>{c.k3_cyno}</b>{!c._ana && <div className="muted small">Ortak çevrim</div>}<CevrimKapsami cy={c} /></td><td>{d.ist.get(ref(c, 'k3_ekipman') ?? '')?.k3_ad}<br /><span className="muted small">{d.ist.get(ref(c, 'k3_daq') ?? '')?.k3_ad} {c.k3_daqdosya}</span></td>
-              <td>{c.k3_recete}</td><td>{fmtNum(c.k3_sicaklikhedef)} °C ({fmtNum(c.k3_sicaklikalt)}–{fmtNum(c.k3_sicaklikust)})</td><td>{c.k3_surehedef} dk</td>
-              <td>{c.k3_basinc} / {c.k3_vakum}</td><td>{fmtDateTime(c.k3_baslangic)} – {fmtDateTime(c.k3_bitis)}</td>
+          <thead><tr><th>CY no / zaman</th><th>Ekipman / DAQ</th><th>Reçete</th><th>Sıcaklık hedef (alt–üst) / süre</th><th>Basınç / vakum</th><th>Karar</th></tr></thead>
+          <tbody>{cy.map(c => (<Fragment key={c.k3_kurcevrimiid}>
+            <tr>
+              <td><b>{c.k3_cyno}</b>{!c._ana && <div className="muted small">Ortak çevrim</div>}<div className="muted small">{fmtDateTime(c.k3_baslangic)} – {fmtDateTime(c.k3_bitis)}</div></td><td>{d.ist.get(ref(c, 'k3_ekipman') ?? '')?.k3_ad}<br /><span className="muted small">{d.ist.get(ref(c, 'k3_daq') ?? '')?.k3_ad} {c.k3_daqdosya}</span></td>
+              <td>{c.k3_recete}</td><td>{fmtNum(c.k3_sicaklikhedef)} °C ({fmtNum(c.k3_sicaklikalt)}–{fmtNum(c.k3_sicaklikust)})<div className="muted small">{c.k3_surehedef} dk</div></td>
+              <td>{c.k3_basinc} / {c.k3_vakum}</td>
               <td><Badge text={label(CEVRIM_SONUC, c.k3_sonuc)} tone={c.k3_sonuc === C(1) ? 'green' : c.k3_sonuc === C(0) ? 'grey' : 'red'} />{c.k3_sapma && <div className="muted small">{c.k3_sapma}</div>}</td>
             </tr>
+            <tr><td colSpan={6}><span className="muted small">Çevrime giren ürünler</span><CevrimKapsami cy={c} /></td></tr>
+          </Fragment>
           ))}</tbody>
         </table></div>
       ) : <p className="muted">Kür çevrimi kaydı yok.</p>}
