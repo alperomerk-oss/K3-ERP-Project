@@ -213,7 +213,7 @@ function SatEdit({ id, siparis, onDone }: { id?: string; siparis?: string; onDon
 }
 
 /* ================================================================ approval block (SAT + SA) */
-function ApprovalCard({ chain, hazirlayan, busy, onApprove, onReturn, onReject, onRemind, title, link }: {
+export function ApprovalCard({ chain, hazirlayan, busy, onApprove, onReturn, onReject, onRemind, title, link }: {
   chain: Adim[]; hazirlayan?: string; busy: boolean; onApprove: () => void; onRemind: () => void; onReturn: (note: string) => void; onReject?: (note: string) => void; title: string; link: () => Promise<string>;
 }) {
   const u = useUser();
@@ -238,7 +238,7 @@ function ApprovalCard({ chain, hazirlayan, busy, onApprove, onReturn, onReject, 
     </section>
   );
 }
-function ChainTable({ chain }: { chain: Adim[] }) {
+export function ChainTable({ chain }: { chain: Adim[] }) {
   const cur = current(chain);
   if (!chain.length) return null;
   return (
