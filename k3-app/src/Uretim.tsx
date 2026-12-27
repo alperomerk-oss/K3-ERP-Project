@@ -235,6 +235,7 @@ function Consume({ ie, op, tk, me, reload }: { ie: Rec; op: Rec; tk: Rec[]; me: 
   useEffect(() => { if (ie.k3_bomkontrol) isemriIhtiyaci(ie, byId).then(setListe).catch(() => setListe(null)); }, [ie, tk.length, byId]);
   const save = () => run(async () => {
     const c = await checkConsume(ie, op, lot, n(miktar), n(dk) || 0, byId); setChk(c);
+    if (ger.trim() && c.gerekceIster.join() !== (chk?.gerekceIster ?? []).join()) { setGer(''); throw new Error('Uyarılar değişti; yeni uyarıları okuyup gerekçeyi yeniden yazın.'); }
     await consume(ie, op, c, n(miktar), n(dk) || 0, me, ger);
     setGer(''); setLot(''); setMiktar(''); setDk(''); setChk(null); await reload();
     return `${c.lot.k3_hmlotno} kaydedildi`;
@@ -249,9 +250,9 @@ function Consume({ ie, op, tk, me, reload }: { ie: Rec; op: Rec; tk: Rec[]; me: 
             <td>{fmtNum(s.planlanan, 3)} {br}</td><td>{fmtNum(k, 3)}</td><td>{fmtNum(Math.max(0, (s.planlanan ?? 0) - k), 3)}</td></tr>); })}</tbody></table>}
       {tk.length > 0 && <ul className="small">{tk.map(t => <li key={t.k3_tuketimid}>{t.k3_ad.split(' / ')[1]} · {fmtNum(t.k3_miktar)} · out-time toplam {t.k3_outtimetoplam} dk · {t.k3_operator}</li>)}</ul>}
       <div className="grid3">
-        <Field label="HM lotu (okut)"><input value={lot} onChange={e => { setLot(e.target.value); setChk(null); }} onBlur={() => lot && miktar && check()} placeholder="HM-2026-…" /></Field>
-        <Field label={`Kullanılan miktar${birim ? ` (${birim})` : ''}`}><input inputMode="decimal" value={miktar} onChange={e => { setMiktar(e.target.value); setChk(null); }} /></Field>
-        <Field label="Dışarıda kalınan süre (dk)" hint="Soğuk depodan çıkıştan prosese kadar"><input inputMode="numeric" value={dk} onChange={e => { setDk(e.target.value); setChk(null); }} /></Field>
+        <Field label="HM lotu (okut)"><input value={lot} onChange={e => { setLot(e.target.value); setChk(null); setGer(''); }} onBlur={() => lot && miktar && check()} placeholder="HM-2026-…" /></Field>
+        <Field label={`Kullanılan miktar${birim ? ` (${birim})` : ''}`}><input inputMode="decimal" value={miktar} onChange={e => { setMiktar(e.target.value); setChk(null); setGer(''); }} /></Field>
+        <Field label="Dışarıda kalınan süre (dk)" hint="Soğuk depodan çıkıştan prosese kadar"><input inputMode="numeric" value={dk} onChange={e => { setDk(e.target.value); setChk(null); setGer(''); }} /></Field>
       </div>
       {chk && (
         <div className={`card ${chk.errors.length ? 'err' : 'ok'}`}>

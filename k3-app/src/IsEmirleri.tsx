@@ -189,20 +189,23 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const [print, setPrint] = useState(false);
   const [mzl, setMzl] = useState<IeIhtiyac | null>(null);
   const [mzErr, setMzErr] = useState('');
-  const load = useCallback(async () => {
+  /** `g2Koru`: ekrandaki kaydedilmemiş G2 girişleri silinmesin. */
+  const load = useCallback(async (g2Koru = false) => {
     const w = await loadWorkOrder(id);
     const [sip, urun, ist, lots] = await Promise.all([
       ref(w.ie, 'k3_siparis') ? get(SET.siparis, ref(w.ie, 'k3_siparis')!) : Promise.resolve(undefined), urunlerOf(id), list(SET.istasyon, {}),
       w.tk.length ? list(SET.hmlot, { filter: w.tk.map(t => `k3_hmlotid eq ${ref(t, 'k3_hmlot')}`).join(' or ') }) : Promise.resolve([]),
     ]);
     setD({ ...w, sip, urun, ist: new Map(ist.map(s => [s.k3_istasyonid, s])), lots: new Map(lots.map(l => [l.k3_hmlotid, l])) });
-    setG2(parseG2(w.ie.k3_g2kontrol));
+    if (!g2Koru) setG2(parseG2(w.ie.k3_g2kontrol));
     if (!w.ie.k3_bomkontrol) return;
     try {
       const v = await isemriIhtiyaci(w.ie, byId); setMzl(v); setMzErr('');
       if (!w.ie.k3_g2onay && v.kopya.length) { // kanıt önerisi; "Tamam" kararını kişi verir
         const lotNo = [...new Set(v.satirlar.flatMap(s => s.lotlar))].join(', ');
-        setG2(g => { const oner = (n: number, k: string) => (k && !g[n]?.k?.trim() ? { [n]: { d: g[n]?.d ?? ('B' as const), k } } : {}); return { ...g, ...oner(4, bomAdi(v.bomlar[0])), ...oner(7, lotNo) }; });
+        setG2(g => { const oner = (n: number, k: string) => (k && !g[n]?.k?.trim() ? { [n]: { d: g[n]?.d ?? ('B' as const), k } } : {}); 
+          const ad = bomAdi(v.bomlar[0]), eskiAd = /^BOM-\S+ v\d+$/.test(g[4]?.k?.trim() ?? '') && g[4].k.trim() !== ad; // yalnız önceki öneriyse yenile
+          return { ...g, ...oner(4, ad), ...(eskiAd ? { 4: { ...g[4], k: ad } } as G2State : {}), ...oner(7, lotNo) }; });
       }
     } catch (e) { setMzl(null); setMzErr((e as Error).message); }
   }, [id, byId]);
@@ -244,7 +247,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
             : <p className="warn small">{mzl.bomlar.length ? `Malzeme listesi iş emrine alınmamış (yürürlükte: ${bomAdi(mzl.bomlar[0])}).` : 'Yürürlükte BOM yok; G2 verilemez.'}</p>}
           {mzl.yeniVersiyon && <p className="warn small">{ie.k3_g2onay ? `Yeni versiyon yürürlükte (${bomAdi(mzl.yeniVersiyon)}); G2 verildiği için bu iş emrinin listesi değişmez.` : `Yeni versiyon yürürlükte: ${bomAdi(mzl.yeniVersiyon)}. G2 için listeyi yenileyin.`}</p>}
           {ie.k3_durum < C(4) && <IhtiyacTablo veri={mzl} onTalep={() => go({ page: 'satinalma', q: `new?isemri=${id}` })} />}
-          {!ie.k3_g2onay && ie.k3_durum === C(0) && (mzl.bomlar.length > 0) && <button className="secondary" disabled={busy} onClick={() => run(async () => { const b = await bomuIsEmrineAl(id, byId); await load(); return `${bomAdi(b)} iş emrine alındı`; })}>BOM'u iş emrine al</button>}
+          {!ie.k3_g2onay && ie.k3_durum === C(0) && (mzl.bomlar.length > 0) && <button className="secondary" disabled={busy} onClick={() => run(async () => { const b = await bomuIsEmrineAl(id, byId); await load(true); return `${bomAdi(b)} iş emrine alındı`; })}>BOM'u iş emrine al</button>}
         </>}
       </section>
 

@@ -14,7 +14,9 @@ export const sayi = (s: string): number => {
   if (!t) return NaN;
   return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
 };
-const duz = (s?: string) => (s ?? '').trim().toUpperCase();
+/** Dataverse'e kayıpsız yazılabilir mi (en çok 3 ondalık)? */
+export const ucHane = (n: number) => Math.abs(n * 1000 - Math.round(n * 1000)) <= 1e-6;
+const duz = (s?: string) => (s ?? '').trim().replace(/i\u0307/g, 'i').replace(/[İı]/g, 'I').toUpperCase();
 export const parcaAnahtari = (musteriKod: string, parcaNo: string, rev?: string) => `${duz(musteriKod)}|${duz(parcaNo)}|${duz(rev) || '-'}`;
 
 export function planla(s: Satir, adet: number): number {
@@ -22,42 +24,81 @@ export function planla(s: Satir, adet: number): number {
   return s.adetBirim ? Math.ceil(x) : x;
 }
 
-/** Kalemlerin ihtiyacını malzeme başına toplar. */
+/** Kalemlerin ihtiyacını malzeme + onaylı muadil kümesi başına toplar (bir satırın muadili başka satır için geçerli değildir). */
 export function gerekler(xs: { satirlar: Satir[]; adet: number }[]): Gerek[] {
   const m = new Map<string, Gerek>();
   for (const x of xs) for (const s of x.satirlar) {
-    const g = m.get(s.malzeme) ?? { malzeme: s.malzeme, alternatif: [], miktar: 0, kritik: false };
-    m.set(s.malzeme, { ...g, miktar: yuvarla(g.miktar + planla(s, x.adet)), kritik: g.kritik || s.kritik, alternatif: [...new Set([...g.alternatif, ...s.alternatif])] });
+    const alternatif = [...new Set(s.alternatif)].filter(a => a !== s.malzeme).sort();
+    const k = [s.malzeme, ...alternatif].join('|');
+    const g = m.get(k) ?? { malzeme: s.malzeme, alternatif, miktar: 0, kritik: false };
+    m.set(k, { ...g, miktar: yuvarla(g.miktar + planla(s, x.adet)), kritik: g.kritik || s.kritik });
   }
   return [...m.values()];
 }
 
+/** Malzeme listesi kopyası olmayan (eski) iş emri: lotlardan kullanılan miktarı satırlardan düşer. Sonuç adet = 1 ile hesaplanır. */
+export function kullanimDus(satirlar: Satir[], adet: number, kullanilan: Map<string, number>): Satir[] {
+  const kalan = new Map(kullanilan);
+  const xs = satirlar.map(s => ({ ...s, miktar: planla(s, adet), fire: 0 }));
+  const dus = (s: Satir, mz: string) => { const n = Math.min(s.miktar, kalan.get(mz) ?? 0); if (n > 0) { s.miktar = yuvarla(s.miktar - n); kalan.set(mz, yuvarla(kalan.get(mz)! - n)); } };
+  xs.forEach(s => dus(s, s.malzeme));
+  xs.forEach(s => s.alternatif.forEach(a => dus(s, a)));
+  return xs;
+}
+
 export const uygunLot = (l: Lot, bugun: string) => l.durum === 'kabul' && l.stok > 0 && (!l.skt || l.skt >= bugun) && !(l.limitDk > 0 && l.outDk >= l.limitDk);
 
-/** Havuzdaki miktarı önce ana malzemesine, sonra muadil olarak kalan eksiklere dağıtır; hiçbir miktar iki kez sayılmaz. */
-function dagit(g: Gerek[], acik: number[], havuz: Map<string, number>): number[] {
-  const ayrilan = g.map(() => 0);
-  const al = (i: number, mz: string) => {
-    const n = Math.min(acik[i], havuz.get(mz) ?? 0);
-    if (n <= 0) return;
-    acik[i] = yuvarla(acik[i] - n); ayrilan[i] = yuvarla(ayrilan[i] + n); havuz.set(mz, yuvarla(havuz.get(mz)! - n));
+/**
+ * Havuzu ihtiyaçlara dağıtır: hiçbir miktar iki kez sayılmaz ve toplam karşılanan en yüksektir.
+ * Muadiller kesişince önceki ihtiyaca verilen miktar başka malzemeye kaydırılabilir (artırma yolu); önceki ihtiyacın karşılanan toplamı azalmaz.
+ * Hesap binde bir tam sayılarla yapılır. `artan`: ana malzemeden artan stok ilk satırında görünsün.
+ */
+function dagit(g: Gerek[], miktar: number[], havuz0: Map<string, number>, artan: boolean): number[] {
+  const bin = (n: number) => Math.round(n * 1000);
+  const havuz = new Map([...havuz0].map(([k, v]) => [k, bin(v)]));
+  const akis = g.map(() => new Map<string, number>());
+  const izin = g.map(x => [x.malzeme, ...x.alternatif.filter(a => a !== x.malzeme)]);
+  const yol = (i: number, n: number, gorulen: Set<string>): number => {
+    for (const mz of izin[i]) {
+      if (gorulen.has(mz)) continue;
+      const bos = havuz.get(mz) ?? 0;
+      if (bos > 0) { const v = Math.min(n, bos); havuz.set(mz, bos - v); akis[i].set(mz, (akis[i].get(mz) ?? 0) + v); return v; }
+    }
+    for (const mz of izin[i]) {
+      if (gorulen.has(mz)) continue;
+      gorulen.add(mz);
+      for (let j = 0; j < g.length; j++) {
+        const alinmis = j === i ? 0 : akis[j].get(mz) ?? 0;
+        if (alinmis <= 0) continue;
+        const v = yol(j, Math.min(n, alinmis), gorulen);
+        if (v > 0) { akis[j].set(mz, akis[j].get(mz)! - v); akis[i].set(mz, (akis[i].get(mz) ?? 0) + v); return v; }
+      }
+    }
+    return 0;
   };
-  g.forEach((x, i) => al(i, x.malzeme));
-  g.forEach((x, i) => x.alternatif.filter(a => a !== x.malzeme).forEach(a => al(i, a)));
-  return g.map((x, i) => yuvarla(ayrilan[i] + (havuz.get(x.malzeme) ?? 0))); // artan stok da görünsün
+  // önce ana malzemeler kendi satırına, sonra kalan ihtiyaç muadillerle
+  const acik = miktar.map(bin);
+  g.forEach((x, i) => { const v = Math.min(acik[i], havuz.get(x.malzeme) ?? 0); if (v > 0) { acik[i] -= v; havuz.set(x.malzeme, havuz.get(x.malzeme)! - v); akis[i].set(x.malzeme, v); } });
+  g.forEach((_, i) => { while (acik[i] > 0) { const v = yol(i, acik[i], new Set()); if (!v) break; acik[i] -= v; } });
+  return g.map((x, i) => {
+    const ek = artan && g.findIndex(y => y.malzeme === x.malzeme) === i ? havuz.get(x.malzeme) ?? 0 : 0;
+    return (bin(miktar[i]) - acik[i] + ek) / 1000;
+  });
 }
 
 export function ihtiyacHesapla(g: Gerek[], lotlar: Lot[], gelecek: Map<string, number>, bugun: string): IhtiyacSatiri[] {
   const stok = new Map<string, number>(), yol = new Map(gelecek);
-  const ekle = (m: Map<string, number>, l: Lot) => m.set(l.malzeme, yuvarla((m.get(l.malzeme) ?? 0) + l.stok));
+  const ekle = (m: Map<string, number>, mz: string, n: number) => m.set(mz, yuvarla((m.get(mz) ?? 0) + n));
   const uygun = lotlar.filter(l => uygunLot(l, bugun));
-  uygun.forEach(l => ekle(stok, l));
-  lotlar.filter(l => l.durum === 'bekle' && l.stok > 0).forEach(l => ekle(yol, l));
-  const acik = g.map(x => x.miktar);
-  const kullanilabilir = dagit(g, acik, stok);
-  const gel = dagit(g, acik, yol);
+  uygun.forEach(l => ekle(stok, l.malzeme, l.stok));
+  lotlar.filter(l => l.durum === 'bekle' && l.stok > 0).forEach(l => ekle(yol, l.malzeme, l.stok));
+  const hepsi = new Map(stok); yol.forEach((n, mz) => ekle(hepsi, mz, n));
+  const miktar = g.map(x => x.miktar);
+  const kullanilabilir = dagit(g, miktar, stok, true);
+  const gel = dagit(g, miktar.map((m, i) => Math.max(0, yuvarla(m - kullanilabilir[i]))), yol, true);
+  const karsilanan = dagit(g, miktar, hepsi, false); // eksik, eldeki ve yoldaki birlikte dağıtılarak bulunur
   return g.map((x, i) => ({
-    ...x, kullanilabilir: kullanilabilir[i], gelecek: gel[i], eksik: acik[i],
+    ...x, kullanilabilir: kullanilabilir[i], gelecek: Math.max(gel[i], yuvarla(karsilanan[i] - kullanilabilir[i])), eksik: yuvarla(x.miktar - karsilanan[i]),
     lotlar: uygun.filter(l => l.malzeme === x.malzeme || x.alternatif.includes(l.malzeme)).map(l => l.no),
   }));
 }
@@ -71,8 +112,9 @@ export function bomHatalari(s: Satir[], birim: Map<string, number>): string[] {
     const p = `Satır ${x.satir}`;
     if (!x.malzeme) { e.push(`${p}: malzeme seçin.`); continue; }
     if (!(x.miktar > 0)) e.push(`${p}: parça başına miktar 0'dan büyük olmalı.`);
-    else if (Math.abs(x.miktar * 1000 - Math.round(x.miktar * 1000)) > 1e-6) e.push(`${p}: miktar en çok 3 ondalık olabilir; daha küçük birim kullanın.`);
+    else if (!ucHane(x.miktar)) e.push(`${p}: miktar en çok 3 ondalık olabilir; daha küçük birim kullanın.`);
     if (!(x.fire >= 0 && x.fire <= 100)) e.push(`${p}: fire %0–100 arası olmalı.`);
+    else if (!ucHane(x.fire)) e.push(`${p}: fire en çok 3 ondalık olabilir.`);
     const k = `${x.malzeme}|${x.operasyon ?? ''}`;
     if (gorulen.has(k)) e.push(`${p}: aynı malzeme bu operasyonda tekrar ediyor.`);
     gorulen.add(k);

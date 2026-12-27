@@ -1,7 +1,7 @@
 // Parça BOM'u (malzeme listesi) kuralları. QP-MFG-004 §7: BOM ERP'de yönetilir, revizyon onaylı ECO ile değişir, her versiyon arşivlenir,
 // yürürlükteki BOM dışında üretim yapılmaz. Ekran: Bom.tsx. Hesap ve satır kontrolleri: ihtiyac.ts.
 import { bind, BIRIM, BOM_DURUM, C, create, fmtNum, get, isDuplicate, label, list, listAll, nowIso, ref, remove, SET, today, update, type Rec } from './data';
-import { bomHatalari, gerekler, ihtiyacHesapla, parcaAnahtari, planla, yuvarla, type IhtiyacSatiri, type Satir } from './ihtiyac';
+import { bomHatalari, gerekler, ihtiyacHesapla, kullanimDus, parcaAnahtari, planla, yuvarla, type IhtiyacSatiri, type Satir } from './ihtiyac';
 import { listByIds, loadStok } from './malzemekural';
 import { approveStep, buildChain, BT, loadRules, log, parseChain, type Adim, type Kullanici } from './onay';
 
@@ -90,12 +90,12 @@ export async function saveBom(existing: Rec | undefined, f: BomForm, byId: Map<s
   const eski = existing ? await bomKalemleri(b.k3_bomid) : [];
   const kalan = new Set(f.satirlar.map(s => s.id));
   for (const k of eski) if (!kalan.has(k.k3_bomkalemiid)) await remove(SET.bomkalemi, k.k3_bomkalemiid);
-  for (const s of f.satirlar) {
+  try { for (const s of f.satirlar) {
     const body = { ...satirBody(s, b.k3_bomno), k3_notlar: s.notlar?.trim() || null };
     const e = eski.find(k => k.k3_bomkalemiid === s.id);
     if (e) await update(SET.bomkalemi, s.id, { ...body, ...(!s.operasyon && ref(e, 'k3_operasyon') ? { 'k3_operasyon@odata.bind': null } : {}) });
     else await create(SET.bomkalemi, { ...body, 'k3_bom@odata.bind': bind(SET.bom, b.k3_bomid) });
-  }
+  } } catch (e) { if (!existing) await sil(b.k3_bomid).catch(() => undefined); throw e; } // yeni BOM yarım kalmasın, form yeniden kaydedilebilsin
   return b.k3_bomid;
 }
 
@@ -186,6 +186,14 @@ async function kullanilanlar(ieIds: string[]): Promise<Map<string, number>> {
   }
   return m;
 }
+/** Malzeme listesi alınmamış iş emrinde lotlardan kullanılan miktar, malzeme başına. */
+async function lottanKullanilan(ieId: string): Promise<Map<string, number>> {
+  const tk = await listByIds(SET.tuketim, '_k3_isemri_value', [ieId], { select: ['_k3_hmlot_value', 'k3_miktar'] });
+  const lot = new Map((await listByIds(SET.hmlot, 'k3_hmlotid', tk.map(t => ref(t, 'k3_hmlot') ?? ''), { select: ['k3_hmlotid', '_k3_malzeme_value'] })).map(l => [l.k3_hmlotid, ref(l, 'k3_malzeme')]));
+  const m = new Map<string, number>();
+  tk.forEach(t => { const mz = lot.get(ref(t, 'k3_hmlot') ?? ''); if (mz) m.set(mz, yuvarla((m.get(mz) ?? 0) + (t.k3_miktar ?? 0))); });
+  return m;
+}
 /** Kopya satırının kalan ihtiyacı (planlanan − kullanılan), tek "adet" gibi hesaplanacak biçimde. */
 const kalanSatir = (s: Satir, kul: Map<string, number>): Satir => ({ ...s, miktar: Math.max(0, yuvarla((s.planlanan ?? 0) - (kul.get(s.id) ?? 0))), fire: 0 });
 async function hesapla(xs: { satirlar: Satir[]; adet: number }[], byId: Map<string, Rec>): Promise<IhtiyacSatiri[]> {
@@ -215,7 +223,9 @@ export async function siparisIhtiyaci(siparisId: string, byId: Map<string, Rec>)
     }
     const b = bomBul(boms, sk.k3_musteriparcano, sk.k3_teknikresimrev);
     if (!b) { bomsuz.push({ ...sk, _musteri: ref(sip, 'k3_musteri') }); continue; }
-    bomlar.push(b); xs.push({ adet: sk.k3_miktar ?? 0, satirlar: (await bomKalemleri(b.k3_bomid)).map(k => toSatir(k, byId)) });
+    bomlar.push(b);
+    const satirlar = (await bomKalemleri(b.k3_bomid)).map(k => toSatir(k, byId)), adet = sk.k3_miktar ?? 0;
+    xs.push(ie ? { adet: 1, satirlar: kullanimDus(satirlar, adet, await lottanKullanilan(ie.k3_isemriid)) } : { adet, satirlar });
   }
   return { satirlar: await hesapla(xs, byId), bomsuz, bomlar, tarih: tarihler.sort()[0] };
 }

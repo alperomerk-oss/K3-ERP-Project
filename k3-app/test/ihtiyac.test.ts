@@ -1,7 +1,7 @@
 // Malzeme ihtiyacı kuralları (src/ihtiyac.ts). Çalıştırma: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bomHatalari, gerekler, ihtiyacHesapla, parcaAnahtari, planla, sayi, tuketimKontrol, uygunLot, type Gerek, type Lot, type Satir } from '../src/ihtiyac.ts';
+import { bomHatalari, gerekler, ihtiyacHesapla, kullanimDus, parcaAnahtari, planla, sayi, tuketimKontrol, ucHane, uygunLot, type Gerek, type Lot, type Satir } from '../src/ihtiyac.ts';
 
 const s = (p: Partial<Satir> = {}): Satir => ({ id: 's', satir: 10, malzeme: 'A', miktar: 1, fire: 0, adetBirim: false, kritik: false, alternatif: [], ...p });
 const lot = (p: Partial<Lot> = {}): Lot => ({ id: 'l', no: 'HM-0', malzeme: 'A', durum: 'kabul', outDk: 0, limitDk: 0, kabul: '2026-12-01T08:00:00Z', stok: 10, ...p });
@@ -68,4 +68,35 @@ test('tüketim: aşım ve FIFO gerekçe ister, operasyon farkı yalnız uyarır'
 test('tüketim: önce operasyonu eşleşen satır, sonra küçük satır no', () => {
   const xs = [s({ id: '1', satir: 10, operasyon: 'o1' }), s({ id: '2', satir: 20, operasyon: 'o2' })];
   assert.equal(tk({ satirlar: xs, operasyon: 'o2' }).satir!.id, '2'); assert.equal(tk({ satirlar: xs }).satir!.id, '1');
+});
+const B = '2026-12-27';
+test('parça anahtarı: İ, I, i ve ı aynı sayılır', () => {
+  const k = parcaAnahtari('039', 'TIP-I');
+  for (const x of ['TİP-İ', 'tip-i', 'tıp-ı', 'tip-i̇']) assert.equal(parcaAnahtari('039', x), k);
+});
+test('kesişen muadiller: karşılanabilir ihtiyaç eksik görünmez', () => {
+  const g1 = [ger({ malzeme: 'A', alternatif: ['C', 'D'], miktar: 10 }), ger({ malzeme: 'B', alternatif: ['C'], miktar: 10 })];
+  const r1 = ihtiyacHesapla(g1, [lot({ malzeme: 'C' }), lot({ id: '2', malzeme: 'D' })], new Map(), B);
+  assert.deepEqual(r1.map(x => [x.kullanilabilir, x.eksik]), [[10, 0], [10, 0]]);
+  const g2 = [ger({ malzeme: 'A', alternatif: ['B'], miktar: 10 }), ger({ malzeme: 'B', alternatif: ['C'], miktar: 10 })];
+  assert.deepEqual(ihtiyacHesapla(g2, [lot({ malzeme: 'B' }), lot({ id: '2', malzeme: 'C' })], new Map(), B).map(x => x.eksik), [0, 0]);
+});
+test('yoldaki malzeme muadille birlikte en az eksik kalacak şekilde sayılır', () => {
+  const g = [ger({ malzeme: 'A', alternatif: ['C'], miktar: 10 }), ger({ malzeme: 'B', alternatif: ['C'], miktar: 10 })];
+  const r = ihtiyacHesapla(g, [lot({ malzeme: 'C' })], new Map([['A', 10]]), B);
+  assert.deepEqual(r.map(x => x.eksik), [0, 0]);
+  r.forEach(x => assert.ok(x.kullanilabilir + x.gelecek >= x.miktar));
+});
+test('muadil yalnız tanımlandığı satırda geçerli', () => {
+  const g = gerekler([{ satirlar: [s({ operasyon: 'o1', alternatif: ['C'] }), s({ operasyon: 'o2' })], adet: 10 }]);
+  const r = ihtiyacHesapla(g, [lot({ malzeme: 'C', stok: 20 })], new Map(), B);
+  assert.equal(r.reduce((a, x) => a + x.eksik, 0), 10);
+});
+test('kopyası olmayan iş emrinde kullanılan malzeme ihtiyaçtan düşer', () => {
+  const r = kullanimDus([s({ miktar: 1, fire: 10, alternatif: ['C'] }), s({ malzeme: 'B' })], 10, new Map([['A', 6], ['C', 2]]));
+  assert.deepEqual(gerekler([{ satirlar: r, adet: 1 }]).map(x => x.miktar), [3, 10]);
+});
+test('3 haneden küçük miktar yakalanır', () => {
+  assert.equal(ucHane(0.0004), false); assert.equal(ucHane(0.1 + 0.2), true); assert.equal(ucHane(31.68), true);
+  assert.match(bomHatalari([s({ fire: 2.0005 })], new Map([['A', 0]]))[0], /fire/i);
 });

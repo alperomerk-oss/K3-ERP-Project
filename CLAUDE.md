@@ -59,8 +59,11 @@ Kural: **ekran dosyası** (`X.tsx`) yalnız arayüzdür; iş kuralları ayrı **
 | `kalite.ts` | NCR (MRB, müşteri onayı, kapanış), FQC (kontrol listesi, sonuç, KK ve sevk onayı), FAI (AS9102 Form 1-2-3, G3), `closeChecks` (iş emri kapanış engelleri) |
 | `capaflow.ts` | CAPA/8D (ekip, geçici aksiyon, kök neden, plan onayı, aksiyonlar, etkinlik, kapanış) ve SCAR. Adı `capa.ts` değil: Windows büyük/küçük harf ayırmaz, `Capa.tsx` ile çakışır |
 | `sevk.ts` | Sevkiyat: uygunluk (`checkItem`), paketleme, CoC üretme/imzalama, FR-LOG-005 kontrol listesi, onay, sevk |
+| `ihtiyac.ts` | Malzeme ihtiyacı hesabı (saf fonksiyonlar, Dataverse yok; testleri `test/ihtiyac.test.ts`): BOM patlatma, kullanılabilir/gelecek/eksik, BOM satır kontrolleri, tüketim kontrolü (plan aşımı, FIFO) |
+| `malzemekural.ts` | Malzeme kartı kuralları, `loadStok` (lot stokları + yoldaki miktar), `listByIds` |
+| `bomkural.ts` | Parça BOM'u: versiyon, ECO, onay; sipariş ve iş emri ihtiyacı; iş emrine BOM kopyası; `g2MalzemeHatalari` |
 | `kpi.ts` | Ana sayfa ve KPI panosu sayıları (`loadSnapshot`, `kpis`), OTD hesabı |
-| Ekranlar | `Home`, `Teklif`, `Siparisler`, `MalKabul`, `HmLotlar`, `IsEmirleri`, `Uretim` (operatör), `Ncr`, `Fqc`, `Fai`, `KaliteIe`, `Capa`, `Scar`, `Sevkiyat`, `Izlenebilirlik`, `Rapor` |
+| Ekranlar | `Home`, `Teklif`, `Siparisler`, `MalKabul`, `HmLotlar`, `Malzemeler`, `Bom`, `IhtiyacTablo` (ortak tablo), `IsEmirleri`, `Uretim` (operatör), `Ncr`, `Fqc`, `Fai`, `KaliteIe`, `Capa`, `Scar`, `Sevkiyat`, `Izlenebilirlik`, `Rapor` |
 
 ## 4. İş akışı ve kapılar
 
@@ -78,7 +81,7 @@ Uygunsuzluk her yerde: NCR ─► MRB kararı ─► CAPA/8D ─► (tedarikçi 
 | Kapı | Nerede | Koşul (özet) |
 |---|---|---|
 | **G1** sözleşme onayı | `Teklif.tsx` (kabul) → `orders.ts` | Teklif kabul edildi; sipariş "Kabul edildi (G1)" |
-| **G2** üretime serbest | `mfg.ts approveG2` | G2 kontrol listesi (FR-MFG-001-01) tam; rota atanmış |
+| **G2** üretime serbest | `mfg.ts approveG2` | G2 kontrol listesi (FR-MFG-001-01) tam; rota atanmış; `k3_bomkontrol` iş emirlerinde yürürlükteki BOM iş emrine alınmış ve her malzemenin kullanılabilir stoğu yeterli (`bomkural.ts`; istisna yolu yok) |
 | **G3** FAI onayı | `kalite.ts decideFai` | FAI gerekli ise (yeni P/N, revizyon …) AS9102 formu onaylı |
 | İş emri kapanışı | `kalite.ts closeChecks` | Serbest ürün için: FAI (gerekiyorsa), tamamlanmış ve onaylı FQC, MRB kararı olmayan red ölçüm yok, açık NCR yok. Rework/hurda için NCR şart |
 | **FR-LOG-005** sevkiyat onayı | `sevk.ts decideShipment` | 13 madde cevaplı, "Hayır" yok, elle N/A için not; ürünler `checkItem`'dan geçmiş |
@@ -97,6 +100,7 @@ Zincirin anahtarı `k3_urun` (ürün ID), hammaddede `k3_hmlot`. Bağlantı `k3_
 | Satış | `rfq`, `teklif`, `teklifkalemi`, `siparis`, `sipariskalemi`, `urun` | `schema.js` |
 | Tedarik | `satinalma`, `satinalmakalemi`, `malkabul`, `malkabulkalemi`, `hmlot`, `hmhareket` | `schema.js` |
 | Üretim | `isemri`, `isemriop`, `kurcevrimi`, `tuketim` | `schema2.js`, `schema3.js` |
+| BOM | `bom`, `bomkalemi`, `isemrimalzeme` (iş emri kopyası); `malzeme.k3_minstok/k3_pasif`, `isemri.k3_bom/k3_bomkontrol`, `tuketim.k3_isemrimalzeme/k3_uyari` | `schema12.js`, `12_options.js` |
 | Kalite | `ncr`, `muayene` (FQC), `fai`, `olcum` | `schema3.js`, `schema4.js` |
 | İyileştirme | `capa`, `scar` | `schema5.js` |
 | Lojistik | `sevkiyat`, `coc`, `sevkkalemi` (+ `musteri.k3_adres`) | `schema6.js` |
@@ -115,11 +119,13 @@ Zincirin anahtarı `k3_urun` (ürün ID), hammaddede `k3_hmlot`. Bağlantı `k3_
 `k3-app` klasöründe (PowerShell):
 
 ```powershell
+npm test
 npx tsc -b
 npm run build
 (& "$env:LOCALAPPDATA\Microsoft\PowerAppsCLI\pac.cmd" code push 2>&1 | Out-String) -match 'pushed successfully'
 ```
 
+- **İki uygulama, tek veritabanı:** asıl uygulama `900ddc38…`, geliştirme uygulaması `e9df6a06-9d51-46da-b569-7f46a60d9f2f` (K3 Izlenebilirlik (Gelistirme)). `power.config.json` asıl uygulamayı gösterir; push'tan önce `appId`'yi kontrol edin. Şema değişikliği ikisini de etkiler. Geliştirme uygulamasında bir Outlook bağlantısı vardır; `connectionReferences` boşken yapılan push onu silebilir.
 - Yayın hemen etkilidir. Uygulamayı açık tutanlar üstte "eski sürüm / Yenile" şeridi görür. Test linkindeki `&v=N`'yi bir artırmak önbelleği atlatır.
 - **Yeni tablo eklemek:** `tools/schemaN.js` yazın (biçim: `{name, display, plural, primary:[suffix, display, maxLen, autoNumber?], cols:[[suffix, display, type, opts]]}`) → `tools` içinde `SCHEMA=./schemaN node 02_tables.js` (tekrar çalıştırılabilir) → gerekirse `04_keys.js` / `08_options.js` → `k3-app` içinde `pac code add-data-source -a dataverse -t k3_x` → `data.ts` `SET`'e ekleyin.
 - **Yeni modül eklemek:** kural dosyası (`x.ts`) + ekran (`X.tsx`) → `App.tsx`'te `PageId`, `MENU`, `switch` → gerekiyorsa `kpi.ts`, `Home.tsx`, `Rapor.tsx`, `Izlenebilirlik.tsx` (zincir adımı). Liste sayfasında `grid.tsx` kalıbını kullanın.

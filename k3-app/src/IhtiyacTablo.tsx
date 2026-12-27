@@ -14,8 +14,8 @@ export function IhtiyacTablo({ veri, onTalep }: { veri: Ihtiyac; onTalep?: () =>
       <div className="table-wrap"><table className="fit">
         <thead><tr><th>Malzeme</th><th>İhtiyaç</th><th>Kullanılabilir</th><th>Gelecek</th><th>Eksik</th></tr></thead>
         <tbody>
-          {veri.satirlar.map(s => { const m = byId.get(s.malzeme), b = label(BIRIM, m?.k3_birim); return (
-            <tr key={s.malzeme}>
+          {veri.satirlar.map((s, i) => { const m = byId.get(s.malzeme), b = label(BIRIM, m?.k3_birim); return (
+            <tr key={`${s.malzeme}-${i}`}>
               <td><b>{m?.k3_ad}</b><div className="muted small">{m?.k3_kod}{s.kritik ? ' · KRİTİK' : ''}{s.alternatif.length ? ` · muadil: ${s.alternatif.map(a => byId.get(a)?.k3_ad).filter(Boolean).join(', ')}` : ''}</div></td>
               <td data-l="İhtiyaç: ">{fmtNum(s.miktar, 3)} {b}</td><td data-l="Kullanılabilir: ">{fmtNum(s.kullanilabilir, 3)}</td><td data-l="Gelecek: ">{fmtNum(s.gelecek, 3)}</td>
               <td data-l="Eksik: ">{s.eksik > 0 ? <Badge text={`${fmtNum(s.eksik, 3)} ${b}`} tone="red" /> : <span className="muted">—</span>}</td>

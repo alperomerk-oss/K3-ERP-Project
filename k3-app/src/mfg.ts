@@ -1,7 +1,7 @@
 // Production rules (FR-MFG-001 r06, FR-MFG-001-01 r04 G2, FR-LOG-009/010 out-time and stock movements).
-import { bind, C, create, get, list, nowIso, ref, SET, today, update, type Rec } from './data';
+import { bind, C, create, get, list, listAll, nowIso, ref, SET, today, update, type Rec } from './data';
 import { bomuIsEmrineAl, g2MalzemeHatalari, isemriIhtiyaci, yururlukteki } from './bomkural';
-import { tuketimKontrol, type Satir } from './ihtiyac';
+import { tuketimKontrol, ucHane, yuvarla, type Satir } from './ihtiyac';
 import { loadStok } from './malzemekural';
 import { approvedFai, closeChecks, decided, faiNeed, holdNcrState, openNcr } from './kalite';
 
@@ -121,8 +121,8 @@ export async function kkApprove(op: Rec, who: string, note: string) {
 
 /** Stock on hand = sum of all movements (entries positive, issues negative). */
 export async function lotStock(hmlotId: string) {
-  const hr = await list(SET.hmhareket, { filter: `_k3_hmlot_value eq ${hmlotId}`, select: ['k3_miktar'] });
-  return hr.reduce((a, h) => a + (h.k3_miktar ?? 0), 0);
+  const hr = await listAll(SET.hmhareket, { filter: `_k3_hmlot_value eq ${hmlotId}`, select: ['k3_miktar'] });
+  return yuvarla(hr.reduce((a, h) => a + (h.k3_miktar ?? 0), 0));
 }
 
 const ACIKLAMA_MAX = 500; // hmhareket.k3_aciklama uzunluğu
@@ -139,6 +139,7 @@ export async function checkConsume(ie0: Rec, op: Rec, hmlotNo: string, miktar: n
   if (lot.k3_kalitedurumu !== C(1)) errors.push('Lot "Kabul" durumunda değil; üretimde kullanılamaz.');
   if (lot.k3_skt && lot.k3_skt < today()) errors.push(`Son kullanma tarihi geçmiş (${lot.k3_skt}).`);
   if (!(miktar > 0)) errors.push('Kullanılan miktar girilmeli.');
+  else if (!ucHane(miktar)) errors.push('Miktar en çok 3 ondalık olabilir.');
   if (miktar > stok + 1e-9) errors.push(`Lotta yeterli stok yok (kalan ${stok}).`);
   if (limitDk && toplamDk > limitDk) errors.push(`Out-time aşımı: toplam ${toplamDk} dk > izin verilen ${limitDk} dk. Lot HOLD; NCR açılmalı.`);
   else if (limitDk && toplamDk > limitDk * 0.8) warnings.push(`Out-time limitin %80'ini geçti (${toplamDk} / ${limitDk} dk).`);

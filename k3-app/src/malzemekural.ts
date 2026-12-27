@@ -1,7 +1,7 @@
 // Malzeme kartı kuralları ve stok / gelecek miktar okuma. QP-MFG-004 §7 (parça/malzeme bilgisi), QP-LOG-001 §8 (kullanılabilir lot).
 // Ekran: Malzemeler.tsx. Hesap: ihtiyac.ts.
 import { C, create, KALITE, list, listAll, ref, SET, update, type Rec } from './data';
-import { sayi, yuvarla, type Lot } from './ihtiyac';
+import { sayi, ucHane, yuvarla, type Lot } from './ihtiyac';
 import { log } from './onay';
 
 export type Stok = { lotlar: Lot[]; gelecek: Map<string, number> };
@@ -67,7 +67,7 @@ const norm = (s?: string) => (s ?? '').trim().toLocaleLowerCase('tr');
 export async function saveMalzeme(existing: Rec | undefined, f: MalzemeForm, all: Rec[], who: string): Promise<{ id: string; warn: string[] }> {
   if (!f.ad.trim()) throw new Error('Malzeme adı zorunlu.');
   if (f.birim == null) throw new Error('Temel birim seçin.');
-  const oku = (s: string, ad: string) => { if (!s.trim()) return null; const n = sayi(s); if (!(n >= 0)) throw new Error(`${ad} geçerli bir sayı olmalı.`); return n; };
+  const oku = (s: string, ad: string) => { if (!s.trim()) return null; const n = sayi(s); if (!(n >= 0)) throw new Error(`${ad} geçerli bir sayı olmalı.`); if (!ucHane(n)) throw new Error(`${ad} en çok 3 ondalık olabilir.`); return n; };
   const outtime = oku(f.outtime, 'Out-time limiti'), minstok = oku(f.minstok, 'Minimum stok');
   if (existing && existing.k3_birim !== f.birim) {
     const k = await malzemeKullanimi(existing.k3_malzemeid);

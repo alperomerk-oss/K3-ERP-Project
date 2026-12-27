@@ -2,6 +2,7 @@
 // SA tabloları mevcut (mal kabul okur); burada SA'yı oluşturan, onaylatan ve tedarikçiye gönderen akış var.
 // Mal kabul yalnız Gönderildi / Teyit alındı / Kısmi teslim SA'yı teslim alır: onaysız SA teslim alınamaz.
 import { bind, C, create, fmtDate, fmtNum, get, label, list, nowIso, PARA, ref, SET, today, update, BIRIM, type Rec } from './data';
+import { ucHane, yuvarla } from './ihtiyac';
 import { approveStep, buildChain, BT, done, loadRules, log, MAIL_RE, parseChain, type Kullanici } from './onay';
 
 export const SD = { taslak: C(0), onayda: C(1), onayli: C(2), ret: C(3), kismi: C(4), tam: C(5), iptal: C(6) };
@@ -53,6 +54,8 @@ export function checkSat(f: SatForm, byId: Map<string, Rec>): string[] {
     const p = `Satır ${l.satir}`;
     if (seen.has(l.satir)) throw new Error(`${p}: satır no tekrar ediyor.`); seen.add(l.satir);
     if (!l.malzeme) throw new Error(`${p}: malzeme seçin (SA kalemi malzeme kodu ister; kartta yoksa önce malzeme açılmalı).`);
+    if (!l.id && byId.get(l.malzeme)?.k3_pasif) throw new Error(`${p}: ${byId.get(l.malzeme)!.k3_ad} pasif; yeni talepte seçilemez.`);
+    if (num(l.miktar) > 0 && !ucHane(num(l.miktar))) throw new Error(`${p}: miktar en çok 3 ondalık olabilir.`);
     if (num(l.miktar) <= 0) throw new Error(`${p}: miktar zorunlu.`);
     if (l.birimi == null) throw new Error(`${p}: birim zorunlu.`);
     if (!l.ihtiyac) throw new Error(`${p}: ihtiyaç tarihi zorunlu.`);
@@ -79,7 +82,9 @@ const lineBody = (l: SatLine, satno: string) => ({
 /** İhtiyaç tablosundaki eksikleri talep satırlarına çevirir. */
 export function eksikSatirlari(satirlar: { malzeme: string; eksik: number; kritik: boolean }[], tarih: string | undefined, byId: Map<string, Rec>): SatLine[] {
   const t = !tarih || tarih < today() ? today() : tarih;
-  return satirlar.filter(s => s.eksik > 0).map((s, i) => { const m = byId.get(s.malzeme);
+  const m0 = new Map<string, { malzeme: string; eksik: number; kritik: boolean }>(); // aynı malzeme tek talep satırı olur
+  satirlar.filter(s => s.eksik > 0).forEach(s => { const x = m0.get(s.malzeme); m0.set(s.malzeme, { malzeme: s.malzeme, eksik: yuvarla((x?.eksik ?? 0) + s.eksik), kritik: s.kritik || !!x?.kritik }); });
+  return [...m0.values()].map((s, i) => { const m = byId.get(s.malzeme);
     return { ...newLine(), satir: (i + 1) * 10, malzeme: s.malzeme, tanim: m?.k3_ad ?? '', sartname: m?.k3_sartname ?? '', miktar: String(s.eksik), birimi: m?.k3_birim ?? undefined, ihtiyac: t, kritik: s.kritik, flow: flowFor(m) }; });
 }
 export async function saveSat(existing: Rec | undefined, f: SatForm, removed: string[], byId: Map<string, Rec>, who: string): Promise<{ id: string; no: string; warn: string[] }> {

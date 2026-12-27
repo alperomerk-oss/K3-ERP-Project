@@ -55,7 +55,7 @@ export default function OnayMatrisi() {
       {edit && <section className="card accent">
         <h2>{edit.id ? 'Kuralı düzenle' : 'Yeni kural'}</h2>
         <Field label="Kural adı"><input value={edit.ad} onChange={e => set({ ad: e.target.value })} /></Field>
-        <Field label="Belge tipi"><Choice options={BELGE_TIPI} value={edit.belgetipi} onChange={v => set({ belgetipi: v })} only={[0, 1, 2].map(C)} /></Field>
+        <Field label="Belge tipi"><Choice options={BELGE_TIPI} value={edit.belgetipi} onChange={v => set({ belgetipi: v })} only={[0, 1, 2, 5].map(C)} /></Field>
         <Field label="Koşul"><Choice options={ONAY_KOSUL} value={edit.kosul} onChange={v => set({ kosul: v })} /></Field>
         <div className="grid3">
           <Field label="Seviye (1 = ilk)"><input inputMode="numeric" value={edit.seviye} onChange={e => set({ seviye: e.target.value })} /></Field>
