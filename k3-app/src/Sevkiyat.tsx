@@ -1,7 +1,8 @@
 // Sevkiyat ve CoC (QP-LOG-002 r03 · FR-LOG-005 · FR-LOG-006 · FR-QMS-013): list, new shipment, workflow, prints and package labels.
 import { useCallback, useEffect, useState } from 'react';
 import { AMBALAJ_SINIF, C, COC_DURUM, fmtDate, fmtDateTime, fmtNum, label, list, ref, SET, SEVK_DURUM, today, type Rec } from './data';
-import { Badge, Barcode, Choice, Field, useAction, useMasters, useMe, Yukleniyor } from './ui';
+import { AdminOnay, Ara, Badge, Barcode, Choice, Field, useAction, useMasters, useMe, Yukleniyor } from './ui';
+import { adminNotu, useAdmin, useUser } from './onay';
 import { sayiYaz } from './ihtiyac';
 import { useNav } from './App';
 import { PrintArea } from './Labels';
@@ -155,7 +156,7 @@ function NewShipment({ siparis, onDone }: { siparis?: string; onDone: (id?: stri
       <p className="muted small">Bir sevkiyat bir müşteri siparişine aittir. Yalnız final muayenesi kalite ve sevkiyat onaylı, açık NCR'ı olmayan, serbest bırakılmış ürün ID'ler seçilebilir (QP-QUA-003 §9, K3-AKIS-001).</p>
       <section className="card">
         <div className="grid2">
-          <Field label="Sipariş (G1 onaylı)"><select value={spId} onChange={e => setSpId(e.target.value)}><option value="">—</option>{orders.map(o => <option key={o.k3_siparisid} value={o.k3_siparisid}>{o.k3_siparisno} · {byId.get(ref(o, 'k3_musteri') ?? '')?.k3_ad ?? ''}{o.k3_musteripono ? ` · PO ${o.k3_musteripono}` : ''}</option>)}</select></Field>
+          <Field label="Sipariş (G1 onaylı)"><Ara value={spId} onChange={setSpId} secenekler={orders.map(o => ({ id: o.k3_siparisid, ad: `${o.k3_siparisno} · ${byId.get(ref(o, 'k3_musteri') ?? '')?.k3_ad ?? ''}`, alt: o.k3_musteripono ? `PO ${o.k3_musteripono}` : undefined }))} /></Field>
           <Field label="Planlanan sevk tarihi"><input type="date" value={plan} onChange={e => setPlan(e.target.value)} /></Field>
         </div>
         {spId && !cs && <div className="loading">Ürünler kontrol ediliyor…</div>}
@@ -172,6 +173,7 @@ type PrintKind = null | 'f005' | 'f006' | 'coc' | 'etiket' | { coc: string };
 function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const me = useMe();
   const go = useNav();
+  const u = useUser(), admin = useAdmin(u);
   const { busy, run } = useAction();
   const [d, setD] = useState<Ship | null>(null);
   const [err, setErr] = useState('');
@@ -337,6 +339,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
               <button className="primary" disabled={busy} onClick={() => act(() => decideShipment(d, { kontrol, ...onay }, true, me), 'ONAY — sevkiyat yapılabilir')}>ONAY — sevkiyat yapılabilir</button>
               <button className="secondary" disabled={busy} onClick={() => act(() => decideShipment(d, { kontrol, ...onay }, false, me), 'BEKLE — hazırlığa geri gönderildi')}>BEKLE — eksik var</button>
             </div>
+            <AdminOnay admin={admin} busy={busy} ne="Sevkiyat onayı verilir. Cevapsız ve olumsuz maddeler yine engeller." onGec={g => act(async () => decideShipment(d, { kontrol, ...onay }, true, `${me} (admin)`, await adminNotu(u, g, 'FR-LOG-005 sevkiyat onayı')), 'ONAY — sevkiyat yapılabilir')} />
           </> : <dl className="kvgrid">{kv('Değişiklik kontrolü', s.k3_degisiklik)}{kv('Sevkiyat onayı (Kalite Mühendisi)', s.k3_kaliteonay && `${s.k3_kaliteonay} · ${fmtDateTime(s.k3_kaliteonayzamani)}`)}{kv('Not', s.k3_kararnot)}</dl>}
         </> : <p className="muted small">Ürünler, ambalaj listesi ve imzalı CoC hazır olunca.</p>}
       </section>

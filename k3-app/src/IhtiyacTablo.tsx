@@ -12,7 +12,7 @@ export function IhtiyacTablo({ veri, onTalep }: { veri: Ihtiyac; onTalep?: () =>
   const { byId } = useMasters();
   const go = useNav();
   const alinacak = veri.satirlar.some(s => s.alinacak > 0);
-  const bomAc = (k: Rec) => go({ page: 'bom', q: `new?${new URLSearchParams({ musteri: k._musteri ?? '', parca: k.k3_musteriparcano ?? '', rev: k.k3_teknikresimrev ?? '' })}` });
+  const bomAc = (k: Rec) => go({ page: 'bom', q: `new?${new URLSearchParams({ musteri: k._musteri ?? '', parca: k.k3_musteriparcano ?? '' })}` });
   return (
     <>
       {veri.g1Yok && <p className="warn small">G1 onayı verilmedi: bu iş malzeme sırasına girmedi. Tablo, onay bugün verilirse oluşacak durumu gösterir.</p>}

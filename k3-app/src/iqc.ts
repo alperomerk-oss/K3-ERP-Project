@@ -310,8 +310,8 @@ export const FORMS: Record<number, { title: string; std: string; sections: Secti
         { key: 'sartname', label: 'Çizim ve şartname no / geçerli revizyon', type: 'text', req: true },
         { key: 'uretimtarihi', label: 'Üretim tarihi', type: 'date' },
         { key: 'skt', label: 'Son kullanma tarihi', type: 'date' },
-        { key: 'testref', label: 'Test, FAI ve özel proses rapor / sertifika referansları', type: 'area', hint: 'Yoksa "yok" yazın' },
-        { key: 'sapma', label: 'Onaylı sapma / imtiyaz no ve müşteri onayı', type: 'text', req: true, hint: 'Yoksa "yok" yazın' },
+        { key: 'testref', label: 'Test, FAI ve özel proses rapor / sertifika referansları', type: 'area' },
+        { key: 'sapma', label: 'Onaylı sapma / imtiyaz no ve müşteri onayı', type: 'text', req: true },
       ] },
       { title: 'Beyan ve yetki', fields: [
         { key: 'beyan', label: 'Uygunluk beyanı var: ürün belirtilen sözleşme ve teknik şartlara uygundur', type: 'yn', req: true },
@@ -415,6 +415,14 @@ export function docErrors(tur: number, data: DocData, belgeno: string, belgetari
   return e;
 }
 
+/** Tedarikçinin son teslimatının etiketindeki müşteri no (tedarikçinin K3'e verdiği numara). */
+export async function sonMusteriNo(tedarikciId: string): Promise<string> {
+  const mk = await list(SET.malkabul, { filter: `_k3_tedarikci_value eq ${tedarikciId}`, select: ['k3_malkabulid'], orderBy: ['createdon desc'], top: 10 });
+  if (!mk.length) return '';
+  const ks = await list(SET.malkabulkalemi, { filter: `(${mk.map(m => `_k3_malkabul_value eq ${m.k3_malkabulid}`).join(' or ')}) and k3_etiketmusterino ne null`, select: ['k3_etiketmusterino'], orderBy: ['createdon desc'], top: 1 });
+  return ks[0]?.k3_etiketmusterino ?? '';
+}
+
 export async function saveDoc(doc: Rec, data: DocData, belgeno: string, belgetarihi: string, who: string) {
   await update(SET.girisbelge, doc.k3_girisbelgeid, { k3_icerik: JSON.stringify(data), k3_belgeno: belgeno.trim() || null, k3_belgetarihi: belgetarihi || null,
     k3_gecmis: log(doc, who, 'Taslak kaydedildi.') });
@@ -431,6 +439,8 @@ export async function decideDoc(doc: Rec, data: DocData, belgeno: string, belget
     k3_dogrulayan: who, k3_dogrulamazamani: nowIso(),
     k3_gecmis: log(doc, who, ok ? `Doğrulandı.${self ? ' UYARI: mal kabulü yapan ile doğrulayan aynı kişi.' : ''}` : `Uygun değil: ${not.trim()}`),
   });
+  // CoC no lota da yazılır: G2, final muayene, FAI ve müşteri CoC'si lottan okur
+  if (ok && tur === GB.coc && ref(doc, 'k3_hmlot')) await update(SET.hmlot, ref(doc, 'k3_hmlot')!, { k3_cocref: belgeno.trim().slice(0, 100) });
   return ok ? releaseLots(ref(doc, 'k3_malkabul')!, who) : [];
 }
 /** Stores the supplier's scanned document on the record (replaces an earlier file). */

@@ -1,15 +1,15 @@
-// Müşteri ana verisi kuralları: kod önerisi ve kilidi, onay akışı (QP-SAL-001 r08 §7.2), iletişim kişileri (QP-SAL-002 §6).
+// Müşteri ana verisi kuralları: kod önerisi ve kilidi, iletişim kişileri (QP-SAL-002 §6).
 // Ekran (Musteri.tsx) yalnız arayüzdür; durum geçişleri ve doğrulamalar burada.
 import { bind, C, create, isDuplicate, list, nowIso, pad, ref, SET, update, type Rec } from './data';
 
 const stamp = (who: string) => `${new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} · ${who}`;
 const log = (r: Rec | undefined, who: string, text: string) => [r?.k3_gecmis, `${stamp(who)}: ${text}`].filter(Boolean).join('\n');
 
-/** Durumlar: Taslak → Üst yönetim onayı bekliyor → Onaylı ⇄ Pasif. Boş durum = bu ekrandan önce betikle yüklenmiş kayıt. */
+/** Yeni kayıt onaysız Aktif açılır. Taslak ve "onay bekliyor" yalnız onay adımı kaldırılmadan önce açılmış kayıtlarda kalır. Boş durum = betikle yüklenmiş kayıt, aktif sayılır.
+ *  QP-SAL-001 §7.2 yeni müşteri onayı teklif zincirinde (teklifonaykural.ts yeniMusteri) ve G1'de (sipariş türü "Yeni müşteri") alınır. */
 export const D = { taslak: C(0), bekliyor: C(1), onayli: C(2), pasif: C(3) };
-export const isLegacy = (m: Rec) => m.k3_durum == null;
-/** Teklif/sipariş açılabilir mi? Eski (betikle yüklenmiş) kayıtlar kullanımda olduğu için engellenmez. */
-export const usable = (m: Rec) => isLegacy(m) || m.k3_durum === D.onayli;
+/** Yeni teklif açılabilir mi? */
+export const usable = (m: Rec) => m.k3_durum !== D.pasif;
 
 // ------------------------------------------------------------------ kod
 export const KOD_RE = /^\d{3}$/;
@@ -24,7 +24,7 @@ export function nextKod(musteriler: Rec[]): string {
 export async function usage(musteriId: string) {
   const f = `_k3_musteri_value eq ${musteriId}`;
   const [teklif, siparis, ncr] = await Promise.all([
-    list(SET.teklif, { select: ['k3_teklifid', 'k3_teklifno', 'k3_durum', 'k3_toplam', 'k3_parabirimi', 'createdon'], filter: f, orderBy: ['createdon desc'], top: 50 }),
+    list(SET.teklif, { select: ['k3_teklifid', 'k3_teklifno', 'k3_durum', 'k3_toplam', 'k3_toplamlar', 'k3_parabirimi', 'createdon'], filter: f, orderBy: ['createdon desc'], top: 50 }),
     list(SET.siparis, { select: ['k3_siparisid', 'k3_siparisno', 'k3_musteripono', 'k3_durum', 'k3_siparistarihi', 'createdon'], filter: f, orderBy: ['createdon desc'], top: 50 }),
     list(SET.ncr, { select: ['k3_ncrid', 'k3_ncrno', 'k3_durum', 'k3_parcano', 'createdon'], filter: f, orderBy: ['createdon desc'], top: 50 }),
   ]);
@@ -49,9 +49,9 @@ export const toForm = (m: Rec): MusteriForm => ({
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function check(v: MusteriForm, others: Rec[]) {
-  if (!KOD_RE.test(v.kod.trim())) throw new Error('Müşteri kodu 3 haneli sayı olmalı (ör. 040).');
+  if (!KOD_RE.test(v.kod.trim())) throw new Error('Müşteri kodu 3 haneli sayı olmalı, ör. 040.');
   if (others.some(o => o.k3_kod === v.kod.trim())) throw new Error(`${v.kod} kodu başka bir müşteride kullanılıyor.`);
-  if (!v.ad.trim()) throw new Error('Müşteri adı (ünvan) zorunlu.');
+  if (!v.ad.trim()) throw new Error('Müşteri adı / ünvan zorunlu.');
   if (v.eposta.trim() && !EMAIL_RE.test(v.eposta.trim())) throw new Error('Genel e-posta adresi geçersiz.');
   const name = v.ad.trim().toLocaleLowerCase('tr');
   const same = others.find(o => String(o.k3_ad ?? '').trim().toLocaleLowerCase('tr') === name);
@@ -64,11 +64,11 @@ const body = (v: MusteriForm) => ({
   k3_odemesarti: v.odemesarti.trim() || null, k3_incoterms: v.incoterms ?? null, k3_parcaliteslim: v.parcaliteslim, k3_notlar: v.notlar.trim() || null,
 });
 
-/** Yeni müşteri Taslak olarak açılır. Kod çakışırsa (aynı anda başka kayıt) hata verir; kullanıcı yeni öneriyi alır. */
+/** Yeni müşteri doğrudan aktif açılır. Kod çakışırsa (aynı anda başka kayıt) hata verir; kullanıcı yeni öneriyi alır. */
 export async function createMusteri(v: MusteriForm, all: Rec[], who: string): Promise<Rec> {
   check(v, all);
   try {
-    return await create(SET.musteri, { ...body(v), k3_kod: v.kod.trim(), k3_sonlot: 0, k3_durum: D.taslak, k3_hazirlayan: who, k3_gecmis: log(undefined, who, `Müşteri kaydı açıldı (kod ${v.kod.trim()}).`) });
+    return await create(SET.musteri, { ...body(v), k3_kod: v.kod.trim(), k3_sonlot: 0, k3_durum: D.onayli, k3_hazirlayan: who, k3_gecmis: log(undefined, who, `Müşteri kaydı açıldı (kod ${v.kod.trim()}); açılışta onay istenmedi.`) });
   } catch (e) {
     if (isDuplicate(e)) throw new Error(`${v.kod} kodu az önce başka bir kayıtta kullanıldı; kodu değiştirip tekrar deneyin.`);
     throw e;
@@ -91,8 +91,8 @@ export async function saveMusteri(m: Rec, v: MusteriForm, all: Rec[], kodLocked:
   return 'Müşteri kaydedildi';
 }
 
-// ------------------------------------------------------------------ onay akışı (QP-SAL-001 §7.2: yeni müşteri → üst yönetim onayı)
-/** Onaya göndermeden önce asgari bilgiler: teklif alıcısı olacak bir e-posta, ülke ve sektör. */
+// ------------------------------------------------------------------ eksik bilgiler ve eski onay kayıtları
+/** Kaydı engellemez, kartta hatırlatılır: teklif alıcısı olacak bir e-posta, ülke ve sektör. */
 export function readiness(m: Rec, kisiler: Rec[]): string[] {
   const miss: string[] = [];
   if (!m.k3_ulke) miss.push('Ülke');
@@ -100,11 +100,10 @@ export function readiness(m: Rec, kisiler: Rec[]): string[] {
   if (!recipients(m, kisiler).to.length) miss.push('Teklif alıcısı: "teklif alıcısı" işaretli bir kişi veya genel e-posta');
   return miss;
 }
-export async function submitForApproval(m: Rec, kisiler: Rec[], who: string) {
-  if (m.k3_durum !== D.taslak) throw new Error('Yalnız taslak kayıt onaya gönderilir.');
-  const miss = readiness(m, kisiler);
-  if (miss.length) throw new Error('Onaya göndermeden önce tamamlayın: ' + miss.join('; '));
-  await update(SET.musteri, m.k3_musteriid, { k3_durum: D.bekliyor, k3_hazirlayan: m.k3_hazirlayan || who, k3_gecmis: log(m, who, 'Üst yönetim onayına gönderildi (QP-SAL-001 §7.2).') });
+/** Onay adımı kaldırılmadan önce taslak kalmış kaydı kullanıma açar. */
+export async function activate(m: Rec, who: string) {
+  if (m.k3_durum !== D.taslak) throw new Error('Kayıt taslak değil.');
+  await update(SET.musteri, m.k3_musteriid, { k3_durum: D.onayli, k3_gecmis: log(m, who, 'Aktif edildi (müşteri açılışında onay istenmiyor).') });
 }
 export async function approve(m: Rec, who: string) {
   if (m.k3_durum !== D.bekliyor) throw new Error('Kayıt onay beklemiyor.');
@@ -113,25 +112,19 @@ export async function approve(m: Rec, who: string) {
 }
 export async function reject(m: Rec, note: string, who: string) {
   if (m.k3_durum !== D.bekliyor) throw new Error('Kayıt onay beklemiyor.');
-  if (!note.trim()) throw new Error('İade gerekçesi zorunlu.');
-  await update(SET.musteri, m.k3_musteriid, { k3_durum: D.taslak, k3_gecmis: log(m, who, `Onaydan iade edildi: ${note.trim()}`) });
+  if (!note.trim()) throw new Error('Red gerekçesi zorunlu.');
+  await update(SET.musteri, m.k3_musteriid, { k3_durum: D.taslak, k3_gecmis: log(m, who, `Onay reddedildi: ${note.trim()}`) });
 }
 /** Pasif müşteriye yeni teklif açılmaz; mevcut kayıtlar etkilenmez. */
 export async function setPassive(m: Rec, passive: boolean, note: string, who: string) {
   if (passive) {
-    if (!note.trim()) throw new Error('Pasife alma gerekçesi zorunlu.');
+    if (!note.trim()) throw new Error('Gerekçe zorunlu.');
     await update(SET.musteri, m.k3_musteriid, { k3_durum: D.pasif, k3_gecmis: log(m, who, `Pasife alındı: ${note.trim()}`) });
   } else {
     if (m.k3_durum !== D.pasif) throw new Error('Kayıt pasif değil.');
     await update(SET.musteri, m.k3_musteriid, { k3_durum: D.onayli, k3_gecmis: log(m, who, `Yeniden aktif edildi.${note.trim() ? ' ' + note.trim() : ''}`) });
   }
 }
-/** Betikle yüklenmiş (durumu boş) kaydı onaylı olarak işaretler; onay geçmişi olmadığı not edilir. */
-export async function adoptLegacy(m: Rec, who: string) {
-  if (!isLegacy(m)) throw new Error('Kayıt zaten onay akışında.');
-  await update(SET.musteri, m.k3_musteriid, { k3_durum: D.onayli, k3_onaylayan: who, k3_onayzamani: nowIso(), k3_gecmis: log(m, who, 'Mevcut (ilk yüklemeyle gelen) müşteri onaylı olarak işaretlendi.') });
-}
-
 // ------------------------------------------------------------------ iletişim kişileri
 export type KisiForm = { ad: string; rol: string; eposta: string; telefon: string; teklifalicisi: boolean; cc: boolean };
 export const emptyKisi = (): KisiForm => ({ ad: '', rol: '', eposta: '', telefon: '', teklifalicisi: false, cc: false });

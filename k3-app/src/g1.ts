@@ -28,20 +28,21 @@ export type G1Cevap = 'E' | 'H' | 'S';
 export type G1 = { tur?: number; m: Record<number, { d?: G1Cevap; a: string }>; karar?: 'K' | 'S' | 'R'; kosul?: string; kapanis?: string; onay?: Partial<Record<G1Rol, { ad: string; zaman: string }>>; gecmis?: string[] };
 export const parseG1 = (s?: string): G1 => { try { const g = s ? JSON.parse(s) : {}; return { ...g, m: g.m ?? {} }; } catch { return { m: {} }; } };
 
-export type G1Kalem = { satir: number; planbas?: string; termin?: string };
+export type G1Kalem = { satir: number; rev?: string; planbas?: string; termin?: string };
 /** Onaydan önce tamamlanması gerekenler. */
 export function g1Eksik(g: G1, kalemler: G1Kalem[]): string[] {
   const e: string[] = [];
-  if (g.tur == null) e.push('Sipariş türünü seçin.');
+  if (g.tur == null) e.push('Sipariş türü zorunlu.');
   const bos = G1_ITEMS.filter(i => !g.m[i.n]?.d), acik = G1_ITEMS.filter(i => ['H', 'S'].includes(g.m[i.n]?.d ?? '') && !g.m[i.n].a.trim());
-  if (bos.length) e.push(`Cevaplanmamış madde: ${bos.map(i => i.n).join(', ')}.`);
-  if (acik.length) e.push(`"Hayır" veya "Şartlı" için açıklama yazın: ${acik.map(i => i.n).join(', ')}.`);
+  if (bos.length) e.push(`Cevaplanmamış: ${bos.map(i => `madde ${i.n}`).join(', ')}.`);
+  if (acik.length) e.push(`"Hayır" veya "Şartlı" için açıklama yazın: ${acik.map(i => `madde ${i.n}`).join(', ')}.`);
   for (const k of kalemler) {
-    if (!k.planbas) e.push(`Satır ${k.satir}: planlanan üretim başlangıcını girin.`);
-    else if (k.termin && k.planbas > k.termin) e.push(`Satır ${k.satir}: üretim başlangıcı terminden sonra olamaz.`);
+    if (!k.rev?.trim()) e.push(`Satır ${k.satir}: teknik resim / model rev zorunlu.`);
+    if (!k.planbas) e.push(`Satır ${k.satir}: planlanan üretim başlangıcı zorunlu.`);
+    else if (k.termin && k.planbas > k.termin) e.push(`Satır ${k.satir}: planlanan üretim başlangıcı terminden sonra olamaz.`);
   }
-  if (!g.karar) e.push('Kararı seçin.');
-  else if (g.karar !== 'K' && !g.kosul?.trim()) e.push(g.karar === 'S' ? 'Şartlı kabulün koşulunu yazın.' : 'Ret gerekçesini yazın.');
+  if (!g.karar) e.push('Karar zorunlu.');
+  else if (g.karar !== 'K' && !g.kosul?.trim()) e.push(g.karar === 'S' ? 'Koşul ve sorumlusu zorunlu.' : 'Ret gerekçesi zorunlu.');
   return e;
 }
 export const g1Onaylar = (g: G1): G1Rol[] => G1_ROL[g.tur ?? 0];

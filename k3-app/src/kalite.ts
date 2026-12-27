@@ -380,12 +380,21 @@ export async function completeFqc(d: Awaited<ReturnType<typeof loadFqc>>, who: s
 }
 
 /** Section D: quality engineer's approval = release signature (QP-QUA-003 §10), with the change-control box. */
-export async function approveFqc(m: Rec, p: { degisiklik: string; gecicizin: string }, who: string) {
+export async function approveFqc(m: Rec, p: { degisiklik: string; gecicizin: string }, who: string, admin = '') {
   if (m.k3_durum !== C(1)) throw new Error('Önce muayene tamamlanmalı.');
   if (m.k3_onaylayan) throw new Error('Kalite onayı zaten verilmiş.');
   if (!p.degisiklik.trim()) throw new Error('Değişiklik kontrolü doldurulmalı: ECR/ECO ve FR-QMS-021 no, ya da "Değişiklik yok".');
-  const self = m.k3_muayeneci === who ? `UYARI: muayeneyi yapan kişi onayladı (${stamp(who)}).` : '';
+  const self = admin ? `${admin} (${stamp(who)})` : m.k3_muayeneci === who ? `UYARI: muayeneyi yapan kişi onayladı (${stamp(who)}).` : '';
   await update(SET.muayene, m.k3_muayeneid, { k3_onaylayan: who, k3_onayzamani: nowIso(), k3_degisiklik: p.degisiklik.trim(), k3_gecicizin: p.gecicizin.trim() || null, k3_notlar: join(m.k3_notlar, self) || null });
+}
+
+/** Admin bekleyen kalite ve (sonuç kabulse) sevkiyat onayını birlikte verir. */
+export async function fqcAdmin(m0: Rec, p: { degisiklik: string; gecicizin: string }, who: string, admin: string) {
+  let m = m0; const imza = `${who} (admin)`;
+  if (!m.k3_onaylayan) await approveFqc(m, p, imza, admin);
+  else await update(SET.muayene, m.k3_muayeneid, { k3_notlar: join(m.k3_notlar, `${admin} (${stamp(who)})`) });
+  m = await get(SET.muayene, m.k3_muayeneid);
+  if (m.k3_sonuc === C(0) && !m.k3_sevkonay) await shipApproveFqc(m, imza);
 }
 
 export async function shipApproveFqc(m: Rec, who: string) {
@@ -516,12 +525,13 @@ export async function signProduction(f: Rec, who: string) {
 }
 
 /** E: quality decision. Approved / conditional opens G3 (after the customer if needed); rejected stops production: NCR + HOLD. */
-export async function decideFai(f: Rec, defs: Rec[], p: { karar: 'onay' | 'kosullu' | 'red'; musteri: boolean; not: string }, who: string) {
+/** `admin`: hazırlayan ve üretim müdürü imzası şartını geçer, kayda yazılır. Uygunsuz ölçüm şartı admin için de geçerlidir. */
+export async function decideFai(f: Rec, defs: Rec[], p: { karar: 'onay' | 'kosullu' | 'red'; musteri: boolean; not: string }, who: string, admin = '') {
   if (f.k3_durum !== C(1)) throw new Error('FAI kalite onayında değil.');
   const { bad } = faiIssues(f, defs);
   if (p.karar !== 'red') {
-    if (f.k3_hazirlayan && f.k3_hazirlayan === who) throw new Error('FAI’yi hazırlayan kişi kalite onayını veremez.');
-    if (!f.k3_uretimonay) throw new Error('Üretim müdürü imzası eksik (FR-QMS-009 F).');
+    if (!admin && f.k3_hazirlayan && f.k3_hazirlayan === who) throw new Error('FAI’yi hazırlayan kişi kalite onayını veremez.');
+    if (!admin && !f.k3_uretimonay) throw new Error('Üretim müdürü imzası eksik (FR-QMS-009 F).');
     if (bad.length) throw new Error(`Uygun olmayan kalem varken FAI onaylanamaz: ${bad.join('; ')}. Reddedip NCR ile ilerleyin.`);
     if (p.karar === 'kosullu' && !p.not.trim()) throw new Error('Koşullu onayda takip gereken konu (sapma notu) yazılmalı.');
   }
@@ -538,7 +548,7 @@ export async function decideFai(f: Rec, defs: Rec[], p: { karar: 'onay' | 'kosul
     await update(SET.fai, f.k3_faiid, { k3_durum: C(4), k3_sonuc: C(1), k3_onaylayan: who, k3_onayzamani: nowIso(), k3_notlar: join(f.k3_notlar, p.not) || null });
     return;
   }
-  await update(SET.fai, f.k3_faiid, { k3_durum: p.musteri ? C(2) : C(3), k3_sonuc: p.karar === 'kosullu' ? C(2) : C(0), k3_onaylayan: who, k3_onayzamani: nowIso(), k3_notlar: join(f.k3_notlar, p.karar === 'kosullu' ? `KOŞULLU ONAY: ${p.not.trim()}` : p.not) || null });
+  await update(SET.fai, f.k3_faiid, { k3_durum: p.musteri ? C(2) : C(3), k3_sonuc: p.karar === 'kosullu' ? C(2) : C(0), k3_onaylayan: who, k3_onayzamani: nowIso(), k3_notlar: join(f.k3_notlar, admin && `${admin}${f.k3_uretimonay ? '' : ' Üretim müdürü imzası alınmadı.'} (${stamp(who)})`, p.karar === 'kosullu' ? `KOŞULLU ONAY: ${p.not.trim()}` : p.not) || null });
   if (!p.musteri) await linkApproved(f);
 }
 

@@ -1,7 +1,7 @@
 // CAPA (FR-QMS-002-F02) and 8D (FR-QMS-002-F03 / FR-SAL-003-03) per QP-QMS-004: list, open, workflow and print.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { C, CAPA_DURUM, CAPA_ONCELIK, CAPA_TETIK, CAPA_TETIK_FORM, CAPA_TIP, ETKINLIK, fmtDate, fmtDateTime, get, KOK_KATEGORI, KOK_YONTEM, label, list, ref, SCAR_DURUM, SET, type Rec } from './data';
-import { Badge, Choice, Field, useAction, useMasters, useMe, Yukleniyor } from './ui';
+import { Ara, Badge, Choice, Field, kodluSecenek, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { PrintArea } from './Labels';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
@@ -113,8 +113,8 @@ function NewCapa({ pre, onDone }: { pre?: string; onDone: (id?: string) => void 
         <p className="muted small">P1: Majör NCR, müşteri P1 şikâyeti, majör tetkik bulgusu, tekrarlayan uygunsuzluk · P2: minör tetkik bulgusu, müşteri P2, KPI sapması (2+ ay), YGG çıktısı (QP-QMS-004 §6).</p>
         <Field label="CAPA tipi"><Choice options={CAPA_TIP} value={v.tip} onChange={i => upd({ tip: i })} /></Field>
         <div className="grid2">
-          {(v.tetik === C(2)) && <Field label="Müşteri"><select value={v.musteri} onChange={e => upd({ musteri: e.target.value })}><option value="">—</option>{musteri.map(m => <option key={m.k3_musteriid} value={m.k3_musteriid}>{m.k3_kod} · {m.k3_ad}</option>)}</select></Field>}
-          {(v.tetik === C(3)) && <Field label="Tedarikçi"><select value={v.tedarikci} onChange={e => upd({ tedarikci: e.target.value })}><option value="">—</option>{tedarikci.map(t => <option key={t.k3_tedarikciid} value={t.k3_tedarikciid}>{t.k3_ad}</option>)}</select></Field>}
+          {(v.tetik === C(2)) && <Field label="Müşteri"><Ara value={v.musteri} onChange={x => upd({ musteri: x })} secenekler={kodluSecenek(musteri, 'k3_musteriid')} /></Field>}
+          {(v.tetik === C(3)) && <Field label="Tedarikçi"><Ara value={v.tedarikci} onChange={x => upd({ tedarikci: x })} secenekler={kodluSecenek(tedarikci, 'k3_tedarikciid')} /></Field>}
           <Field label="Parça no (varsa)"><input value={v.parcano} onChange={e => upd({ parcano: e.target.value })} /></Field>
         </div>
       </section>

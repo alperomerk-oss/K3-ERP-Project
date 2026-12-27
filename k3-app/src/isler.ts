@@ -124,14 +124,21 @@ export async function isemriListesi(ie: Rec, byId: Map<string, Rec>): Promise<Ie
   const [ks, kullanilan, bom] = await Promise.all([kopyaSatirlari([ie.k3_isemriid]), kullanilanlar([ie.k3_isemriid]), get(SET.bom, b)]);
   return { kopya: ks.map(k => toSatir(k, byId)).sort((a, z) => a.satir - z.satir), kullanilan, bom };
 }
-export type IeIhtiyac = Ihtiyac & IeListe & { yeniVersiyon?: Rec; etkilenen: Etki[] };
+/** Doğrulanmış CoC no lota yazılmadan önce kabul edilmiş lotlar için belgeden okur. */
+async function cocEkle(lotlar: Lot[], malzeme: Set<string>): Promise<Lot[]> {
+  const eksik = lotlar.filter(l => !l.coc && malzeme.has(l.malzeme) && uygunLot(l, today()));
+  const gb = await listByIds(SET.girisbelge, '_k3_hmlot_value', eksik.map(l => l.id), { select: ['_k3_hmlot_value', 'k3_belgeno'], filter: `k3_tur eq ${C(0)} and k3_durum eq ${C(1)}` });
+  return lotlar.map(l => ({ ...l, coc: l.coc ?? gb.find(g => ref(g, 'k3_hmlot') === l.id)?.k3_belgeno ?? undefined }));
+}
+export type IeIhtiyac = Ihtiyac & IeListe & { stokLotlari: Lot[]; yeniVersiyon?: Rec; etkilenen: Etki[] };
 /** İş emrinin malzeme durumu. `etkilenen`: G2 henüz verilmediyse, şimdi verilirse sırada önde olup eksiğe düşecek işler. */
 export async function isemriIhtiyaci(ie: Rec, byId: Map<string, Rec>): Promise<IeIhtiyac> {
   const s = ref(ie, 'k3_siparis') ?? undefined;
   const [liste, aktif, d, sip] = await Promise.all([isemriListesi(ie, byId), ref(ie, 'k3_musteri') ? yururlukteki(ref(ie, 'k3_musteri')!, ie.k3_parcano, ie.k3_parcarev) : undefined, isleriOku(byId, { siparis: s }), s ? get(SET.siparis, s, ['k3_g1onay']) : undefined]);
   const r = hesap(d), my = d.isler.filter(i => i.id === ie.k3_isemriid);
   const bom = liste.bom ?? aktif;
-  return { ...liste, ...ozet(d, my, r), bomlar: bom ? [bom] : [], bomsuz: bom ? [] : [{ k3_musteriparcano: ie.k3_parcano, k3_teknikresimrev: ie.k3_parcarev, k3_miktar: ie.k3_planlanan, _musteri: ref(ie, 'k3_musteri') }],
+  const oz = ozet(d, my, r), stokLotlari = ie.k3_g2onay ? d.lotlar : await cocEkle(d.lotlar, new Set(oz.satirlar.flatMap(x => [x.malzeme, ...x.alternatif])));
+  return { ...liste, ...oz, stokLotlari, bomlar: bom ? [bom] : [], bomsuz: bom ? [] : [{ k3_musteriparcano: ie.k3_parcano, k3_teknikresimrev: ie.k3_parcarev, k3_miktar: ie.k3_planlanan, _musteri: ref(ie, 'k3_musteri') }],
     yeniVersiyon: liste.bom && aktif && aktif.k3_bomid !== liste.bom.k3_bomid ? aktif : undefined, g1Yok: sip ? !sip.k3_g1onay : false,
     etkilenen: !ie.k3_g2onay && my.length ? etki(r, hesap(d, d.isler, ie.k3_isemriid), d.isler.filter(i => i.id !== ie.k3_isemriid)) : [] };
 }

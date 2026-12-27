@@ -13,6 +13,7 @@ import { DocPrint, Fr007Print } from './IqcPrint';
 import {
   attachDoc, DOC_ACCEPT, DOC_MAX_MB, docAd, fileError, BELGE_ROWS, coldOk, decideDoc, docErrors, docNcr, docsOf, FORMS, frozen, GBD, GHS, lineBlockers, lineErrors, loadReceipt, lotOf, num, overall, parseJson,
   receiptErrors, requiredDocs, sameKeyLots, saveDoc, saveReceipt, signReceipt, suggest, TEST_SUGGEST, trackKey, type Ans3, type BelgeKontrol, type DocData, type FDef, type Line, type Receipt, type TestRow,
+  sonMusteriNo,
 } from './iqc';
 
 let seq = 0;
@@ -162,6 +163,11 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
     if (!byId.size) return;
     setRows(rs => rs?.map(r => { const mz = byId.get(ref(r.sak, 'k3_malzeme') ?? ''); return r.etMalzno || r.etMalzad || !mz ? r : { ...r, etMalzno: mz.k3_ureticiurunkodu || mz.k3_kod || '', etMalzad: mz.k3_ad || '' }; }) ?? rs);
   }, [byId, rows?.length]);
+  // tedarikçinin K3'e verdiği müşteri no: aynı tedarikçiden son teslim alınan etiketten gelir
+  const [sonMusNo, setSonMusNo] = useState('');
+  useEffect(() => { const t = ref(sa, 'k3_tedarikci'); if (t) sonMusteriNo(t).then(setSonMusNo).catch(() => undefined); }, [sa]);
+  const satirVar = !!rows;
+  useEffect(() => { if (sonMusNo && satirVar) setRows(rs => rs?.map(r => (r.etMusno ? r : { ...r, etMusno: sonMusNo })) ?? rs); }, [sonMusNo, satirVar]);
   // same supplier label received before? (tracking key lookup, debounced)
   const keys = (rows ?? []).filter(r => r.include && r.ureticilotu.trim()).map(r => trackKey({ malzno: r.etMalzno, lot: r.ureticilotu, skt: r.skt, musno: r.etMusno }).key);
   const keySig = keys.join(',');
@@ -226,7 +232,6 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
       <section className="card">
         <h2>A · Teslimat bilgileri</h2>
         <dl className="kvgrid">{kv('Tarih – saat', `${now} (kayıtta otomatik)`)}{kv('Teslim alan', me || '…')}{kv('Tedarikçi firma', ted?.k3_ad)}{kv('Sipariş no (PO)', `${sa.k3_sano}${sa.k3_tedarikcisiparisno ? ` · tedarikçi ${sa.k3_tedarikcisiparisno}` : ''}`)}</dl>
-        {sa.k3_sartlar && <p className="small muted">Teknik şartlar: {sa.k3_sartlar}</p>}
         <Field label="İrsaliye no *"><input value={irsaliye} onChange={e => setIrsaliye(e.target.value)} /></Field>
         <Field label="Teslimat tipi"><Choice options={TESLIM_TIPI} value={tip} onChange={pickTip} /></Field>
       </section>
@@ -251,14 +256,14 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
                 <Field label={`Teslim miktarı (${birim}) *`} hint={over ? 'Bekleyen miktarı aşıyor' : undefined}><input inputMode="decimal" value={r.miktar} onChange={e => setRow(r.key, { miktar: e.target.value.replace(/[^\d.,]/g, '') })} /></Field>
                 <Field label={`İrsaliye miktarı (${birim}) *`} hint={num(r.miktar) !== num(r.irsaliyemiktar) && r.irsaliyemiktar ? 'Teslim miktarından farklı: açıklama yazın' : undefined}><input inputMode="decimal" value={r.irsaliyemiktar} onChange={e => setRow(r.key, { irsaliyemiktar: e.target.value.replace(/[^\d.,]/g, '') })} /></Field>
                 <Field label="Model / seri no"><input value={r.seri} onChange={e => setRow(r.key, { seri: e.target.value })} /></Field>
-                {frozen(mz) && <Field label="Teslim anı sıcaklığı (°C) *" hint={r.sicaklik && !coldOk(r.sicaklik) ? '−18 °C ± 2 dışında: HOLD (QP-QUA-001 7.6)' : 'Veri logger okuması, hedef −18 °C ± 2'}><input inputMode="decimal" value={r.sicaklik} onChange={e => setRow(r.key, { sicaklik: e.target.value.replace(/[^\d.,-]/g, '') })} /></Field>}
+                {frozen(mz) && <Field label="Teslim anı sıcaklığı (°C) *" hint={r.sicaklik && !coldOk(r.sicaklik) ? '−18 °C ± 2 dışında: HOLD (QP-QUA-001 7.6)' : 'Veri logger okuması, hedef −18 °C ± 2'}><input data-nokta inputMode="decimal" value={r.sicaklik} onChange={e => setRow(r.key, { sicaklik: e.target.value.replace(/[^\d.,-]/g, '') })} /></Field>}
               </div>
               <fieldset className="vlabel">
                 <legend>Tedarikçi ambalaj etiketi</legend>
                 <div className="grid2">
                   <Field label="Lot no *"><input value={r.ureticilotu} onChange={e => setRow(r.key, { ureticilotu: e.target.value })} placeholder="Etiketteki lot / batch" /></Field>
                   <Field label={`SKT${mz?.k3_rafomruzorunlu ? ' *' : ''}`} hint={r.skt && r.skt < today() ? 'Tarihi geçmiş: lot "Tarihi geçmiş" olarak açılır' : undefined}><input type="date" value={r.skt} onChange={e => setRow(r.key, { skt: e.target.value })} /></Field>
-                  <Field label="Müşteri no" hint="Etikette K3 için yazan müşteri no; yoksa boş"><input value={r.etMusno} onChange={e => setRow(r.key, { etMusno: e.target.value })} /></Field>
+                  <Field label="Müşteri no" hint={sonMusNo ? 'Bu tedarikçinin son etiketinden geldi; etiketle karşılaştırın' : 'Etikette K3 için yazan müşteri no; yoksa boş. Sonraki teslimatta otomatik gelir'}><input value={r.etMusno} onChange={e => setRow(r.key, { etMusno: e.target.value })} /></Field>
                   <Field label="Malzeme no *"><input value={r.etMalzno} onChange={e => setRow(r.key, { etMalzno: e.target.value })} /></Field>
                   <Field label="Malzeme adı *"><input value={r.etMalzad} onChange={e => setRow(r.key, { etMalzad: e.target.value })} /></Field>
                 </div>
@@ -541,8 +546,8 @@ function TestTable({ rows, ro, onChange }: { rows: TestRow[]; ro: boolean; onCha
       {rows.map((r, i) => <tr key={i}>
         <td><input list="coa-tests" disabled={ro} value={r.p} onChange={e => setR(i, { p: e.target.value })} /></td>
         <td><input disabled={ro} value={r.y} onChange={e => setR(i, { y: e.target.value })} /></td>
-        <td><input disabled={ro} inputMode="decimal" value={r.min} onChange={e => setR(i, { min: e.target.value })} /></td>
-        <td><input disabled={ro} inputMode="decimal" value={r.max} onChange={e => setR(i, { max: e.target.value })} /></td>
+        <td><input disabled={ro} data-nokta inputMode="decimal" value={r.min} onChange={e => setR(i, { min: e.target.value })} /></td>
+        <td><input disabled={ro} data-nokta inputMode="decimal" value={r.max} onChange={e => setR(i, { max: e.target.value })} /></td>
         <td><input disabled={ro} value={r.birim} onChange={e => setR(i, { birim: e.target.value })} /></td>
         <td><input disabled={ro} value={r.s} onChange={e => setR(i, { s: e.target.value })} /></td>
         <td><div className="chips">{[true, false].map(v => <button key={String(v)} disabled={ro} className={r.ok === v ? 'on' : ''} onClick={() => setR(i, { ok: v })}>{v ? 'Uygun' : 'Değil'}</button>)}</div></td>

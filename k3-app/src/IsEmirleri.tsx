@@ -1,7 +1,7 @@
 // Work orders (planning side): list, open from an order line, G2 gate, progress, HOLD release, section D close-out, traveler print.
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { C, CEVRIM_SONUC, fmtDate, fmtDateTime, fmtNum, get, ISEMRI_DURUM, ISEMRI_TUR, label, list, listAll, OP_DURUM, ref, SET, today, URUN_DURUM, type Rec } from './data';
-import { Badge, Barcode, Choice, Field, Picker, useAction, useMasters, useMe, Yukleniyor } from './ui';
+import { AdminOnay, Ara, Badge, Barcode, Choice, Field, Picker, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { PrintArea, ProductLabelView } from './Labels';
 import KaliteIe from './KaliteIe';
@@ -10,7 +10,8 @@ import { bomAdi, bomuIsEmrineAl } from './bomkural';
 import { isemriIhtiyaci, type IeIhtiyac } from './isler';
 import { Aktarma, EtkiListesi, PlanTarih } from './PlanEtki';
 import { IhtiyacTablo } from './IhtiyacTablo';
-import { sayiOku } from './ihtiyac';
+import { malzemeKaniti, sayiOku } from './ihtiyac';
+import { adminNotu, useAdmin, useUser } from './onay';
 import { CevrimKapsami, partiAdi, PartiBol, PartiListe } from './PartiListe';
 import { kalemPartileri, type KalemPartileri } from './partikural';
 import { acikAdet, partiOf } from './planlama';
@@ -160,7 +161,7 @@ function NewWorkOrder({ onDone }: { onDone: (id?: string) => void }) {
       </div>
       <div className="grid2">
         <Field label="Bu partinin adedi" hint="Kalanı sonra ayrı iş emriyle açabilirsiniz"><input inputMode="numeric" value={f.adet} onChange={e => setF({ ...f, adet: e.target.value })} /></Field>
-        <Field label="İlk ürün ID" hint="Ürünler buradan başlayarak sırayla bağlanır"><select value={f.ilk} onChange={e => setF({ ...f, ilk: e.target.value })}><option value="">Boştaki en küçük numara</option>{[...(kp?.bos ?? [])].sort((a, b) => a.kod.localeCompare(b.kod)).map(u => <option key={u.id}>{u.kod}</option>)}</select></Field>
+        <Field label="İlk ürün ID" hint="Ürünler buradan başlayarak sırayla bağlanır"><Ara value={f.ilk} onChange={v => setF({ ...f, ilk: v })} placeholder="Boştaki en küçük numara" secenekler={[...(kp?.bos ?? [])].sort((a, b) => a.kod.localeCompare(b.kod)).map(u => ({ id: u.kod, ad: u.kod }))} /></Field>
         <Field label="Parça adı"><input value={f.parcaadi} onChange={e => setF({ ...f, parcaadi: e.target.value })} placeholder="Ör. Backcover, STD" /></Field>
         <Field label="Rota"><select value={rota} onChange={e => setRota(e.target.value)}>{rotas.map(r => <option key={r.k3_rotaid} value={r.k3_rotaid}>{r.k3_ad}</option>)}</select></Field>
         <Field label="Planlanan başlangıç"><input type="date" value={f.plabas} onChange={e => setF({ ...f, plabas: e.target.value })} /></Field>
@@ -191,7 +192,9 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const me = useMe();
   const { busy, run } = useAction();
   const [d, setD] = useState<Awaited<ReturnType<typeof loadWorkOrder>> & { sip?: Rec; sk?: Rec; urun: Rec[]; ist: Map<string, Rec>; lots: Map<string, Rec> } | null>(null);
+  const u = useUser(), admin = useAdmin(u);
   const [g2, setG2] = useState<G2State>({});
+  const [g2Bak, setG2Bak] = useState(false); // Kaydet'ten sonra boş kanıtlar kırmızı
   const [hold, setHold] = useState('');
   const [res, setRes] = useState<Record<string, number>>({});
   const [not, setNot] = useState('');
@@ -212,11 +215,11 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
     if (!w.ie.k3_bomkontrol) return;
     try {
       const v = await isemriIhtiyaci(w.ie, byId); setMzl(v); setMzErr('');
-      if (!w.ie.k3_g2onay && v.kopya.length) { // kanıt önerisi; "Tamam" kararını kişi verir
-        const lotNo = [...new Set(v.satirlar.flatMap(s => s.lotlar))].join(', ');
+      if (!w.ie.k3_g2onay && !w.ie.k3_g2onaylayan && !w.ie.k3_g2kaliteonaylayan && v.kopya.length) { // 4: BOM önerisi · 7: stok ve lot kayıtlarından otomatik
+        const mk = malzemeKaniti(v.satirlar, v.stokLotlari, { bugun: today(), bitis: w.ie.k3_plabit ?? undefined, ad: z => byId.get(z)?.k3_ad ?? '', tarih: fmtDate });
         setG2(g => { const oner = (n: number, k: string) => (k && !g[n]?.k?.trim() ? { [n]: { d: g[n]?.d ?? ('B' as const), k } } : {}); 
           const ad = bomAdi(v.bomlar[0]), eskiAd = /^BOM-\S+ v\d+$/.test(g[4]?.k?.trim() ?? '') && g[4].k.trim() !== ad; // yalnız önceki öneriyse yenile
-          return { ...g, ...oner(4, ad), ...(eskiAd ? { 4: { ...g[4], k: ad } } as G2State : {}), ...oner(7, lotNo) }; });
+          return { ...g, ...oner(4, ad), ...(eskiAd ? { 4: { ...g[4], k: ad } } as G2State : {}), ...(v.satirlar.length && (!g[7]?.k?.trim() || g[7].oto === g[7].k) ? { 7: { ...mk, oto: mk.k } } as G2State : {}) }; });
       }
     } catch (e) { setMzl(null); setMzErr((e as Error).message); }
   }, [id, byId]);
@@ -228,7 +231,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const applicable = ops.filter(o => o.k3_durum !== C(4));
   const done = applicable.filter(o => o.k3_durum === C(3)).length;
   const allDone = applicable.length > 0 && done === applicable.length;
-  const setItem = (n: number, p: Partial<{ d: 'T' | 'B' | 'UD'; k: string }>) => setG2({ ...g2, [n]: Object.assign({ d: 'B' as const, k: '' }, g2[n], p) });
+  const setItem = (n: number, p: Partial<{ d: 'T' | 'B' | 'UD'; k: string }>) => setG2({ ...g2, [n]: Object.assign({ d: 'B' as const, k: '' }, g2[n], p, { oto: undefined }) });
   const missing = g2Missing(g2);
   const ilkOnay = !ie.k3_g2onay && (ie.k3_g2onaylayan || ie.k3_g2kaliteonaylayan); // liste ikinci onaya kadar kilitli
   const eksikMz = (mzl?.satirlar ?? []).filter(s => s.ayrilan + s.stok < s.miktar).map(s => s.malzeme);
@@ -283,10 +286,11 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
           <p className="muted small">Her satır için "Tamam" ise kanıt no, "UD" ise gerekçe yazın. "Bekliyor" kalan satır G2'yi bloke eder. G1: {sip?.k3_g1onay ? <Badge text="Verildi" tone="green" /> : <Badge text="Bekliyor" tone="red" />}</p>
           <div className="g2">
             {G2_ITEMS.map(i => (
-              <div key={i.n} className="g2-row">
-                <div><b>{i.n}. {i.t}</b><span className="muted small">{i.ref}</span></div>
+              <div key={i.n} className="g2-row" data-alan={`madde ${i.n}`}>
+                <div><b>{i.n}. {i.t}</b><span className="muted small">{i.ref}{g2[i.n]?.oto ? ' · stok ve lot kayıtlarından otomatik dolduruldu, değiştirebilirsiniz' : ''}</span></div>
                 <div className="chips">{(['T', 'B', 'UD'] as const).map(x => <button key={x} className={(g2[i.n]?.d ?? 'B') === x ? 'on' : ''} onClick={() => setItem(i.n, { d: x })} disabled={!!ilkOnay}>{x === 'T' ? 'Tamam' : x === 'B' ? 'Bekliyor' : 'UD'}</button>)}</div>
-                <input disabled={!!ilkOnay} placeholder={g2[i.n]?.d === 'UD' ? 'Gerekçe ve yetkili' : 'Kanıt no / açıklama'} value={g2[i.n]?.k ?? ''} onChange={e => setItem(i.n, { k: e.target.value })} />
+                {i.n === 7 ? <textarea rows={3} className={g2Bak && !g2[7]?.k?.trim() ? 'bos' : ''} disabled={!!ilkOnay} placeholder={g2[7]?.d === 'UD' ? 'Gerekçe ve yetkili' : 'Kanıt no / açıklama'} value={g2[7]?.k ?? ''} onChange={e => setItem(7, { k: e.target.value })} />
+                  : <input className={g2Bak && !g2[i.n]?.k?.trim() ? 'bos' : ''} disabled={!!ilkOnay} placeholder={g2[i.n]?.d === 'UD' ? 'Gerekçe ve yetkili' : 'Kanıt no / açıklama'} value={g2[i.n]?.k ?? ''} onChange={e => setItem(i.n, { k: e.target.value })} />}
               </div>
             ))}
           </div>
@@ -294,11 +298,14 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
           {ilkOnay && <p className="small"><Badge text={ie.k3_g2onaylayan ? `Operasyon onayladı: ${ie.k3_g2onaylayan}` : `Kalite onayladı: ${ie.k3_g2kaliteonaylayan}`} tone="blue" /> {fmtDateTime(ie.k3_g2zaman ?? ie.k3_g2kalitezaman)} · {ie.k3_g2onaylayan ? 'Kalite' : 'Operasyon'} onayı bekleniyor. Liste kilitli.</p>}
           {!!mzl?.etkilenen.length && <><EtkiListesi etki={mzl.etkilenen} baslik="Bu G2 verilirse sırada önde olan şu işler eksiğe düşer" /><Field label="G2'yi öne alma gerekçesi *"><input value={g2Ger} onChange={e => setG2Ger(e.target.value)} /></Field></>}
           <div className="actions">
-            <button className="secondary" disabled={busy || !!ilkOnay} onClick={() => run(async () => { await saveG2(ie, g2); return 'Kontrol listesi kaydedildi'; })}>Kaydet</button>
-            {(['op', 'kalite'] as const).filter(r => !(r === 'op' ? ie.k3_g2onaylayan : ie.k3_g2kaliteonaylayan)).map(r => <button key={r} className="primary" disabled={busy || missing.length > 0 || !sip?.k3_g1onay || (!!mzl?.etkilenen.length && !g2Ger.trim())} onClick={() => run(async () => { const t = await approveG2(ie, r, g2, me, byId, g2Ger); setG2Ger(''); await load(); return t ? 'G2 verildi. Malzeme ayrıldı, iş emri üretime serbest.' : `${G2_ROL_AD[r]} onayı kaydedildi. Diğer onay bekleniyor.`; })}>G2 {G2_ROL_AD[r].toLocaleLowerCase('tr')} onayı ver</button>)}
+            <button className="secondary" disabled={busy || !!ilkOnay} onClick={() => run(async () => { setG2Bak(true); await saveG2(ie, g2); const bos = G2_ITEMS.filter(i => !g2[i.n]?.k?.trim()).length; return `Kontrol listesi kaydedildi${bos ? `; ${bos} kanıt / açıklama alanı boş (kırmızı)` : ''}`; })}>Kaydet</button>
+            {(['op', 'kalite'] as const).filter(r => !(r === 'op' ? ie.k3_g2onaylayan : ie.k3_g2kaliteonaylayan)).map(r => <button key={r} className="primary" disabled={busy || !sip?.k3_g1onay || (!!mzl?.etkilenen.length && !g2Ger.trim())} onClick={() => run(async () => { setG2Bak(true); const t = await approveG2(ie, r, g2, me, byId, g2Ger); setG2Ger(''); await load(); return t ? 'G2 verildi. Malzeme ayrıldı, iş emri üretime serbest.' : `${G2_ROL_AD[r]} onayı kaydedildi. Diğer onay bekleniyor.`; })}>G2 {G2_ROL_AD[r].toLocaleLowerCase('tr')} onayı ver</button>)}
             {ilkOnay && <button className="link" disabled={busy} onClick={() => run(async () => { await g2IlkOnayGeri(id, me); await load(); return 'İlk onay geri alındı'; })}>Onayı geri al</button>}
             {missing.length > 0 && <span className="muted small">Eksik: {missing.map(x => x.n).join(', ')}</span>}
           </div>
+          <AdminOnay admin={admin} busy={busy} ne="Bekleyen G2 onayları geçilir ve malzeme ayrılır. Eksik madde ve yetersiz stok yine engeller." onGec={ger => run(async () => {
+            setG2Bak(true); const not = await adminNotu(u, ger, 'G2 onayları beklenmeden geçildi');
+            await approveG2(ie, ie.k3_g2onaylayan ? 'kalite' : 'op', g2, me, byId, g2Ger, not); setG2Ger(''); await load(); return 'G2 verildi. Malzeme ayrıldı, iş emri üretime serbest.'; })} />
         </section>
       ) : <p className="muted small">G2 üretime izin: {ie.k3_g2kaliteonaylayan ? `operasyon ${ie.k3_g2onaylayan} (${fmtDateTime(ie.k3_g2zaman)}), kalite ${ie.k3_g2kaliteonaylayan} (${fmtDateTime(ie.k3_g2kalitezaman)})` : `${ie.k3_g2onaylayan} · ${fmtDateTime(ie.k3_g2zaman)}`}</p>}
 

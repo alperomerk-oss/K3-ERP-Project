@@ -30,7 +30,7 @@ export async function loadStok(malzemeIds: string[], byId: Map<string, Rec>): Pr
   const gelecek = new Map<string, number>(), yol: Yol[] = [];
   if (!malzemeIds.length) return { lotlar: [], gelecek, yol };
   const [hm, hr, sak, satk] = await Promise.all([
-    listByIds(SET.hmlot, '_k3_malzeme_value', malzemeIds, { select: ['k3_hmlotid', 'k3_hmlotno', '_k3_malzeme_value', 'k3_kalitedurumu', 'k3_skt', 'k3_outtimedakika', 'k3_kabulzamani', 'createdon'] }),
+    listByIds(SET.hmlot, '_k3_malzeme_value', malzemeIds, { select: ['k3_hmlotid', 'k3_hmlotno', '_k3_malzeme_value', 'k3_kalitedurumu', 'k3_skt', 'k3_outtimedakika', 'k3_kabulzamani', 'k3_cocref', 'createdon'] }),
     listByIds(SET.hmhareket, HAREKET_MALZEME, malzemeIds, { select: ['_k3_hmlot_value', 'k3_miktar'] }),
     listByIds(SET.satinalmakalemi, '_k3_malzeme_value', malzemeIds, { select: ['_k3_satinalma_value', '_k3_malzeme_value', 'k3_miktar', 'k3_teslimalinan', 'k3_kapananmiktar', 'k3_termin'] }),
     listByIds(SET.satkalemi, '_k3_malzeme_value', malzemeIds, { select: ['_k3_sat_value', '_k3_malzeme_value', 'k3_miktar', 'k3_saedilen'] }),
@@ -50,7 +50,7 @@ export async function loadStok(malzemeIds: string[], byId: Map<string, Rec>): Pr
   const lotlar = hm.map((h): Lot => {
     const mz = ref(h, 'k3_malzeme')!;
     return { id: h.k3_hmlotid, no: h.k3_hmlotno, malzeme: mz, durum: durumOf(h.k3_kalitedurumu), skt: h.k3_skt ?? undefined, outDk: h.k3_outtimedakika ?? 0,
-      limitDk: Math.round((byId.get(mz)?.k3_outtimelimitsaat ?? 0) * 60), kabul: h.k3_kabulzamani ?? h.createdon ?? '', stok: yuvarla(stok.get(h.k3_hmlotid) ?? 0) };
+      limitDk: Math.round((byId.get(mz)?.k3_outtimelimitsaat ?? 0) * 60), kabul: h.k3_kabulzamani ?? h.createdon ?? '', stok: yuvarla(stok.get(h.k3_hmlotid) ?? 0), coc: h.k3_cocref ?? undefined };
   });
   return { lotlar, gelecek, yol };
 }

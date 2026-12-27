@@ -1,10 +1,11 @@
 // Final inspection (FR-QMS-007): one record per work order, characteristics × product IDs, visual checklist.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { C, fmtDate, fmtDateTime, fmtNum, FQC_DURUM, FQC_SONUC, label, list, OLCUM_SONUC, ref, SET, today, update, URUN_DURUM, type Rec } from './data';
-import { Badge, Field, Picker, useAction, useMasters, useMe, Yukleniyor } from './ui';
+import { AdminOnay, Badge, Field, Picker, useAction, useMasters, useMe, Yukleniyor } from './ui';
+import { adminNotu, useAdmin, useUser } from './onay';
 import { useNav } from './App';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
-import { addChar, approveFqc, completeFqc, fqcChecklist, fqcListe, fqcPrecheck, fqcResults, loadFqc, saveValue, shipApproveFqc, startFqc, type CheckAns, type Char } from './kalite';
+import { addChar, approveFqc, completeFqc, fqcAdmin, fqcChecklist, fqcListe, fqcPrecheck, fqcResults, loadFqc, saveValue, shipApproveFqc, startFqc, type CheckAns, type Char } from './kalite';
 import { PrintArea } from './Labels';
 
 const fqcTone = (r: Rec): Tone => (r.k3_durum === C(0) ? 'amber' : r.k3_durum === C(2) ? 'grey' : r.k3_sonuc !== C(0) ? 'red' : r.k3_onaylayan ? 'green' : 'blue');
@@ -99,6 +100,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const go = useNav();
   const me = useMe();
   const { byId } = useMasters();
+  const u = useUser(), admin = useAdmin(u);
   const { busy, run } = useAction();
   const [d, setD] = useState<D | null>(null);
   const [ist, setIst] = useState<Rec[]>([]);
@@ -117,7 +119,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const res = fqcResults(d);
   const chk = fqcChecklist(d);
   const li = fqcListe(d.m);
-  const u = d.urun.find(x => x.k3_urunid === cur);
+  const urunSec = d.urun.find(x => x.k3_urunid === cur);
   const val = (def: Rec) => d.vals.find(v => ref(v, 'k3_urun') === cur && v.k3_ad === def.k3_ad);
   const setAns = (k: string, p: CheckAns) => run(async () => {
     const next = { v: 2, items: { ...li.items, [k]: { ...(li.items[k] ?? {}), ...p } } };
@@ -162,8 +164,8 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
         </table></div>
       </section>
 
-      {u && <section className="card">
-        <h2>Boyutsal ve görsel muayene · {u.k3_urunkodu}</h2>
+      {urunSec && <section className="card">
+        <h2>Boyutsal ve görsel muayene · {urunSec.k3_urunkodu}</h2>
         <div className="chips">{d.urun.map(x => <button key={x.k3_urunid} className={x.k3_urunid === cur ? 'on' : ''} onClick={() => setCur(x.k3_urunid)}>{x.k3_urunkodu}</button>)}</div>
         {!d.defs.length && <p className="warn small">Karakteristik tanımlı değil. Aşağıdan kontrol planındaki ölçüleri ekleyin.</p>}
         {d.defs.length > 0 && <div className="table-wrap"><table className="fit">
@@ -177,7 +179,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
                 <td data-l="Cihaz: ">{g ? <>{g.k3_kod}{g.k3_kalibrasyonbitis && g.k3_kalibrasyonbitis < today() && <div className="warn small">kalibrasyon geçmiş</div>}</> : '—'}</td>
                 <td data-l="Ölçülen: ">{!open ? (nitel ? v?.k3_niteliksel : fmtNum(v?.k3_olcum, 4)) || '—' : nitel
                   ? <div className="chips"><button className={v?.k3_niteliksel === 'OK' ? 'on' : ''} disabled={busy} onClick={() => save(def, 'OK')}>OK</button><button className={v?.k3_niteliksel === 'NOK' ? 'on' : ''} disabled={busy} onClick={() => save(def, 'NOK')}>NOK</button></div>
-                  : <input className="num" inputMode="decimal" defaultValue={v?.k3_olcum ?? ''} disabled={busy} onBlur={e => { if (e.target.value !== String(v?.k3_olcum ?? '')) save(def, e.target.value); }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />}</td>
+                  : <input className="num" data-nokta inputMode="decimal" defaultValue={v?.k3_olcum ?? ''} disabled={busy} onBlur={e => { if (e.target.value !== String(v?.k3_olcum ?? '')) save(def, e.target.value); }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />}</td>
                 <td data-l="Sonuç: ">{v?.k3_sonuc != null ? <Badge text={label(OLCUM_SONUC, v.k3_sonuc)} tone={v.k3_sonuc === C(0) ? 'green' : 'red'} /> : <span className="muted">—</span>}</td>
               </tr>);
           })}</tbody>
@@ -194,8 +196,8 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
         </div>
         <label className="check"><input type="checkbox" checked={c.nitel} onChange={e => setC({ ...c, nitel: e.target.checked })} /> Niteliksel (OK / NOK)</label>
         {!c.nitel && <div className="grid3">
-          <Field label="Nominal"><input inputMode="decimal" value={c.nominal} onChange={e => setC({ ...c, nominal: e.target.value })} /></Field>
-          <Field label="Alt / üst sınır"><div className="grid2"><input inputMode="decimal" placeholder="alt" value={c.alt} onChange={e => setC({ ...c, alt: e.target.value })} /><input inputMode="decimal" placeholder="üst" value={c.ust} onChange={e => setC({ ...c, ust: e.target.value })} /></div></Field>
+          <Field label="Nominal"><input data-nokta inputMode="decimal" value={c.nominal} onChange={e => setC({ ...c, nominal: e.target.value })} /></Field>
+          <Field label="Alt / üst sınır"><div className="grid2"><input data-nokta inputMode="decimal" placeholder="alt" value={c.alt} onChange={e => setC({ ...c, alt: e.target.value })} /><input data-nokta inputMode="decimal" placeholder="üst" value={c.ust} onChange={e => setC({ ...c, ust: e.target.value })} /></div></Field>
           <Field label="Birim"><input value={c.birim} onChange={e => setC({ ...c, birim: e.target.value })} /></Field>
         </div>}
         <label className="check"><input type="checkbox" checked={c.kritik} onChange={e => setC({ ...c, kritik: e.target.checked })} /> Kritik ürün karakteristiği (KUK — %100 ölçülür)</label>
@@ -242,6 +244,8 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
           <button className="primary" disabled={busy} onClick={() => act(() => approveFqc(d.m, ap, me), d.m.k3_sonuc === C(0) ? 'Kalite onayı verildi (serbest bırakma imzası)' : 'Red kararı onaylandı')}>{d.m.k3_sonuc === C(0) ? 'Kalite onayı ver (serbest bırak)' : 'Red kararını onayla'}</button>
         </>}
         {d.m.k3_onaylayan && !d.m.k3_sevkonay && d.m.k3_sonuc === C(0) && <button className="secondary" disabled={busy} onClick={() => act(() => shipApproveFqc(d.m, me), 'Sevkiyat onayı verildi')}>Lojistik / sevkiyat onayı ver</button>}
+        {(!d.m.k3_onaylayan || (!d.m.k3_sevkonay && d.m.k3_sonuc === C(0))) && <AdminOnay admin={admin} busy={busy} ne={d.m.k3_sonuc === C(0) ? 'Bekleyen kalite ve sevkiyat onayları geçilir. Değişiklik kontrolü yine dolu olmalı.' : 'Red kararı onaylanır.'} onGec={g => act(async () => {
+          await fqcAdmin(d.m, ap, me, await adminNotu(u, g, 'FQC kalite / sevkiyat onayı beklenmeden geçildi')); }, 'Onaylar admin olarak verildi')} />}
         <p className="muted small">{d.m.k3_sonuc === C(0) ? 'CoC (FR-QMS-013) bu onaydan sonra düzenlenir; açık NCR olan lot için CoC düzenlenmez (QP-QUA-003 §9).' : 'Red: ürünler serbest bırakılmaz ve sevk edilemez; uygunsuz ürünler açılan NCR üzerinden MRB kararına gider.'}</p>
       </section>}
       {d.m.k3_notlar && <p className="muted small pre">{d.m.k3_notlar}</p>}

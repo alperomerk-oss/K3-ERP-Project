@@ -1,17 +1,16 @@
 // Ortak onay katmanı: onay matrisi (k3_onaymatrisi) → belge başına onay zinciri (JSON, belgede saklanır).
-// Rol bazlı yetkinin ilk adımı: onaylayan, matriste o seviyeye yazılmış kişiyle (ad veya e-posta/kullanıcı) eşleşmeli.
+// Zincirin saf kuralları zincir.ts'de. Onaylayan, matriste o seviyeye yazılmış kişiyle (ad veya e-posta/kullanıcı) eşleşmeli.
 // Hazırlayan kendi belgesini onaylayamaz; o seviyede başka onaylayıcı yoksa onaylar ama geçmişe UYARI düşer.
 import { useEffect, useState } from 'react';
 import { getContext } from '@microsoft/power-apps/app';
 import { C, list, ONAY_KOSUL, SET, type Rec } from './data';
+import { adimlariKur, adminGec, approveStep, current, isMe, onaylayanlarOku, type Adim, type Kullanici, type OnaySonuc } from './zincir';
+export { approveStep, check, current, done, type Adim, type Kullanici } from './zincir';
 
-export const BT = { teklif: C(0), sat: C(1), sa: C(2), musteri: C(3), isemri: C(4), bom: C(5) };
+export const BT = { teklif: C(0), sat: C(1), sa: C(2), musteri: C(3), isemri: C(4), bom: C(5), admin: C(6) };
 export const KOSUL = { herzaman: C(0), tutar: C(1), yeni: C(2), kritik: C(3), acil: C(4) };
 
-export type Aday = { ad: string; eposta: string };
-export type Adim = { seviye: number; rol: string; adaylar: Aday[]; kosullar: string[]; onaylayan?: string; zaman?: string; uyari?: string };
 export type Baglam = { tutarTL?: number | null; yeni?: boolean; kritik?: boolean; acil?: boolean };
-export type Kullanici = { name: string; upn: string };
 
 // ---------------------------------------------------------------- kullanıcı ve uygulama linki
 let ctxPromise: ReturnType<typeof getContext> | null = null;
@@ -60,53 +59,41 @@ export function applies(r: Rec, b: Baglam): boolean {
     default: return true;
   }
 }
+/** Kuralın onaylayanları, onay sırasıyla. */
+export const onaylayanlar = (r: Rec) => onaylayanlarOku(r.k3_onaylayanlar, r.k3_onaylayanad, r.k3_onaylayaneposta);
+/** Uygulanan kurallardan zincir: önce kural sırası (k3_seviye), kural içinde yazılan kişi sırası. */
 export function buildChain(rules: Rec[], b: Baglam): Adim[] {
-  const by = new Map<number, Adim>();
-  for (const r of rules.filter(r => applies(r, b))) {
-    const s = r.k3_seviye ?? 1;
-    const a: Adim = by.get(s) ?? { seviye: s, rol: '', adaylar: [], kosullar: [] };
-    if (r.k3_rol && !a.rol.split(' / ').includes(r.k3_rol)) a.rol = [a.rol, r.k3_rol].filter(Boolean).join(' / ');
-    if (r.k3_onaylayanad || r.k3_onaylayaneposta) a.adaylar.push({ ad: r.k3_onaylayanad ?? '', eposta: r.k3_onaylayaneposta ?? '' });
+  const chain = adimlariKur(rules.filter(r => applies(r, b)).map(r => {
     const k = ONAY_KOSUL[(r.k3_kosul ?? KOSUL.herzaman) - C(0)];
-    const kt = r.k3_kosul === KOSUL.tutar ? `${k.replace(' üstü', '')} > ${(r.k3_esik ?? 0).toLocaleString('tr-TR')} TL` : k;
-    if (!a.kosullar.includes(kt)) a.kosullar.push(kt);
-    by.set(s, a);
-  }
-  const chain = [...by.values()].sort((x, y) => x.seviye - y.seviye);
+    return { sira: r.k3_seviye ?? 1, rol: r.k3_rol ?? '', onaylayanlar: onaylayanlar(r), kosul: r.k3_kosul === KOSUL.tutar ? `${k.replace(' üstü', '')} > ${(r.k3_esik ?? 0).toLocaleString('tr-TR')} TL` : k };
+  }));
   return chain.length ? chain : [{ seviye: 1, rol: 'Onaylayan', adaylar: [], kosullar: ['Onay matrisinde kural tanımlı değil'] }];
 }
 export const parseChain = (s?: string): Adim[] => { try { return s ? JSON.parse(s) : []; } catch { return []; } };
-export const current = (chain: Adim[]) => chain.find(a => !a.onaylayan);
-export const done = (chain: Adim[]) => chain.length > 0 && chain.every(a => a.onaylayan);
 
-const norm = (s: string) => s.trim().toLocaleLowerCase('tr');
-const isMe = (a: Aday, u: Kullanici) => (!!a.eposta && !!u.upn && norm(a.eposta) === norm(u.upn)) || (!!a.ad && norm(a.ad) === norm(u.name));
-const sameName = (x?: string, y?: string) => !!x && !!y && norm(x) === norm(y);
-
-/** Bu kullanıcı zincirdeki sıradaki adımı onaylayabilir mi? err: engel, warn: geçmişe yazılacak uyarı. */
-export function check(chain: Adim[], u: Kullanici, hazirlayan?: string): { err?: string; warn?: string } {
-  const a = current(chain);
-  if (!a) return { err: 'Onay zinciri zaten tamamlandı.' };
-  if (!u.name) return { err: 'Kullanıcı bilgisi okunamadı; sayfayı yenileyin.' };
-  const warns: string[] = [];
-  if (a.adaylar.length && !a.adaylar.some(x => isMe(x, u)))
-    return { err: `Seviye ${a.seviye} (${a.rol}) onayı yalnız şu kişilerde: ${a.adaylar.map(x => x.ad || x.eposta).join(', ')}.` };
-  if (sameName(hazirlayan, u.name)) {
-    const others = a.adaylar.filter(x => !isMe(x, u));
-    if (others.length) return { err: `Hazırlayan kendi belgesini onaylayamaz. Bu seviyeyi onaylayabilecek: ${others.map(x => x.ad || x.eposta).join(', ')}.` };
-    warns.push('UYARI: hazırlayan ile onaylayan aynı kişi (bu seviyede başka onaylayıcı tanımlı değil).');
-  }
-  if (!a.adaylar.length) warns.push(`UYARI: onay matrisinde seviye ${a.seviye} için kişi tanımlı değil.`);
-  if (chain.some(x => x.onaylayan && sameName(x.onaylayan, u.name))) warns.push('UYARI: aynı kişi birden fazla seviyeyi onayladı.');
-  return { warn: warns.join(' ') || undefined };
+// ---------------------------------------------------------------- admin
+/** Admin kişileri onay matrisindeki "Admin" kurallarından okunur. Kural yoksa kimse admin değildir. */
+export const adminler = async () => (await loadRules(BT.admin)).flatMap(onaylayanlar);
+/** Bu kullanıcı admin mi? Ekran yalnız düğmeyi göstermek için kullanır; yetki işlem anında `adminMi` ile yeniden denetlenir. */
+export function useAdmin(u: Kullanici): boolean {
+  const [a, setA] = useState(false);
+  useEffect(() => { if (u.name) adminler().then(xs => setA(xs.some(x => isMe(x, u)))).catch(() => setA(false)); }, [u]);
+  return a;
 }
-/** Sıradaki adımı onaylar; yeni zinciri ve uyarıyı döndürür. */
-export function approveStep(chain: Adim[], u: Kullanici, hazirlayan?: string): { chain: Adim[]; seviye: number; warn?: string; tamam: boolean } {
-  const c = check(chain, u, hazirlayan);
-  if (c.err) throw new Error(c.err);
-  const a = current(chain)!;
-  const next = chain.map(x => (x === a ? { ...x, onaylayan: u.name, zaman: new Date().toISOString(), uyari: c.warn } : x));
-  return { chain: next, seviye: a.seviye, warn: c.warn, tamam: done(next) };
+async function adminMi(u: Kullanici, gerekce: string) {
+  if (!gerekce.trim()) throw new Error('Admin gerekçesi zorunlu.');
+  if (!(await adminler()).some(x => isMe(x, u))) throw new Error('Bu işlem yalnız onay matrisinde "Admin" olarak tanımlı kişilerde.');
+}
+/** Kişi onayı isteyen, matrisi kullanmayan adımlar için (G1, G2, FAI, FQC, sevkiyat): yetkiyi denetler, geçmişe yazılacak cümleyi döndürür. */
+export async function adminNotu(u: Kullanici, gerekce: string, ne: string): Promise<string> {
+  await adminMi(u, gerekce);
+  return `ADMİN onayı: ${ne}. Gerekçe: ${gerekce.trim()}.`;
+}
+/** Belge onayı: `gerekce` verilmişse admin bekleyen bütün seviyeleri geçer, verilmemişse sıradaki seviye onaylanır. */
+export async function onayla(chain: Adim[], u: Kullanici, hazirlayan?: string, gerekce?: string): Promise<OnaySonuc> {
+  if (gerekce == null) return approveStep(chain, u, hazirlayan);
+  await adminMi(u, gerekce);
+  return adminGec(chain, u, gerekce);
 }
 /** Sıradaki adımın e-posta adresleri (bildirim için). */
 export const nextMails = (chain: Adim[]) => (current(chain)?.adaylar ?? []).map(a => a.eposta).filter(e => MAIL_RE.test(e));

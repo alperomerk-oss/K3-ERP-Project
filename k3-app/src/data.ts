@@ -94,7 +94,9 @@ export const SIPARIS_DURUM = ['Gözden geçirmede', 'Kabul edildi (G1)', 'Üreti
 /** QP-MFG-001 §3: başlangıç tarihleri eşitse malzeme sırasını belirler. Boşsa P3 sayılır. */
 export const ONCELIK = ['P1 — Hat duruşu riski', 'P2 — Teslim 5 iş günü içinde', 'P3 — Normal', 'P4 — Ar-Ge'];
 export const AYIRMA_DURUM = ['Aktif', 'Kullanıldı', 'Serbest bırakıldı', 'Aktarıldı'];
-export const PARA = ['TRY', 'EUR', 'USD'];
+export { PARA } from './para';
+/** Ödeme şartı seçenekleri; kayıtta metin olarak durur. Eski serbest metinler listede ayrıca gösterilir (ui.tsx OdemeSarti). */
+export const ODEME_SARTI = ['Peşin', '15 gün', '30 gün', '45 gün', '60 gün', '90 gün', '120 gün'];
 export const SA_DURUM = ['Taslak', 'Gönderildi', 'Teyit alındı', 'Kısmi teslim', 'Tamamlandı', 'İptal', 'Onay bekliyor', 'Onaylandı'];
 export const ESLESME = ['Teyit eksik', 'Uygun', 'Uyumsuz'];
 export const BIRIM = ['m²', 'kg', 'adet', 'm', 'L', 'g'];
@@ -151,11 +153,11 @@ export const GB_TUR = ['CoC — Uygunluk belgesi', 'SDS / MSDS — Güvenlik bil
 export const GB_KISA = ['CoC', 'SDS', 'CoA'];
 export const GB_DURUM = ['Doldurulacak', 'Doğrulandı', 'Uygun değil'];
 /** Müşteri ana verisi (schema11.js; QP-SAL-001 §7.2, §11) */
-export const MUSTERI_DURUM = ['Taslak', 'Üst yönetim onayı bekliyor', 'Onaylı', 'Pasif'];
+export const MUSTERI_DURUM = ['Taslak', 'Üst yönetim onayı bekliyor', 'Aktif', 'Pasif']; // Dataverse'teki etiketi "Onaylı"; müşteri açılışında onay kalktı
 export const SEKTOR = ['Savunma', 'Havacılık', 'Sanayi', 'Diğer'];
 export const INCOTERMS = ['EXW', 'FCA', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP', 'FAS', 'FOB', 'CFR', 'CIF'];
 /** Onay matrisi, teklif gönderimi, SAT (schema10.js; QP-PUR-002 §6–§8) */
-export const BELGE_TIPI = ['Teklif', 'Satın alma talebi (SAT)', 'Satın alma siparişi (SA)', 'Müşteri', 'İş emri', 'Malzeme listesi (BOM)'];
+export const BELGE_TIPI = ['Teklif', 'Satın alma talebi (SAT)', 'Satın alma siparişi (SA)', 'Müşteri', 'İş emri', 'Malzeme listesi (BOM)', 'Admin (tüm onaylar)'];
 /** Parça BOM'u (schema12.js; QP-MFG-004 §7) */
 export const BOM_DURUM = ['Taslak', 'Onay bekliyor', 'Yürürlükte', 'Arşiv', 'İptal'];
 export const ONAY_KOSUL = ['Her zaman', 'Tutar eşiği (TL) üstü', 'Yeni müşteri / OTL dışı tedarikçi', 'Kritik / güvenlik kritik malzeme', 'Acil alım'];
@@ -166,5 +168,6 @@ export const SAT_KAYNAK = ['Müşteri siparişi', 'İş emri', 'Stok seviyesi', 
 export const SA_DURUM_SIRA = [0, 6, 7, 1, 2, 3, 4, 5].map(C);
 export const label = (arr: string[], v?: number) => (v == null ? '' : arr[v - 313000000] ?? '');
 export async function remove(set: SetName, id: string): Promise<void> {
-  await client.deleteRecordAsync(set, id);
+  const r = await client.deleteRecordAsync(set, id) as { success: boolean; error?: unknown } | undefined;
+  if (r?.success === false) unwrap({ ...r, data: undefined }, `${set} silinemedi`);
 }

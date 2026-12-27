@@ -1,7 +1,8 @@
 // FAI (AS9100 8.5.1.3 / AS9102): Form 1 part, Form 2 materials & special processes, Form 3 characteristics; G3 gate.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { C, get, FAI_DURUM, FAI_NEDEN, FAI_NEDEN_FORM, FAI_SONUC, FAI_TUR, fmtDate, fmtDateTime, fmtNum, CEVRIM_SONUC, label, list, ref, SET, today, update, type Rec } from './data';
-import { Badge, Choice, Field, Picker, useAction, useMasters, useMe, Yukleniyor } from './ui';
+import { AdminOnay, Badge, Choice, Field, Picker, useAction, useMasters, useMe, Yukleniyor } from './ui';
+import { adminNotu, useAdmin, useUser } from './onay';
 import { useNav } from './App';
 import { PrintArea } from './Labels';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
@@ -117,6 +118,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const { byId } = useMasters();
   const go = useNav();
   const me = useMe();
+  const u = useUser(), admin = useAdmin(u);
   const { busy, run } = useAction();
   const [d, setD] = useState<Awaited<ReturnType<typeof loadFai>> | null>(null);
   const [ist, setIst] = useState<Rec[]>([]);
@@ -174,7 +176,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
               <td data-l="Tolerans: ">{nitel ? 'OK / NOK' : `${fmtNum(x.k3_nominal, 4)} (${x.k3_alt != null ? fmtNum(x.k3_alt, 4) : '—'} … ${x.k3_ust != null ? fmtNum(x.k3_ust, 4) : '—'}) ${x.k3_birim ?? ''}`}</td>
               <td data-l="Ölçüm: ">{!edit ? (nitel ? x.k3_niteliksel : fmtNum(x.k3_olcum, 4)) || '—' : nitel
                 ? <div className="chips"><button className={x.k3_niteliksel === 'OK' ? 'on' : ''} disabled={busy} onClick={() => act(() => saveValue(x, undefined, [], 'OK', im), '')}>OK</button><button className={x.k3_niteliksel === 'NOK' ? 'on' : ''} disabled={busy} onClick={() => act(() => saveValue(x, undefined, [], 'NOK', im), '')}>NOK</button></div>
-                : <input className="num" inputMode="decimal" defaultValue={x.k3_olcum ?? ''} disabled={busy} onBlur={e => { if (e.target.value !== String(x.k3_olcum ?? '')) act(() => saveValue(x, undefined, [], e.target.value, im), ''); }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />}</td>
+                : <input className="num" data-nokta inputMode="decimal" defaultValue={x.k3_olcum ?? ''} disabled={busy} onBlur={e => { if (e.target.value !== String(x.k3_olcum ?? '')) act(() => saveValue(x, undefined, [], e.target.value, im), ''); }} onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />}</td>
               <td data-l="Uygun mu: ">{x.k3_sonuc != null ? <Badge text={x.k3_sonuc === C(0) ? 'Evet' : 'Hayır'} tone={x.k3_sonuc === C(0) ? 'green' : 'red'} /> : '—'}</td>
               <td data-l="Alet: ">{g ? <>{g.k3_kod}{g.k3_kalibrasyonbitis && g.k3_kalibrasyonbitis < today() && <div className="warn small">kalibrasyon geçmiş</div>}</> : '—'}</td>
               <td data-l="Not: ">{edit ? <input defaultValue={x.k3_aciklama ?? ''} onBlur={e => e.target.value !== (x.k3_aciklama ?? '') && act(() => update(SET.olcum, x.k3_olcumid, { k3_aciklama: e.target.value.trim() || null }), '')} /> : <span className="small">{x.k3_aciklama}</span>}</td>
@@ -189,8 +191,8 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
           </div>
           <label className="check"><input type="checkbox" checked={c.nitel} onChange={e => setC({ ...c, nitel: e.target.checked })} /> Niteliksel (not, işaretleme, görsel)</label>
           {!c.nitel && <div className="grid3">
-            <Field label="Nominal"><input inputMode="decimal" value={c.nominal} onChange={e => setC({ ...c, nominal: e.target.value })} /></Field>
-            <Field label="Alt / üst sınır"><div className="grid2"><input inputMode="decimal" placeholder="alt" value={c.alt} onChange={e => setC({ ...c, alt: e.target.value })} /><input inputMode="decimal" placeholder="üst" value={c.ust} onChange={e => setC({ ...c, ust: e.target.value })} /></div></Field>
+            <Field label="Nominal"><input data-nokta inputMode="decimal" value={c.nominal} onChange={e => setC({ ...c, nominal: e.target.value })} /></Field>
+            <Field label="Alt / üst sınır"><div className="grid2"><input data-nokta inputMode="decimal" placeholder="alt" value={c.alt} onChange={e => setC({ ...c, alt: e.target.value })} /><input data-nokta inputMode="decimal" placeholder="üst" value={c.ust} onChange={e => setC({ ...c, ust: e.target.value })} /></div></Field>
             <Field label="Birim"><input value={c.birim} onChange={e => setC({ ...c, birim: e.target.value })} /></Field>
           </div>}
           <div className="grid2">
@@ -265,6 +267,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
             <button className="secondary" disabled={busy || iss.bad.length > 0} onClick={() => act(() => decideFai(f, defs, { karar: 'kosullu', musteri: dec.musteri, not: dec.not }, me), 'Koşullu onay verildi; takip gerekli')}>Koşullu onay</button>
             <button className="secondary" disabled={busy} onClick={() => act(() => decideFai(f, defs, { karar: 'red', musteri: false, not: dec.not }, me), 'FAI reddedildi; NCR açıldı')}>FAI reddedildi</button>
           </div>
+          {!iss.bad.length && <AdminOnay admin={admin} busy={busy} ne="Kalite onayı verilir; hazırlayan ve üretim müdürü imzası şartı geçilir. Müşteri onayı işaretliyse yine beklenir." onGec={g => act(async () => decideFai(f, defs, { karar: 'onay', musteri: dec.musteri, not: dec.not }, `${me} (admin)`, await adminNotu(u, g, 'FAI kalite onayı')), dec.musteri ? 'Kalite onayı verildi; müşteri onayı bekleniyor' : 'FAI onaylandı: seri üretime geçilebilir (G3).')} />}
         </>}
         {f.k3_durum === C(2) && <>
           <Field label="Müşteri onay referansı"><input value={dec.mref} onChange={e => setDec({ ...dec, mref: e.target.value })} /></Field>

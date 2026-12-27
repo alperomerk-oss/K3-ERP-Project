@@ -1,7 +1,7 @@
 // SCAR — tedarikçi düzeltici faaliyet talebi (FR-QMS-002-F04; QP-QMS-004 7.4, AS9100 8.4.1): list, open, workflow, print.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ASL, C, ETKINLIK, fmtDate, fmtDateTime, get, label, list, ref, SCAR_DURUM, SCAR_KATEGORI, SET, type Rec } from './data';
-import { Badge, Choice, Field, useAction, useMasters, useMe, Yukleniyor } from './ui';
+import { Ara, Badge, Choice, Field, kodluSecenek, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { PrintArea } from './Labels';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
@@ -122,7 +122,7 @@ function NewScar({ pre, onDone }: { pre?: string; onDone: (id?: string) => void 
       <p className="muted small">FR-QMS-002-F04 · SCAR no ve tarih otomatik atanır.{src.ncr ? ` Kaynak: ${src.ncr.k3_ncrno}.` : ''}{src.capa ? ` CAPA: ${src.capa.k3_capano}.` : ''}</p>
       <section className="card">
         <h2>1 · SCAR kimlik ve tedarikçi bilgileri</h2>
-        <Field label="Tedarikçi firma"><select value={v.ted} onChange={e => setV({ ...v, ted: e.target.value, aslkod: '', iletisim: '' })}><option value="">—</option>{tedarikci.map(t => <option key={t.k3_tedarikciid} value={t.k3_tedarikciid}>{t.k3_ad}</option>)}</select></Field>
+        <Field label="Tedarikçi firma"><Ara value={v.ted} onChange={x => setV({ ...v, ted: x, aslkod: '', iletisim: '' })} secenekler={kodluSecenek(tedarikci, 'k3_tedarikciid')} /></Field>
         <div className="grid2">
           <Field label="ASL kod / sertifika no"><input value={v.aslkod} onChange={e => setV({ ...v, aslkod: e.target.value })} /></Field>
           <Field label="Tedarikçi iletişim (ad, e-posta)"><input value={v.iletisim} onChange={e => setV({ ...v, iletisim: e.target.value })} /></Field>

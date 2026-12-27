@@ -1,17 +1,18 @@
 // Müşteri ana verisi: liste, yeni kayıt, kart (Genel · Adresler · İletişim kişileri · Ticari · İlişkili kayıtlar).
-// Kurallar musterikural.ts'de. QP-SAL-001 r08 §7.2 (yeni müşteri üst yönetim onayı), QP-SAL-002 §6 (iletişim kanalları).
+// Kurallar musterikural.ts'de. Açılışta onay yoktur; yeni müşteri onayı teklif ve G1'de alınır (QP-SAL-001 §7.2). QP-SAL-002 §6 (iletişim kanalları).
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { C, fmtDate, fmtDateTime, fmtNum, INCOTERMS, label, list, MUSTERI_DURUM, NCR_DURUM, PARA, ref, SEKTOR, SET, SIPARIS_DURUM, TEKLIF_DURUM, type Rec } from './data';
-import { Badge, Choice, Field, useAction, useMasters, useMe, Yukleniyor } from './ui';
+import { C, fmtDate, fmtDateTime, INCOTERMS, label, list, MUSTERI_DURUM, NCR_DURUM, PARA, ref, SEKTOR, SET, SIPARIS_DURUM, TEKLIF_DURUM, type Rec } from './data';
+import { teklifTutari } from './teklifonaykural';
+import { Badge, Choice, Field, OdemeSarti, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
 import {
-  adoptLegacy, approve, createMusteri, D, emptyForm, emptyKisi, isLegacy, listKisiler, nextKod, readiness, recipients, reject, saveKisi, saveMusteri,
-  setKisiPassive, setPassive, submitForApproval, toForm, usable, usage, type KisiForm, type MusteriForm,
+  activate, approve, createMusteri, D, emptyForm, emptyKisi, listKisiler, nextKod, readiness, recipients, reject, saveKisi, saveMusteri,
+  setKisiPassive, setPassive, toForm, usable, usage, type KisiForm, type MusteriForm,
 } from './musterikural';
 
-const durumText = (m: Rec) => (isLegacy(m) ? 'Onay kaydı yok' : label(MUSTERI_DURUM, m.k3_durum));
-const durumTone = (m: Rec): Tone => (isLegacy(m) ? 'grey' : m.k3_durum === D.onayli ? 'green' : m.k3_durum === D.bekliyor ? 'amber' : m.k3_durum === D.pasif ? 'red' : 'blue');
+const durumText = (m: Rec) => label(MUSTERI_DURUM, m.k3_durum ?? D.onayli);
+const durumTone = (m: Rec): Tone => (m.k3_durum == null || m.k3_durum === D.onayli ? 'green' : m.k3_durum === D.bekliyor ? 'amber' : m.k3_durum === D.pasif ? 'red' : 'blue');
 
 export default function Musteri({ initialId, q }: { initialId?: string; q?: string }) {
   const fromTeklif = !!q?.includes('from=teklif');
@@ -50,8 +51,8 @@ function MusteriList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (
   for (const m of all) {
     const base = { title: `${m.k3_kod} ${m.k3_ad}`, sub: m.k3_hazirlayan ?? '', mid: label(SEKTOR, m.k3_sektor), midSub: m.k3_ulke ?? '', onClick: () => onOpen(m.k3_musteriid) };
     if (m.k3_durum === D.bekliyor) follow.push({ ...base, key: m.k3_musteriid + 'o', badge: { text: 'Üst yönetim onayı bekliyor', tone: 'amber' } });
-    else if (m.k3_durum === D.taslak) follow.push({ ...base, key: m.k3_musteriid + 't', badge: { text: 'Taslak, onaya gönderilmedi', tone: 'blue' } });
-    if (active(m) && !rcp(m).to.length && (openT(m) || openS(m) || !isLegacy(m))) follow.push({ ...base, key: m.k3_musteriid + 'e', badge: { text: 'Teklif alıcısı e-postası yok', tone: 'red' } });
+    else if (m.k3_durum === D.taslak) follow.push({ ...base, key: m.k3_musteriid + 't', badge: { text: 'Taslak, aktif edilmedi', tone: 'blue' } });
+    if (active(m) && !rcp(m).to.length && (openT(m) || openS(m) || m.k3_durum != null)) follow.push({ ...base, key: m.k3_musteriid + 'e', badge: { text: 'Teklif alıcısı e-postası yok', tone: 'red' } });
   }
   const cols: Col<Rec>[] = [
     { key: 'kod', title: 'Kod', value: r => r.k3_kod, filter: 'text', nowrap: true, render: r => <b>{r.k3_kod}</b> },
@@ -61,17 +62,17 @@ function MusteriList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (
     { key: 'is', title: 'Açık teklif / sipariş', value: r => openT(r) * 1000 + openS(r), align: 'right', render: r => <>{openT(r)} / {openS(r)}<div className="muted small">{(by.t.get(r.k3_musteriid) ?? []).length} teklif toplam</div></> },
     { key: 'dur', title: 'Durum', value: durumText, filter: 'select', render: r => <Badge text={durumText(r)} tone={durumTone(r)} /> },
   ];
-  const splitKeys = [...MUSTERI_DURUM.map((t, i) => ({ key: t, label: t, tone: durumTone({ k3_durum: C(i) }), count: all.filter(m => m.k3_durum === C(i)).length })),
-    { key: 'Onay kaydı yok', label: 'Onay kaydı yok (ilk yükleme)', tone: 'grey' as Tone, count: all.filter(isLegacy).length }];
+  const bekleyen = all.filter(m => m.k3_durum === D.bekliyor);
+  const splitKeys = MUSTERI_DURUM.map((t, i) => ({ key: t, label: t, tone: durumTone({ k3_durum: C(i) }), count: all.filter(m => durumText(m) === t).length }));
   return (
     <div className="page wide">
-      <div className="page-head"><div><h1>Müşteriler</h1><p className="muted small">Ana veri · QP-SAL-001 §7.2 yeni müşteri onayı · QP-SAL-002 iletişim kanalları</p></div><button className="primary" onClick={onNew}>+ Yeni müşteri</button></div>
+      <div className="page-head"><div><h1>Müşteriler</h1><p className="muted small">Ana veri · QP-SAL-002 iletişim kanalları · yeni müşteri onayı teklif ve G1 adımında alınır (QP-SAL-001 §7.2)</p></div><button className="primary" onClick={onNew}>+ Yeni müşteri</button></div>
       {err && <div className="card err">{err}</div>}
       {!data && !err && <div className="loading">Yükleniyor…</div>}
       {data && <>
         <SummaryCards items={[
           { label: 'Aktif müşteri', value: String(all.filter(active).length), sub: `${all.length} toplam`, tone: 'blue', onClick: () => { setF('aktif'); setSt(null); } },
-          { label: 'Onay bekleyen', value: String(all.filter(m => m.k3_durum === D.bekliyor).length), sub: 'Üst yönetim onayı (yeni müşteri)', tone: all.some(m => m.k3_durum === D.bekliyor) ? 'amber' : 'green', onClick: () => { setSt(MUSTERI_DURUM[1]); setF('hepsi'); } },
+          ...(!bekleyen.length ? [] : [{ label: 'Onay bekleyen', value: String(bekleyen.length), sub: 'Onay adımı kaldırılmadan önce açılmış', tone: 'amber' as const, onClick: () => { setSt(MUSTERI_DURUM[1]); setF('hepsi'); } }]),
           { label: 'Teklif alıcısı eksik', value: String(noMail.length), sub: 'Aktif müşteride e-posta yok', tone: noMail.length ? 'red' : 'green' },
           { label: 'Pasif', value: String(all.filter(m => m.k3_durum === D.pasif).length), sub: 'Yeni teklif açılmaz', tone: 'purple', onClick: () => { setSt(MUSTERI_DURUM[3]); setF('hepsi'); } },
         ]} />
@@ -114,7 +115,7 @@ function MusteriFields({ v, set, sec, kodLocked, kodHint }: { v: MusteriForm; se
   </>;
   return <>
     <Field label="Varsayılan para birimi" hint="Yeni teklif bu para birimiyle açılır"><Choice options={PARA} value={v.parabirimi} onChange={i => set({ parabirimi: i })} /></Field>
-    <Field label="Ödeme şartı" hint="Yeni teklife varsayılan olarak gelir"><input value={v.odemesarti} maxLength={200} placeholder="ör. Fatura tarihinden itibaren 60 gün" onChange={e => set({ odemesarti: e.target.value })} /></Field>
+    <Field label="Ödeme şartı" hint="Yeni teklife varsayılan olarak gelir"><OdemeSarti value={v.odemesarti} onChange={o => set({ odemesarti: o })} /></Field>
     <Field label="Incoterms" hint="QP-SAL-002 §7.3 lojistik gereksinimi"><Choice options={INCOTERMS} value={v.incoterms} onChange={i => set({ incoterms: i })} /></Field>
     <label className="check"><input type="checkbox" checked={v.parcaliteslim} onChange={e => set({ parcaliteslim: e.target.checked })} /> Parçalı teslimat kabul ediliyor</label>
   </>;
@@ -137,13 +138,13 @@ function NewMusteri({ fromTeklif, onDone }: { fromTeklif: boolean; onDone: (id?:
     const m = await createMusteri(v, all ?? [], me);
     masters.reload();
     onDone(m.k3_musteriid);
-    return `${m.k3_kod} ${m.k3_ad} kaydedildi (taslak). İletişim kişilerini ekleyip onaya gönderin.`;
+    return `${m.k3_kod} ${m.k3_ad} kaydedildi; teklif açılabilir. Teklif mailinin gideceği kişiyi "İletişim kişileri" sekmesine ekleyin.`;
   });
   return (
     <div className="page">
       <button className="back" onClick={() => onDone()}>← Müşteriler</button>
       <h1>Yeni müşteri</h1>
-      <p className="muted small">Kayıt taslak açılır; teklif alıcısı tanımlanınca üst yönetim onayına gönderilir (QP-SAL-001 §7.2).{fromTeklif ? ' Kayıttan sonra teklife dönebilirsiniz.' : ''}</p>
+      <p className="muted small">Kayıt onay beklemeden açılır ve hemen kullanılabilir.{fromTeklif ? ' Kayıttan sonra teklife dönebilirsiniz.' : ''}</p>
       {err && <div className="card err">{err}</div>}
       {!all && !err ? <div className="loading">Yükleniyor…</div> : <>
         <section className="card"><h2>Genel</h2><MusteriFields v={v} set={set} sec="genel" kodHint="Sıradaki boş kod önerildi; değiştirebilirsiniz. İlk teklif / siparişten sonra kilitlenir." /></section>
@@ -186,12 +187,10 @@ function Detail({ id, fromTeklif, onBack }: { id: string; fromTeklif: boolean; o
   const dirty = JSON.stringify(v) !== JSON.stringify(toForm(m));
   const miss = readiness(m, kisiler);
   const r = recipients(m, kisiler);
-  const steps = ['Taslak', 'Üst yönetim onayı', 'Onaylı'];
-  const cur = isLegacy(m) ? -1 : m.k3_durum === D.pasif ? 3 : m.k3_durum - C(0);
   return (
     <div className="page wide">
       <div className="page-head"><button className="back" onClick={onBack}>← Müşteriler</button>
-        {usable(m) && m.k3_durum !== D.pasif && <button className={fromTeklif ? 'primary' : 'secondary'} onClick={() => go({ page: 'teklif', q: `new?musteri=${m.k3_musteriid}` })}>{fromTeklif ? 'Bu müşteriyle teklife dön →' : '+ Teklif aç'}</button>}
+        {usable(m) && <button className={fromTeklif ? 'primary' : 'secondary'} onClick={() => go({ page: 'teklif', q: `new?musteri=${m.k3_musteriid}` })}>{fromTeklif ? 'Bu müşteriyle teklife dön →' : '+ Teklif aç'}</button>}
       </div>
       <div className="card">
         <div className="row-main"><h1 style={{ margin: 0 }}>{m.k3_kod} · {m.k3_ad}</h1><Badge text={durumText(m)} tone={durumTone(m)} /></div>
@@ -200,26 +199,22 @@ function Detail({ id, fromTeklif, onBack }: { id: string; fromTeklif: boolean; o
           <span>Teklif alıcısı: {r.to.join(', ') || '—'}{r.cc.length ? ` · CC ${r.cc.join(', ')}` : ''}</span>
           {m.k3_onaylayan && <span>Onay: {m.k3_onaylayan} · {fmtDateTime(m.k3_onayzamani)}</span>}
         </div>
-        {!isLegacy(m) && m.k3_durum !== D.pasif && <ol className="stepper">{steps.map((t, i) => <li key={t} className={i < cur || m.k3_durum === D.onayli ? 'done' : i === cur ? 'now' : ''}>{t}</li>)}</ol>}
         {m.k3_sektor === C(0) && <p className="warn small">Savunma müşterisi: ITAR/EAR ihracat kontrolü her teklif aşamasında değerlendirilir (QP-SAL-001 §11).</p>}
       </div>
 
+        {miss.length > 0 && m.k3_durum !== D.pasif && <p className="warn small">Eksik bilgi: {miss.join(' · ')}</p>}
         {m.k3_durum === D.taslak && <div className="card accent">
-          {miss.length ? <p className="small">Onaya göndermek için eksik: <b>{miss.join(' · ')}</b></p> : <p className="small">Bilgiler tamam; kayıt üst yönetim onayına gönderilebilir.</p>}
-          <div className="actions"><button className="primary" disabled={busy || miss.length > 0 || dirty} onClick={() => act(() => submitForApproval(m, kisiler, me), 'Üst yönetim onayına gönderildi')}>Onaya gönder</button>{dirty && <span className="muted small">Önce değişiklikleri kaydedin.</span>}</div>
+          <p className="small">Bu kayıt, müşteri açılışındaki onay adımı kaldırılmadan önce taslak kalmış. Teklif açılabilir; aktif edince listede de aktif görünür.</p>
+          <div className="actions"><button className="primary" disabled={busy} onClick={() => act(() => activate(m, me), 'Müşteri aktif edildi')}>Aktif et</button></div>
         </div>}
         {m.k3_durum === D.bekliyor && <div className="card accent">
           <p className="small">Yeni müşteri — üst yönetim onayı (QP-SAL-001 §7.2, ≤ 10 iş günü). Hazırlayan: {m.k3_hazirlayan ?? '—'}</p>
           {m.k3_hazirlayan === me && <p className="warn small">Kaydı siz hazırladınız; onaylarsanız geçmişe uyarı düşer.</p>}
-          <Field label="İade gerekçesi (iade için zorunlu)"><input value={note} onChange={e => setNote(e.target.value)} /></Field>
+          <Field label="Red gerekçesi (reddetmek için zorunlu)"><input value={note} onChange={e => setNote(e.target.value)} /></Field>
           <div className="actions">
             <button className="primary" disabled={busy} onClick={() => act(() => approve(m, me), 'Müşteri onaylandı')}>Onayla</button>
-            <button className="secondary" disabled={busy} onClick={() => act(() => reject(m, note, me).then(() => setNote('')), 'Taslağa iade edildi')}>İade et</button>
+            <button className="secondary" disabled={busy} onClick={() => act(() => reject(m, note, me).then(() => setNote('')), 'Reddedildi; kayıt taslağa döndü')}>Reddet</button>
           </div>
-        </div>}
-        {isLegacy(m) && <div className="card">
-          <p className="small">Bu müşteri ilk veri yüklemesiyle geldi; onay kaydı yok. Kullanımda olduğu için teklif açılabilir. Bilgileri kontrol edip onaylı olarak işaretleyebilirsiniz.</p>
-          <div className="actions"><button className="secondary" disabled={busy} onClick={() => act(() => adoptLegacy(m, me), 'Onaylı olarak işaretlendi')}>Onaylı olarak işaretle</button></div>
         </div>}
 
       <div className="chips">{TABS.map(([k, t]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}{k === 'kisi' ? ` (${kisiler.filter(x => !x.k3_pasif).length})` : ''}{dirty && (k === 'genel' || k === 'adres' || k === 'ticari') && tab !== k ? ' •' : ''}</button>)}</div>
@@ -235,9 +230,9 @@ function Detail({ id, fromTeklif, onBack }: { id: string; fromTeklif: boolean; o
       {tab === 'kisi' && <Kisiler m={m} kisiler={kisiler} busy={busy} act={act} me={me} />}
       {tab === 'iliski' && <Iliskili use={use} />}
 
-      {!isLegacy(m) && m.k3_durum !== D.bekliyor && (
+      {m.k3_durum !== D.bekliyor && (
         <details className="card"><summary>{m.k3_durum === D.pasif ? 'Müşteriyi yeniden aktif et' : 'Müşteriyi pasife al'}</summary>
-          <p className="muted small">{m.k3_durum === D.pasif ? 'Müşteri onaylı duruma döner.' : 'Pasif müşteriye yeni teklif açılmaz; mevcut teklif, sipariş ve sevkiyatlar etkilenmez.'}</p>
+          <p className="muted small">{m.k3_durum === D.pasif ? 'Müşteri yeniden aktif olur.' : 'Pasif müşteriye yeni teklif açılmaz; mevcut teklif, sipariş ve sevkiyatlar etkilenmez.'}</p>
           <Field label={m.k3_durum === D.pasif ? 'Not (isteğe bağlı)' : 'Gerekçe'}><input value={note} onChange={e => setNote(e.target.value)} /></Field>
           <button className="secondary" disabled={busy} onClick={() => act(() => setPassive(m, m.k3_durum !== D.pasif, note, me).then(() => setNote('')), m.k3_durum === D.pasif ? 'Yeniden aktif edildi' : 'Pasife alındı')}>{m.k3_durum === D.pasif ? 'Aktif et' : 'Pasife al'}</button>
         </details>
@@ -309,7 +304,7 @@ function Iliskili({ use }: { use: Awaited<ReturnType<typeof usage>> }) {
   );
   return (
     <div className="dash2">
-      {block('Teklifler', use.teklif, r => [r.k3_teklifno, fmtDate(r.createdon?.slice(0, 10)), `${fmtNum(r.k3_toplam)} ${label(PARA, r.k3_parabirimi)}`, <Badge text={label(TEKLIF_DURUM, r.k3_durum)} />], r => go({ page: 'teklif', id: r.k3_teklifid }))}
+      {block('Teklifler', use.teklif, r => [r.k3_teklifno, fmtDate(r.createdon?.slice(0, 10)), teklifTutari(r), <Badge text={label(TEKLIF_DURUM, r.k3_durum)} />], r => go({ page: 'teklif', id: r.k3_teklifid }))}
       {block('Siparişler', use.siparis, r => [r.k3_siparisno, `PO ${r.k3_musteripono ?? ''}`, fmtDate(r.k3_siparistarihi), <Badge text={label(SIPARIS_DURUM, r.k3_durum)} />], () => go({ page: 'siparis' }))}
       {block('Uygunsuzluklar (NCR)', use.ncr, r => [r.k3_ncrno, r.k3_parcano ?? '', fmtDate(r.createdon?.slice(0, 10)), <Badge text={label(NCR_DURUM, r.k3_durum)} />], r => go({ page: 'ncr', id: r.k3_ncrid }))}
       {use.kodLocked && <p className="muted small">Bu müşteride teklif / sipariş olduğu için müşteri kodu kilitli.</p>}

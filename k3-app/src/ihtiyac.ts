@@ -2,7 +2,7 @@
 
 /** BOM satırı ya da iş emrindeki kopyası. `miktar`: parça başına, malzemenin temel biriminde. */
 export type Satir = { id: string; satir: number; malzeme: string; miktar: number; fire: number; adetBirim: boolean; operasyon?: string; kritik: boolean; alternatif: string[]; planlanan?: number };
-export type Lot = { id: string; no: string; malzeme: string; durum: 'kabul' | 'bekle' | 'diger'; skt?: string; outDk: number; limitDk: number; kabul: string; stok: number };
+export type Lot = { id: string; no: string; malzeme: string; durum: 'kabul' | 'bekle' | 'diger'; skt?: string; outDk: number; limitDk: number; kabul: string; stok: number; coc?: string };
 export type Gerek = { malzeme: string; alternatif: string[]; miktar: number; kritik: boolean };
 export type IhtiyacSatiri = Gerek & { kullanilabilir: number; gelecek: number; eksik: number; lotlar: string[] };
 
@@ -26,11 +26,19 @@ export function sayiOku(s: string, ad: string): number | null {
   if (Number.isNaN(n)) throw new Error(`${ad} geçerli bir sayı olmalı.`);
   return n;
 }
+/** Alandan çıkınca ondalık noktayı virgüle çevirir (2.5 → 2,5). "1.500" ve "1.200,5" gibi binlik olabilecek yazımlara dokunmaz. */
+export const virgulle = (s: string) => { const t = s.trim(); return /^[+-]?\d*\.\d+$/.test(t) && !BELIRSIZ.test(t) ? t.replace('.', ',') : s; };
 /** Sayıyı form alanına yazar; `sayi` ile aynı değer okunur. */
 export const sayiYaz = (n?: number | null) => (n == null ? '' : String(n).replace('.', ','));
 /** Dataverse'e kayıpsız yazılabilir mi (en çok 3 ondalık)? */
 export const ucHane = (n: number) => Math.abs(n * 1000 - Math.round(n * 1000)) <= 1e-6;
 const duz = (s?: string) => (s ?? '').trim().replace(/i\u0307/g, 'i').replace(/[İı]/g, 'I').toUpperCase();
+/** Aynı parça mı? Büyük/küçük harf ve Türkçe i farkı sayılmaz. */
+export const ayniParcaNo = (a?: string, b?: string) => !!duz(a) && duz(a) === duz(b);
+/** Parçanın yürürlükteki listelerinden biri. Listeler artık revizyonsuzdur; revizyonlu eski listelerde önce aynı revizyon, sonra revizyonsuz, sonra en yeni versiyon seçilir. */
+export function listeSec<T extends { rev?: string | null; v?: number | null }>(xs: T[], rev?: string): T | undefined {
+  return (duz(rev) ? xs.find(x => duz(x.rev ?? '') === duz(rev)) : undefined) ?? xs.find(x => !duz(x.rev ?? '')) ?? [...xs].sort((a, b) => (b.v ?? 0) - (a.v ?? 0))[0];
+}
 export const parcaAnahtari = (musteriKod: string, parcaNo: string, rev?: string) => `${duz(musteriKod)}|${duz(parcaNo)}|${duz(rev) || '-'}`;
 
 export function planla(s: Satir, adet: number): number {
@@ -61,6 +69,29 @@ export function kullanimDus(satirlar: Satir[], adet: number, kullanilan: Map<str
 }
 
 export const uygunLot = (l: Lot, bugun: string) => l.durum === 'kabul' && l.stok > 0 && (!l.skt || l.skt >= bugun) && !(l.limitDk > 0 && l.outDk >= l.limitDk);
+
+/**
+ * G2 7. maddesinin (malzeme kabulü, CoC, lot, raf ömrü, out-time) kanıtı. Lotlar kabul sırasıyla, ihtiyaç dolana kadar yazılır.
+ * Stok yetmiyorsa, lotta CoC no yoksa veya SKT planlanan bitişten önceyse madde "Bekliyor" kalır ve nedeni yazılır.
+ */
+export function malzemeKaniti(satirlar: { malzeme: string; alternatif: string[]; miktar: number; ayrilan: number; stok: number }[], lotlar: Lot[], p: { bugun: string; bitis?: string; ad: (malzeme: string) => string; tarih: (t: string) => string }): { d: 'T' | 'B'; k: string } {
+  let tamam = satirlar.length > 0;
+  const parca = satirlar.map(s => {
+    const eldeki = yuvarla(s.ayrilan + s.stok), sorun: string[] = [], yazi: string[] = [];
+    if (eldeki < s.miktar) sorun.push(`eksik: ${trSayi(s.miktar)} gerekli, uygun stok ${trSayi(eldeki)}`);
+    let toplam = 0;
+    for (const l of lotlar.filter(x => uygunLot(x, p.bugun) && (x.malzeme === s.malzeme || s.alternatif.includes(x.malzeme))).sort((a, b) => a.kabul.localeCompare(b.kabul))) {
+      if (toplam >= s.miktar) break;
+      toplam = yuvarla(toplam + l.stok);
+      if (!l.coc) sorun.push(`${l.no} lotunda CoC no yok`);
+      if (l.skt && p.bitis && l.skt < p.bitis) sorun.push(`${l.no} lotunun SKT'si planlanan bitişten önce`);
+      yazi.push([l.no, l.coc && `CoC ${l.coc}`, l.skt && `SKT ${p.tarih(l.skt)}`, l.limitDk > 0 && `kalan out-time ${trSayi(Math.round((l.limitDk - l.outDk) / 6) / 10)} sa`].filter(Boolean).join(', '));
+    }
+    if (sorun.length) tamam = false;
+    return `${p.ad(s.malzeme)}: ${[...yazi, ...sorun].join(' | ')}`;
+  });
+  return { d: tamam ? 'T' : 'B', k: parca.join('; ') };
+}
 
 /**
  * Havuzu ihtiyaçlara dağıtır ve her ihtiyaca hangi malzemeden ne kadar verildiğini döndürür: hiçbir miktar iki kez sayılmaz ve toplam karşılanan en yüksektir.
@@ -137,9 +168,9 @@ export function bomHatalari(s: Satir[], birim: Map<string, number>): string[] {
   const gorulen = new Set<string>();
   for (const x of s) {
     const p = `Satır ${x.satir}`;
-    if (!x.malzeme) { e.push(`${p}: malzeme seçin.`); continue; }
+    if (!x.malzeme) { e.push(`${p}: malzeme zorunlu.`); continue; }
     if (!(x.miktar > 0)) e.push(`${p}: parça başına miktar 0'dan büyük olmalı.`);
-    else if (!ucHane(x.miktar)) e.push(`${p}: miktar en çok 3 ondalık olabilir; daha küçük birim kullanın.`);
+    else if (!ucHane(x.miktar)) e.push(`${p}: parça başına miktar en çok 3 ondalık olabilir, daha küçük birim kullanın.`);
     if (!(x.fire >= 0 && x.fire <= 100)) e.push(`${p}: fire %0–100 arası olmalı.`);
     else if (!ucHane(x.fire)) e.push(`${p}: fire en çok 3 ondalık olabilir.`);
     const k = `${x.malzeme}|${x.operasyon ?? ''}`;

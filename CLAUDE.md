@@ -46,7 +46,7 @@ K3 Kompozit için AS9100 uyumlu bir **izlenebilirlik uygulaması**. Bir müşter
    git ls-files -v k3-app/power.config.json   # başında S olmalı
    ```
    Uzaktan `power.config.json` değişikliği gelince `git pull` durur: yerel kopyayı yedekleyin, `--no-skip-worktree` + `git checkout -- k3-app/power.config.json` yapıp çekin, sonra bu adımı yeniden uygulayın. Yeni gelen `databaseReferences` satırlarını kaybetmeyin.
-6. Kontrol: `npm test` (73 test geçmeli) ve `npx tsc -b` (hatasız olmalı). `npm run lint` bugün 50 hata veriyor; yayın koşulu değildir.
+6. Kontrol: `npm test` (92 test geçmeli) ve `npx tsc -b` (hatasız olmalı). `npm run lint` bugün 50 hata veriyor; yayın koşulu değildir.
 
 **Git'e girmeyen, elle taşınacak dosyalar:** `CLAUDE.local.md` (kişisel not), `K3_QMS_Guncel/` (QMS belgeleri), yerel `k3-app/power.config.json`. Token önbelleklerini taşımayın; yeni bilgisayarda yeniden oturum açın.
 
@@ -83,10 +83,13 @@ Kural: **ekran dosyası** (`X.tsx`) yalnız arayüzdür; iş kuralları ayrı **
 | `kalite.ts` | NCR (MRB, müşteri onayı, kapanış), FQC (kontrol listesi, sonuç, KK ve sevk onayı), FAI (AS9102 Form 1-2-3, G3), `closeChecks` (iş emri kapanış engelleri) |
 | `capaflow.ts` | CAPA/8D (ekip, geçici aksiyon, kök neden, plan onayı, aksiyonlar, etkinlik, kapanış) ve SCAR. Adı `capa.ts` değil: Windows büyük/küçük harf ayırmaz, `Capa.tsx` ile çakışır |
 | `iqc.ts`, `IqcPrint.tsx` | Mal kabul kuralları (FR-QMS-007 r01): girdi muayenesi, giriş belgeleri ve tedarikçi dosyası yükleme, `trackKey`; form baskıları. `MalKabul.tsx` yalnız Gönderildi / Teyit alındı / Kısmi teslim durumundaki SA'yı teslim alır |
-| `onay.ts` | **Ortak onay katmanı:** `k3_onaymatrisi` kurallarından onay zinciri (`buildChain`), yetki kontrolü (`check`), `approveStep`, geçmiş satırı (`log`), derin link (`appLink`), e-posta taslağı (`mailto`), `useUser`, `DEFAULT_RULES`. Yeni bir belgeye onay eklerken bunu kullanın |
+| `onay.ts` | **Ortak onay katmanı:** `k3_onaymatrisi` kurallarından onay zinciri (`buildChain`), `onayla` (admin geçişi dahil), `useAdmin`, geçmiş satırı (`log`), derin link (`appLink`), e-posta taslağı (`mailto`), `useUser`, `DEFAULT_RULES`. Yeni bir belgeye onay eklerken bunu kullanın. Zincirin saf kuralları (`check`, `approveStep`) `zincir.ts` içindedir (testleri `test/zincir.test.ts`) |
+| `alan.ts` | Hata mesajından ilgili form alanını bulma (testleri `test/alan.test.ts`). `useAction` hata alınca alanı kırmızı yapıp oraya kayar; bu yüzden hata metni alanın etiketini içermeli |
+| `para.ts` | Kalem bazında para birimi ve para birimine göre ayrı toplamlar (`k3_toplamlar`; kur çevrimi yok; testleri `test/para.test.ts`) |
+| `teklifpdf.ts` | Müşteri mailine eklenen teklif PDF'i (pdfmake, yalnız gerektiğinde yüklenir). Teklif formu baskısı değişirse bu da değişmeli |
 | `bildirim.ts` | Otomatik onay e-postası: `notifyApprovers` (teklif, SAT, SA, BOM), `sendMail` (Outlook bağlantısı). Hata iş akışını durdurmaz; ekranda e-posta taslağı düğmesi yedek kalır |
 | `teklifonaykural.ts`, `TeklifOnay.tsx` | Teklif iç onayı, müşteriye gönderim penceresi (To/CC/konu/ileti), `k3_teklifgonderim` kaydı, teklif formu baskısı |
-| `musterikural.ts` | Müşteri kartı: kod önerisi (`nextKod`) ve kilidi, üst yönetim onayı, iletişim kişileri, teklif alıcıları (`recipients`) |
+| `musterikural.ts` | Müşteri kartı: kod önerisi (`nextKod`) ve kilidi, iletişim kişileri, teklif alıcıları (`recipients`) |
 | `satinalmakural.ts` | SAT ve SA: doğrulama, flowdown şartları, onay, SAT → SA (`createSaFromLines`, tedarikçiye göre gruplar), gönderim, iptal, `oneriTalebi`, `kalaniKapat` |
 | `sevk.ts` | Sevkiyat: uygunluk (`checkItem`), paketleme, CoC üretme/imzalama, FR-LOG-005 kontrol listesi, onay, sevk |
 | `ihtiyac.ts` | Malzeme ihtiyacı hesabı (saf fonksiyonlar, Dataverse yok; testleri `test/ihtiyac.test.ts`): BOM patlatma, kullanılabilir/gelecek/eksik, BOM satır kontrolleri, tüketim kontrolü (plan aşımı, FIFO). `saKalan`: SA satırında beklenen miktar (teslim alınan ve kapatılan düşülür); bekleyen miktar gereken her yer bunu kullanır |
@@ -97,7 +100,7 @@ Kural: **ekran dosyası** (`X.tsx`) yalnız arayüzdür; iş kuralları ayrı **
 | `g1.ts`, `g1kural.ts` | G1 listesi (FR-SAL-001-01, 17 madde), sipariş türüne göre onaylar, şartlı kabul, ret, üretim başlangıcı (`kalemPlani`), `g1Sart`. Saf kurallar `g1.ts` (testleri `test/g1.test.ts`) |
 | `partikural.ts` | Parti kayıtları: `kalemPartileri`, `boluIsEmri` (G2 geri alma ve hata olursa geri sarma dahil), `g3Kontrol` |
 | `cevrim.ts` | Kür çevrimine giren iş emirleri ve ürünler. Çevrimi okuyan her yer `cevrimlerOf` kullanır; `kurcevrimi`'ni doğrudan `_k3_isemri_value` ile sorgulamayın, ortak çevrimler görünmez |
-| `bomkural.ts` | Parça BOM'u: versiyon, ECO, onay; iş emrine BOM kopyası |
+| `bomkural.ts` | Parça BOM'u: versiyon, ECO, onay; iş emrine BOM kopyası. Liste müşteri + parça no ile bulunur, revizyon alanı yoktur; aynı parçanın revizyonlu eski kayıtları varsa sıra: aynı revizyon, revizyonsuz, en yeni versiyon |
 | `kpi.ts` | Ana sayfa ve KPI panosu sayıları (`loadSnapshot`, `kpis`), OTD hesabı |
 | Ekranlar | `Home`, `Teklif`, `Siparisler`, `Musteri`, `SatinAlma` (SAT ve SA sekmeleri), `OnayMatrisi`, `PartiListe` (siparişin partileri), `MalKabul`, `HmLotlar`, `Malzemeler`, `Bom`, `IhtiyacTablo` (ortak tablo), `MalzemePlani` (menü: Malzeme planı), `SiparisG1` (G1 kartı), `PlanEtki` (etki listesi, plan tarihi, aktarma; adı `Planlama.tsx` olamaz, `planlama.ts` ile çakışır), `IsEmirleri`, `Uretim` (operatör), `Ncr`, `Fqc`, `Fai`, `KaliteIe`, `Capa`, `Scar`, `Sevkiyat`, `Izlenebilirlik`, `Rapor` |
 
@@ -116,7 +119,7 @@ Uygunsuzluk her yerde: NCR ─► MRB kararı ─► CAPA/8D ─► (tedarikçi 
 
 | Kapı | Nerede | Koşul (özet) |
 |---|---|---|
-| **G1** sözleşme onayı | `SiparisG1.tsx`, `g1kural.ts` | 17 madde cevaplı (Hayır/Şartlı açıklamalı); her satırda terminden sonra olmayan üretim başlangıcı; sipariş türünün onayları (tekrar 1, yeni parça 3, yeni müşteri 4). Şartlı kabul koşul kapanınca tamamlanır; ret siparişi iptal eder. G1'siz sipariş malzeme sırasına girmez, ona bağlı satın alma talebi açılamaz |
+| **G1** sözleşme onayı | `SiparisG1.tsx`, `g1kural.ts` | 17 madde cevaplı (Hayır/Şartlı açıklamalı); her satırda teknik resim revizyonu ve terminden sonra olmayan üretim başlangıcı (revizyon G2'si verilmemiş iş emirlerine yayılır); sipariş türünün onayları (tekrar 1, yeni parça 3, yeni müşteri 4). Şartlı kabul koşul kapanınca tamamlanır; ret siparişi iptal eder. G1'siz sipariş malzeme sırasına girmez, ona bağlı satın alma talebi açılamaz |
 | **G2** üretime serbest | `mfg.ts approveG2` | G2 kontrol listesi (FR-MFG-001-01) tam; rota atanmış; `k3_bomkontrol` iş emirlerinde yürürlükteki BOM iş emrine alınmış ve her malzemenin başka partiye ayrılmamış stoğu yeterli (`isler.ts g2Malzeme`; istisna yolu yok); operasyon ve kalite onayı ayrı ayrı (ilk onayla liste kilitlenir); önde olan işi eksiğe düşürüyorsa gerekçe. İkinci onay malzemeyi iş emrine ayırır; planlanan adet = bağlı ürün ID sayısı; FAI gerekiyorsa önceki partide onaylanmış |
 | **G3** FAI onayı | `kalite.ts decideFai` | FAI gerekli ise (yeni P/N, revizyon …) AS9102 formu onaylı |
 | İş emri kapanışı | `kalite.ts closeChecks` | Serbest ürün için: FAI (gerekiyorsa), tamamlanmış ve onaylı FQC, MRB kararı olmayan red ölçüm yok, açık NCR yok. Rework/hurda için NCR şart |
@@ -130,9 +133,11 @@ Uygunsuzluk her yerde: NCR ─► MRB kararı ─► CAPA/8D ─► (tedarikçi 
 | SAT | Taslak → Onay bekliyor → Onaylandı / Reddedildi → kısmen / tam SA'ya dönüştü | Yalnız OTL onaylı tedarikçi önerilir (acil alım hariç); siparişe bağlıysa önce G1 |
 | SA | Taslak → Onay bekliyor → Onaylandı → Gönderildi → Teyit → Kısmi → Tamamlandı | QP-PUR-002 §8 TL eşikleri: 5.000 / 25.000 / 100.000; kritik, acil ve OTL dışı alımda ek seviye. Dövizli SA'da TL karşılığı zorunlu |
 | BOM | Taslak → Onay bekliyor → Yürürlükte → Arşiv | `bomkural.ts` |
-| Müşteri | Taslak → Üst yönetim onayı bekliyor → Onaylı ⇄ Pasif | Matrisi **kullanmaz**, kendi tek adımlı onayı var. Durumu boş kayıt = betikle yüklenmiş eski müşteri, kullanılabilir |
+| Müşteri | Onaylı ⇄ Pasif | Matrisi **kullanmaz**, onay beklemeden "Onaylı" açılır (kullanıcı kararı, 2026-12-27). Yeni müşteri onayı teklif zincirinde ve G1'de alınır. QP-SAL-001 ile farkı müşteriye soruldu |
 
-Onaylayan, matristeki ad veya e-posta ile eşleşmelidir. Seviyede başka onaylayıcı varsa hazırlayan kendi belgesini onaylayamaz; yoksa onaylar ve geçmişe UYARI düşer. Matriste kişi yoksa herkes onaylayabilir (UYARI ile).
+Onaylayan, matristeki ad veya e-posta ile eşleşmelidir. Seviyede başka onaylayıcı varsa hazırlayan kendi belgesini onaylayamaz; yoksa onaylar ve geçmişe UYARI düşer. Matriste kişi yoksa herkes onaylayabilir (UYARI ile). Bir kuraldaki kişilerin **hepsi yazıldıkları sırayla** onaylar (`k3_onaylayanlar`); kural sırası aynı olan iki kuralda farklı kişiler varsa birinin onayı yeter.
+
+**Admin:** matriste belge tipi "Admin" olan kuraldaki kişi teklif, SAT, SA, BOM, G1, G2, FAI, FQC ve sevkiyat onaylarını gerekçe yazarak bekletmeden geçer; geçmişe "ADMİN" satırı düşer. Eksik bilgi ve stok kontrolleri admin için de geçerlidir.
 
 **Derin link:** `…&page=<PageId>&id=<guid>` (`App.tsx` açılışta okur); SA detayı için ayrıca `&q=sa`. Uygulama içi örnekler: `teklif` `q=new?musteri=<id>`, `satinalma` `q=new?siparis=<id>&ihtiyac=1` veya `q=new?plan=<malzeme id>`.
 
@@ -157,11 +162,12 @@ Zincirin anahtarı `k3_urun` (ürün ID), hammaddede `k3_hmlot`. Bağlantı `k3_
 | Parti | `isemri.k3_partino` (boşsa parti 1), `cevrimurun` (çevrime giren ürün; satırı yoksa çevrim ana iş emrinin bütün ürünlerini kapsar) | `schema13.js` |
 | Planlama | `ayirma` (iş emrine ayrılan miktar; `k3_hmlot` bilerek boş, lot kilitleme vizyonu için); `siparis.k3_g1kontrol/k3_g1onaylayan/k3_g1zaman`; `sipariskalemi.k3_planbas/k3_ilkplanbas/k3_oncelik`; `isemri.k3_g2kaliteonaylayan/k3_g2kalitezaman` | `schema14.js` |
 | Kalanı kapat | `satinalmakalemi.k3_kapananmiktar/k3_kapamanedeni`; `sat.k3_kaynak` seçeneği "Malzeme planı" | `schema15.js`, `15_options.js` |
+| Para birimi, sıralı onay, tedarikçi teklifi | `teklif.k3_toplamlar`, `teklifkalemi.k3_parabirimi`, `onaymatrisi.k3_onaylayanlar`, `satkalemi.k3_tedteklifno/k3_tedtekliftarihi`; belge tipi "Admin" | `schema16.js`, `16_options.js` |
 | Kalite | `ncr`, `muayene` (FQC), `fai`, `olcum` | `schema3.js`, `schema4.js` |
 | İyileştirme | `capa`, `scar` | `schema5.js` |
 | Lojistik | `sevkiyat`, `coc`, `sevkkalemi` (+ `musteri.k3_adres`) | `schema6.js` |
 
-Şema betikleri 1–15 kullanıldı; yeni şema **`schema16.js`**. Her zaman yalnız ekleme yapın: asıl uygulama aynı tabloları kullanır.
+Şema betikleri 1–16 kullanıldı; yeni şema **`schema17.js`**. Her zaman yalnız ekleme yapın: asıl uygulama aynı tabloları kullanır.
 
 **Kurallar:**
 - **Choice değeri = `313000000 + i`** (`C(i)` yardımcı fonksiyonu). Etiketler `data.ts` dizilerinde. Yeni seçenek **dizinin sonuna** eklenir; araya eklemek eski kayıtların anlamını bozar. Formdaki sırayı değiştirmek için `*_FORM` dizileri, eski seçenekleri gizlemek için `Choice`'un `only` prop'u kullanılır.
@@ -237,10 +243,10 @@ Belgelerde ve `Kayıtlar/...` klasöründe **gerçek personel adları ve gerçek
 |---|---|
 | Teklif → sipariş → ürün ID (G1) | Tamam |
 | Mal kabul (IQC, FR-QMS-007 r01 girdi muayenesi), HM lotları, etiket; ret → NCR, kabul → giriş belgeleri (CoC, kimyasalda SDS + CoA, `k3_girisbelge`, `schema7.js`, kurallar `iqc.ts`). Kabul lotu belgeler doğrulanınca serbest. Tedarikçi etiketinden (malzeme no, lot, SKT, müşteri no) `K3T-…` takip anahtarı (`iqc.ts trackKey`, `schema8.js`), lotta kabul zamanı (out-time başlangıcı), logolu iç etiket; ıslak imza için doldurulmuş FR-QMS-007 / CoC / SDS / CoA baskıları (`IqcPrint.tsx`) | Tamam (v=30) |
-| Müşteri kartı ve iletişim kişileri, üst yönetim onayı | Dalda tamam |
+| Müşteri kartı ve iletişim kişileri | Dalda tamam |
 | Satın alma: SAT → onay → SA → tedarikçiye gönderim, FR-PUR-002-01 baskısı, kalanı kapat | Dalda tamam |
 | Onay matrisi ve otomatik onay e-postası | Dalda tamam; e-posta kişisel bağlantıyla çalışıyor |
-| Teklif iç onayı ve müşteriye gönderim | Dalda tamam; gönderim e-posta taslağıyla, PDF elle eklenir |
+| Teklif iç onayı ve müşteriye gönderim | Dalda tamam; PDF ekiyle otomatik veya e-posta taslağıyla |
 | Malzeme kartları, BOM (versiyon, ECO, onay), malzeme ihtiyacı | Dalda tamam |
 | G1 listesi, G2 çift onay, parti, ortak kür çevrimi, ayırma ve aktarma, malzeme planı ve talep önerisi (planlama aşama 1–3) | Dalda tamam, TEST verisiyle denendi |
 | **Makine doluluğu ve haftalık plan** (planlama aşama 4) | Yapılmadı; tasarımı hazır |
@@ -254,8 +260,8 @@ Belgelerde ve `Kayıtlar/...` klasöründe **gerçek personel adları ve gerçek
 
 ## 10. Açık işler ve bilinen kısıtlar
 
-1. **Rol bazlı yetki kısmi.** Onay matrisi yalnız teklif, SAT, SA ve BOM'da geçerli. Matriste iş emri ve müşteri belge tipleri var ama koda bağlı değil. Denetim yalnız uygulama içinde; Dataverse güvenlik rolleri tanımlı değil.
-2. **E-posta kısmi.** Otomatik giden yalnız onay talepleri. Teklif ve SA, kullanıcının e-posta istemcisinde taslak olarak açılır; `mailto` ek taşıyamadığı için PDF elle eklenir. Taslak açılınca kayıt "Gönderildi" olur, e-postanın gerçekten gittiği denetlenmez. NCR müşteri bildirimi ve SCAR yalnız kayıttır.
+1. **Rol bazlı yetki kısmi.** Onay matrisi yalnız teklif, SAT, SA ve BOM'da geçerli. Matriste iş emri ve müşteri belge tipleri var ama koda bağlı değil. Matrisi açabilen herkes kendini admin yapabilir. Denetim yalnız uygulama içinde; Dataverse güvenlik rolleri tanımlı değil.
+2. **E-posta kısmi.** Otomatik giden yalnız onay talepleri. Teklif "PDF ekiyle gönder" ile Outlook bağlantısından PDF ekli gidebilir (gerçek gönderim denenmedi). SA ve teklif taslağı kullanıcının e-posta istemcisinde açılır; `mailto` ek taşıyamadığı için PDF elle eklenir. Taslak açılınca kayıt "Gönderildi" olur, e-postanın gerçekten gittiği denetlenmez. NCR müşteri bildirimi ve SCAR yalnız kayıttır.
 3. **Yazdırma çıktıları** (FR-LOG-005/006, CoC, koli etiketi, 8D formları, teklif formu, FR-PUR-002-01) görsel olarak doğrulanmadı; PDF arşivleme yok.
 4. **CoC çok satırlı alanları** v=25'te düzeltildi (`white-space: pre-wrap`), ekranda tekrar kontrol edilmedi.
 5. **Yanlış açılan parti geri birleştirilemez** ve iş emri ekranında iptal düğmesi yok. Asıl uygulama ortak çevrimi yalnız ana iş emrinde gösterir ve parti açamaz.
@@ -263,8 +269,8 @@ Belgelerde ve `Kayıtlar/...` klasöründe **gerçek personel adları ve gerçek
 6. **TEST kayıtları** ortamda duruyor (TEST siparişi ve bağlı kayıtlar, SEV-2026-1000, COC-2026-1000, FQC-2026-1001 / FAI-2026-1000 üzerindeki test değişiklikleri). Canlıya geçmeden temizlenmeli.
 7. **Canlıya geçiş** için ayrı bir üretim ortamı, çözüm (solution) taşıma ve lisans planı henüz yapılmadı.
 8. Sıradaki aday modüller: haftalık plan ve makine doluluğu, Makineler/kalibrasyon (OEE göstergesi bunu bekliyor), rol bazlı yetkinin kalanı, RFQ ekranı.
-9. **Onaysız müşteri siparişi engellenmiyor.** Teklif formu "sipariş kabulünden önce onaylanmalı" uyarısı verir ama `orders.ts createOrder` müşteri durumunu denetlemez.
-10. **Teklif formunda bekleyen düzeltmeler:** "Teklif no kayıtta verilir … SS-r00" satırı duruyor; "+ Kalem ekle" önceki kalemi kopyalamıyor; formdaki etiket "Termin" ("Sevkiyat termini" olacak); para birimi kalem bazında değil; "Teknik resim / model rev." alanı kaldırılacaksa revizyon G1'de girilmeli, çünkü `sevk.ts checkItem` buna bakar.
+9. **Eski iki müşteri durumu** (Taslak, Üst yönetim onayı bekliyor) seçenek listesinde duruyor, yeni kayıtta kullanılmıyor. Asıl uygulama müşteriyi hâlâ kendi kurallarıyla açar.
+10. **Asıl uygulama kalem para birimini bilmez:** çok para birimli teklifte yalnız ilk para biriminin toplamını gösterir.
 11. **Şirket adı karışık:** kabuk "K3 Teknoloji" yazıyor; teklif ve SA formları ile e-posta metinleri "K3 Kompozit" yazıyor. Karar bekliyor.
 12. **Malzeme planında ekranda denenmeyenler:** tek siparişe bağlanan öneri, hiç mal gelmeden tamamı kapatılan SA, kapatılmış SA'ya mal kabul.
 

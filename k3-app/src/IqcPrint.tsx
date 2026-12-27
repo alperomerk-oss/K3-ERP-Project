@@ -1,6 +1,7 @@
 // Printable, filled copies of the receiving forms for wet signatures (A4):
 // FR-QMS-007 r01 "Girdi muayene ve kabul formu" laid out like the QMS template (header block, A–E, checkboxes),
 // and the incoming documents (CoC per FR-QMS-013 fields, SDS/MSDS, CoA) with K3 verification and signature boxes.
+import { Fragment } from 'react';
 import { BIRIM, C, fmtDate, fmtDateTime, fmtNum, GB_TUR, label, ref, TESLIM_TIPI, type Rec } from './data';
 import { BELGE_ROWS, FORMS, GB, GHS, lotOf, parseJson, type BelgeKontrol, type DocData, type Receipt, type TestRow } from './iqc';
 import logo from './assets/k3-logo.png?inline';
@@ -59,12 +60,12 @@ export function Fr007Print({ d, byId }: { d: Receipt; byId: Map<string, Rec> }) 
         })}
       </tbody></table>
       {H('C.  BELGE KONTROLÜ')}
-      <table className="tr-grid pf-small"><thead><tr><th>Kontrol Edilen Belge</th><th>Gereksinim</th><th>Mevcut mu?</th><th>Uygun mu?</th><th>Not</th></tr></thead><tbody>
-        {BELGE_ROWS.map((r, i) => { const x = bk[r.key] ?? {}; return <tr key={r.key}>
+      <table className="tr-grid pf-small"><thead><tr><th>Kontrol Edilen Belge</th><th>Gereksinim</th><th>Mevcut mu?</th><th>Uygun mu?</th></tr></thead><tbody>
+        {BELGE_ROWS.map((r, i) => { const x = bk[r.key] ?? {}; return <Fragment key={r.key}><tr>
           <td>{r.ad}</td><td>{r.ger}</td>
           <td>{box(x.m === 'E', 'Evet')} {box(x.m === 'H', 'Hayır')}{i >= 5 || x.m === 'UD' ? <> {box(x.m === 'UD', 'U/D')}</> : null}</td>
-          <td>{box(x.m === 'E' && x.u === true, 'Uygun')} {box(x.m === 'E' && x.u === false, 'Değil')}</td><td>{x.not}</td>
-        </tr>; })}
+          <td>{box(x.m === 'E' && x.u === true, 'Uygun')} {box(x.m === 'E' && x.u === false, 'Değil')}</td>
+        </tr><tr><td colSpan={4} style={{ overflowWrap: 'anywhere' }}><b>Not:</b> {x.not}</td></tr></Fragment>; })}
       </tbody></table>
       {H('D.  KABUL KARARI VE GENEL AÇIKLAMA')}
       <table className="tr-grid"><tbody>

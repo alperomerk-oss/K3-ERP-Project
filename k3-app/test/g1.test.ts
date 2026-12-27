@@ -4,18 +4,18 @@ import assert from 'node:assert/strict';
 import { G1_ITEMS, G1_ROL, g1Eksik, g1Tamam, turOner, type G1 } from '../src/g1.ts';
 
 const dolu = (p: Partial<G1> = {}): G1 => ({ tur: 0, m: Object.fromEntries(G1_ITEMS.map(i => [i.n, { d: 'E' as const, a: '' }])), karar: 'K', ...p });
-const kalem = [{ satir: 1, planbas: '2027-01-04', termin: '2027-01-29' }];
+const kalem = [{ satir: 1, rev: 'A', planbas: '2027-01-04', termin: '2027-01-29' }];
 const onay = { ad: 'x', zaman: 't' };
 
 test('liste 17 madde; hepsi cevaplanır, Hayır ve Şartlı açıklama ister', () => {
   assert.equal(G1_ITEMS.length, 17); assert.deepEqual(g1Eksik(dolu(), kalem), []);
   const g = dolu(); delete g.m[5]; g.m[11] = { d: 'H', a: '' }; g.m[4] = { d: 'S', a: ' ' };
-  const e = g1Eksik(g, kalem).join(' '); assert.match(e, /5/); assert.match(e, /4, 11/);
+  const e = g1Eksik(g, kalem).join(' '); assert.match(e, /5/); assert.match(e, /madde 4, madde 11/);
 });
 test('üretim başlangıcı zorunlu ve terminden sonra olamaz', () => {
-  assert.match(g1Eksik(dolu(), [{ satir: 1, termin: '2027-01-29' }])[0], /Satır 1/);
-  assert.match(g1Eksik(dolu(), [{ satir: 1, planbas: '2027-01-30', termin: '2027-01-29' }])[0], /terminden sonra/);
-  assert.deepEqual(g1Eksik(dolu(), [{ satir: 1, planbas: '2027-01-29', termin: '2027-01-29' }]), []);
+  assert.match(g1Eksik(dolu(), [{ satir: 1, rev: 'A', termin: '2027-01-29' }])[0], /Satır 1/);
+  assert.match(g1Eksik(dolu(), [{ satir: 1, rev: 'A', planbas: '2027-01-30', termin: '2027-01-29' }])[0], /terminden sonra/);
+  assert.deepEqual(g1Eksik(dolu(), [{ satir: 1, rev: 'A', planbas: '2027-01-29', termin: '2027-01-29' }]), []);
 });
 test('karar: şartlı kabul koşul, ret gerekçe ister', () => {
   assert.equal(g1Eksik(dolu({ karar: undefined }), kalem).length, 1);
@@ -35,4 +35,7 @@ test('şartlı kabul, koşul kapanmadan G1 sayılmaz', () => {
 });
 test('sipariş türü önerisi', () => {
   assert.equal(turOner({ oncekiSiparis: 0, yeniParca: true }), 2); assert.equal(turOner({ oncekiSiparis: 3, yeniParca: true }), 1); assert.equal(turOner({ oncekiSiparis: 3, yeniParca: false }), 0);
+});
+test('her satırda teknik resim / model revizyonu istenir', () => {
+  assert.deepEqual(g1Eksik(dolu(), [{ ...kalem[0], rev: ' ' }]), ['Satır 1: teknik resim / model rev zorunlu.']);
 });

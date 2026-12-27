@@ -40,6 +40,12 @@ button.link { background: none; border: 0; color: var(--accent); padding: 10px 4
 .field > span { font-size: .88rem; color: var(--muted); font-weight: 600; }
 .field small { color: var(--amber); }
 input, textarea, select { border: 1px solid #b8c6d6; border-radius: 10px; padding: 12px; min-height: 48px; background: #fff; width: 100%; }
+.field.hata > span { color: var(--red); } .hata input, .hata textarea, .hata select, input.hata, textarea.hata, select.hata { border: 2px solid var(--red); background: #fff5f5; }
+.hata .choice button:not(.on), .hata .yesno button:not(.on), .hata .chips button:not(.on) { border-color: var(--red); }
+.ara { position: relative; } .ara-liste { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); max-height: 300px; overflow-y: auto; background: #fff; border: 1px solid #b8c6d6; border-radius: 10px; box-shadow: 0 8px 24px rgba(10, 37, 64, .18); }
+.ara-liste button { display: block; width: 100%; text-align: left; padding: 10px 12px; min-height: 44px; border: 0; border-bottom: 1px solid var(--line); background: none; cursor: pointer; } .ara-liste button:hover, .ara-liste button.on { background: #eaf2fb; }
+.ara-liste button:disabled { opacity: .55; cursor: default; } .ara-liste button small { display: block; color: var(--muted); } .ara-liste p { margin: 0; padding: 10px 12px; }
+.admin { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); } .admin summary { cursor: pointer; color: var(--amber); font-weight: 600; min-height: 32px; }
 input:focus, textarea:focus { outline: 3px solid #8fd3ff; border-color: var(--accent); }
 .search { margin-bottom: 12px; }
 .grid2 { display: grid; grid-template-columns: 1fr; gap: 0 12px; }
@@ -206,6 +212,7 @@ p.warn { color: #8a5300; background: #fff6e0; border-radius: 8px; padding: 8px 1
 .g2 { display: grid; gap: 8px; margin: 10px 0; }
 .g2-row { display: grid; grid-template-columns: minmax(240px, 1.4fr) auto minmax(180px, 1fr); gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .g2-row > div:first-child { display: flex; flex-direction: column; } .g2-row .chips { margin: 0; flex-wrap: nowrap; }
+.g2-row .bos { border-color: var(--red); background: #fff5f5; }
 @media (max-width: 760px) { .g2-row { grid-template-columns: 1fr; } }
 .pbar { height: 8px; background: #e6ebf1; border-radius: 4px; overflow: hidden; margin: 4px 0; } .pbar i { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
 .op-head { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 10px; background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: left; min-height: 32px; }

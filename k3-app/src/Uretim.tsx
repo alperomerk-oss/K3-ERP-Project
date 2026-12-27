@@ -329,8 +329,8 @@ function Cycle({ ie, op, cy, ist, me, reload }: { ie: Rec; op: Rec; cy: Rec[]; i
         <Field label="DAQ"><select value={v.daq} onChange={s('daq')}><option value="">Manuel okuma</option>{daq.map(x => <option key={x.k3_istasyonid} value={x.k3_istasyonid}>{x.k3_kod} · {x.k3_ad}</option>)}</select></Field>
         <Field label="Reçete / şartname ve rev."><input value={v.recete} onChange={s('recete')} /></Field>
         <Field label="Kalıp"><input value={v.kalip} onChange={s('kalip')} /></Field>
-        <Field label="Sıcaklık hedef (°C)"><input inputMode="decimal" value={v.sh} onChange={s('sh')} /></Field>
-        <Field label="Alt / üst limit (°C)"><div className="grid2"><input inputMode="decimal" placeholder="alt" value={v.sa} onChange={s('sa')} /><input inputMode="decimal" placeholder="üst" value={v.su} onChange={s('su')} /></div></Field>
+        <Field label="Sıcaklık hedef (°C)"><input data-nokta inputMode="decimal" value={v.sh} onChange={s('sh')} /></Field>
+        <Field label="Alt / üst limit (°C)"><div className="grid2"><input data-nokta inputMode="decimal" placeholder="alt" value={v.sa} onChange={s('sa')} /><input data-nokta inputMode="decimal" placeholder="üst" value={v.su} onChange={s('su')} /></div></Field>
         <Field label="Kürleme süresi (dk)"><input inputMode="numeric" value={v.sure} onChange={s('sure')} /></Field>
         <Field label="Basınç / pres kuvveti (birimiyle)"><input value={v.basinc} onChange={s('basinc')} placeholder="ör. 6 bar mutlak / 80 ton" /></Field>
         <Field label="Vakum (birim ve referans)"><input value={v.vakum} onChange={s('vakum')} placeholder="ör. -0,95 bar manometrik" /></Field>

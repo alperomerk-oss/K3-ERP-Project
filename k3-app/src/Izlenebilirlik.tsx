@@ -1,6 +1,7 @@
 // Traceability report: any K3 number → the 11-step chain it belongs to, with who/when and a CSV export.
 import { useEffect, useState } from 'react';
-import { FAI_DURUM, FQC_SONUC, NCR_DURUM, NCR_KARAR, NCR_KAYNAK, OLCUM_SONUC, BIRIM, C, CEVRIM_SONUC, ISEMRI_DURUM, URUN_DURUM, ESLESME, fmtDate, fmtDateTime, fmtNum, get, KALEM_KARAR, KALITE, label, list, PARA, ref, SA_DURUM, SET, SIPARIS_DURUM, TEKLIF_DURUM, SEVK_DURUM, COC_DURUM, type Rec } from './data';
+import { FAI_DURUM, FQC_SONUC, NCR_DURUM, NCR_KARAR, NCR_KAYNAK, OLCUM_SONUC, BIRIM, C, CEVRIM_SONUC, ISEMRI_DURUM, URUN_DURUM, ESLESME, fmtDate, fmtDateTime, fmtNum, get, KALEM_KARAR, KALITE, label, list, ref, SA_DURUM, SET, SIPARIS_DURUM, TEKLIF_DURUM, SEVK_DURUM, COC_DURUM, type Rec } from './data';
+import { teklifTutari } from './teklifonaykural';
 import { cevrimKapsami, cevrimlerOf } from './cevrim';
 import { partiOf } from './planlama';
 import { Badge, useAction, useMasters } from './ui';
@@ -41,7 +42,7 @@ async function traceProduct(code: string, byId: Map<string, Rec>): Promise<Resul
     kind: 'Ürün ID', head: code,
     steps: [
       { n: 1, title: STEP_TITLES[1], rows: [], pending: 'RFQ kaydı bu teklife bağlanmamış' },
-      tk ? { n: 2, title: STEP_TITLES[2], no: tk.k3_teklifno, who: who(tk), when: tk.createdon, rows: [['Müşteri', `${m?.k3_kod} ${m?.k3_ad}`], ['Durum', label(TEKLIF_DURUM, tk.k3_durum)], ['Toplam', `${fmtNum(tk.k3_toplam)} ${label(PARA, tk.k3_parabirimi)}`]] } : { n: 2, title: STEP_TITLES[2], rows: [], pending: 'Teklif bağlantısı yok' },
+      tk ? { n: 2, title: STEP_TITLES[2], no: tk.k3_teklifno, who: who(tk), when: tk.createdon, rows: [['Müşteri', `${m?.k3_kod} ${m?.k3_ad}`], ['Durum', label(TEKLIF_DURUM, tk.k3_durum)], ['Toplam', teklifTutari(tk)]] } : { n: 2, title: STEP_TITLES[2], rows: [], pending: 'Teklif bağlantısı yok' },
       { n: 3, title: STEP_TITLES[3], no: sp.k3_siparisno, who: who(sp), when: sp.createdon, rows: [['Müşteri PO', `${sp.k3_musteripono}${sp.k3_musteriporev ? ' rev ' + sp.k3_musteriporev : ''}`], ['PO kalemi', sk.k3_musteripokalemi ?? '—'], ['Parça no / rev', `${sk.k3_musteriparcano ?? ''} ${sk.k3_teknikresimrev ?? ''}`], ['G1 sözleşme onayı', sp.k3_g1onay ? (sp.k3_g1onaylayan || 'Verildi') : 'Bekliyor'], ['Durum', label(SIPARIS_DURUM, sp.k3_durum)]] },
       { n: 4, title: STEP_TITLES[4], no: code, who: who(u), when: u.createdon, rows: [['Lot', String(u.k3_lot).padStart(3, '0')], ['Parça / adet', `${String(u.k3_parca).padStart(3, '0')} / ${String(u.k3_adet).padStart(3, '0')}`], ['Sipariş kalemi miktarı', `${sk.k3_miktar} adet`], ['Termin', fmtDate(sk.k3_termin)]] },
       ...prod.steps,

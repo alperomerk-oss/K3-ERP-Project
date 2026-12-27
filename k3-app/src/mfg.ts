@@ -18,7 +18,8 @@ export const G2_ITEMS = [
   { n: 8, t: 'Kalıp, bakım, ortam, yetkin personel ve ölçüm cihazları uygun', ref: 'FR-FAC-001; FR-QUA-001-01; yetki' },
   { n: 9, t: 'Özel proses validasyonu, muayene planı, FAI ve müşteri kapıları belirlendi', ref: 'FR-MFG-005; kontrol planı' },
 ];
-export type G2State = Record<number, { d: 'T' | 'B' | 'UD'; k: string }>;
+/** `oto`: programın yazdığı kanıt; kişi değiştirene kadar güncel stokla yenilenir. */
+export type G2State = Record<number, { d: 'T' | 'B' | 'UD'; k: string; oto?: string }>;
 export const parseG2 = (s?: string): G2State => { try { return s ? JSON.parse(s) : {}; } catch { return {}; } };
 export const g2Missing = (g: G2State) => G2_ITEMS.filter(i => { const x = g[i.n]; return !x || x.d === 'B' || !x.k?.trim(); });
 
@@ -86,9 +87,9 @@ export async function g2IlkOnayGeri(ieId: string, who: string) {
 
 /**
  * G2'nin bir onayını verir: kaynakları operasyon, teknik uygunluğu kalite onaylar (QP-MFG-001 §3.4). İkinci onayla malzeme ayrılır ve iş emri serbest kalır; o zaman true döner.
- * `gerekce`: bu G2 sırada önde olan bir işi eksiğe düşürüyorsa zorunludur.
+ * `gerekce`: bu G2 sırada önde olan bir işi eksiğe düşürüyorsa zorunludur. `admin`: admin notu; bekleyen iki onay birden geçilir, diğer bütün kontroller aynen uygulanır.
  */
-export async function approveG2(ie0: Rec, rol: G2Rol, g0: G2State, who: string, byId: Map<string, Rec>, gerekce = ''): Promise<boolean> {
+export async function approveG2(ie0: Rec, rol: G2Rol, g0: G2State, who: string, byId: Map<string, Rec>, gerekce = '', admin = ''): Promise<boolean> {
   const ie = await get(SET.isemri, ie0.k3_isemriid);
   if (ie.k3_g2onay || ie.k3_durum !== C(0)) throw new Error('İş emri taslak değil; G2 yeniden verilemez. Sayfayı yenileyin.');
   const [ben, diger] = rol === 'op' ? [ie.k3_g2onaylayan, ie.k3_g2kaliteonaylayan] : [ie.k3_g2kaliteonaylayan, ie.k3_g2onaylayan];
@@ -97,7 +98,7 @@ export async function approveG2(ie0: Rec, rol: G2Rol, g0: G2State, who: string, 
   const sip = await get(SET.siparis, ref(ie, 'k3_siparis')!, ['k3_g1onay', 'k3_siparisno', 'k3_durum']);
   if (!sip.k3_g1onay) throw new Error(`Sipariş ${sip.k3_siparisno} için G1 sözleşme onayı verilmemiş. G2 verilemez.`);
   const miss = g2Missing(g);
-  if (miss.length) throw new Error(`G2 için eksik kontrol: ${miss.map(m => m.n).join(', ')}. "Tamam" için kanıt, "UD" için gerekçe yazılmalı.`);
+  if (miss.length) throw new Error(`G2 için eksik kontrol: ${miss.map(m => `madde ${m.n}`).join(', ')}. "Tamam" için kanıt, "UD" için gerekçe yazılmalı.`);
   if (ref(ie, 'k3_sipariskalemi')) {
     const n = (await urunlerOf(ie.k3_isemriid)).length;
     if (n !== ie.k3_planlanan) throw new Error(`Planlanan adet ${ie.k3_planlanan}, bağlı ürün ID ${n}. Sayılar eşit olmadan G2 verilemez.`);
@@ -107,9 +108,10 @@ export async function approveG2(ie0: Rec, rol: G2Rol, g0: G2State, who: string, 
   const mz = await g2Malzeme(ie, byId);
   if (mz.hatalar.length) throw new Error(mz.hatalar.join(' '));
   if (mz.etkilenen.length && !gerekce.trim()) throw new Error(`Bu G2 sırada önde olan işi eksiğe düşürüyor: ${[...new Set(mz.etkilenen.map(e => e.is.ad))].join(', ')}. Gerekçe yazın.`);
-  const not = [mz.etkilenen.length ? `G2 ${G2_ROL_AD[rol].toLocaleLowerCase('tr')} onayı, eksiğe düşen iş: ${etkiMetni(mz.etkilenen, byId)}. Gerekçe: ${gerekce.trim()}` : '', diger === who ? 'UYARI: G2 operasyon ve kalite onayını aynı kişi verdi' : ''].filter(Boolean);
-  const onay: Rec = { ...(rol === 'op' ? { k3_g2onaylayan: who, k3_g2zaman: nowIso() } : { k3_g2kaliteonaylayan: who, k3_g2kalitezaman: nowIso() }), k3_g2kontrol: JSON.stringify(g), ...(not.length ? { k3_kalitenot: notEkle(ie, `${not.join('. ')} ${damga(who)}`) } : {}) };
-  if (!diger) { await update(SET.isemri, ie.k3_isemriid, onay); return false; }
+  const not = [mz.etkilenen.length ? `G2 ${G2_ROL_AD[rol].toLocaleLowerCase('tr')} onayı, eksiğe düşen iş: ${etkiMetni(mz.etkilenen, byId)}. Gerekçe: ${gerekce.trim()}` : '', admin, !admin && diger === who ? 'UYARI: G2 operasyon ve kalite onayını aynı kişi verdi' : ''].filter(Boolean);
+  const imza = admin ? `${who} (admin)` : who, op = { k3_g2onaylayan: imza, k3_g2zaman: nowIso() }, kalite = { k3_g2kaliteonaylayan: imza, k3_g2kalitezaman: nowIso() };
+  const onay: Rec = { ...(admin && !diger ? { ...op, ...kalite } : rol === 'op' ? op : kalite), k3_g2kontrol: JSON.stringify(g), ...(not.length ? { k3_kalitenot: notEkle(ie, `${not.join('. ')} ${damga(who)}`) } : {}) };
+  if (!diger && !admin) { await update(SET.isemri, ie.k3_isemriid, onay); return false; }
   await ayir(ie, mz.ayir, who, byId);
   try { await update(SET.isemri, ie.k3_isemriid, { ...onay, k3_g2onay: true, k3_durum: C(1), ...(g3.fai ? { 'k3_fai@odata.bind': bind(SET.fai, g3.fai) } : {}) }); }
   catch (e) { await birak(ie.k3_isemriid, 'G2 tamamlanamadı', who, AYR.serbest).catch(() => undefined); throw e; }

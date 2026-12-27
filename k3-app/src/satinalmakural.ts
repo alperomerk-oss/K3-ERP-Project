@@ -5,7 +5,7 @@ import { bind, C, create, fmtDate, fmtNum, get, label, list, nowIso, PARA, ref, 
 import { g1Sart } from './g1kural';
 import { saDurumu, saKalan, sayi, sayiOku, sayiYaz, ucHane, yuvarla } from './ihtiyac';
 import type { PlanSatir } from './isler';
-import { approveStep, buildChain, BT, done, loadRules, log, MAIL_RE, parseChain, type Kullanici } from './onay';
+import { buildChain, BT, done, loadRules, log, MAIL_RE, onayla, parseChain, type Kullanici } from './onay';
 
 export const SD = { taslak: C(0), onayda: C(1), onayli: C(2), ret: C(3), kismi: C(4), tam: C(5), iptal: C(6) };
 export const PD = { taslak: C(0), gonderildi: C(1), teyit: C(2), kismi: C(3), tamam: C(4), iptal: C(5), onayda: C(6), onayli: C(7) };
@@ -15,7 +15,7 @@ const OTL_ONAYLI = C(0); // tedarikci.k3_onaydurumu: Onaylı
 
 // ================================================================ SAT
 export type Flow = { coc: boolean; coa: boolean; sds: boolean; rafomru: string; ozel: string };
-export type SatLine = { id?: string; satir: number; malzeme: string; tanim: string; sartname: string; miktar: string; birimi?: number; ihtiyac: string; tedarikci: string; sipariskalemi: string; kritik: boolean; flow: Flow; saedilen?: number };
+export type SatLine = { id?: string; satir: number; malzeme: string; tanim: string; sartname: string; miktar: string; birimi?: number; ihtiyac: string; tedarikci: string; tedteklif: string; tedtekliftarih: string; sipariskalemi: string; kritik: boolean; flow: Flow; saedilen?: number };
 export type SatForm = { talepeden: string; birim: string; tarih: string; kaynak?: number; siparis: string; isemri: string; gerekce: string; acil: boolean; lines: SatLine[] };
 
 export const emptyFlow = (): Flow => ({ coc: true, coa: false, sds: false, rafomru: '', ozel: '' });
@@ -32,56 +32,69 @@ export const flowText = (f: Flow) => [f.coc && 'CoC', f.coa && 'CoA', f.sds && '
 export const parseFlow = (s?: string): Flow => { try { return { ...emptyFlow(), ...(s ? JSON.parse(s) : {}) }; } catch { return emptyFlow(); } };
 export const newLine = (prev?: SatLine): SatLine => prev
   ? { ...prev, id: undefined, satir: prev.satir + 10, saedilen: 0, flow: { ...prev.flow } }
-  : { satir: 10, malzeme: '', tanim: '', sartname: '', miktar: '', birimi: undefined, ihtiyac: '', tedarikci: '', sipariskalemi: '', kritik: false, flow: emptyFlow() };
+  : { satir: 10, malzeme: '', tanim: '', sartname: '', miktar: '', birimi: undefined, ihtiyac: '', tedarikci: '', tedteklif: '', tedtekliftarih: '', sipariskalemi: '', kritik: false, flow: emptyFlow() };
 export const emptySat = (who: string): SatForm => ({ talepeden: who, birim: '', tarih: today(), kaynak: undefined, siparis: '', isemri: '', gerekce: '', acil: false, lines: [newLine()] });
 
 export function toSatForm(s: Rec, ks: Rec[]): SatForm {
   return {
     talepeden: s.k3_talepeden ?? '', birim: s.k3_birim ?? '', tarih: s.k3_tarih ?? '', kaynak: s.k3_kaynak ?? undefined, siparis: ref(s, 'k3_siparis') ?? '', isemri: ref(s, 'k3_isemri') ?? '', gerekce: s.k3_gerekce ?? '', acil: !!s.k3_acil,
     lines: ks.map(k => ({ id: k.k3_satkalemiid, satir: k.k3_satir, malzeme: ref(k, 'k3_malzeme') ?? '', tanim: k.k3_tanim ?? '', sartname: k.k3_sartname ?? '', miktar: sayiYaz(k.k3_miktar), birimi: k.k3_birimi ?? undefined,
-      ihtiyac: k.k3_ihtiyactarihi ?? '', tedarikci: ref(k, 'k3_onerilentedarikci') ?? '', sipariskalemi: ref(k, 'k3_sipariskalemi') ?? '', kritik: !!k.k3_kritik, flow: parseFlow(k.k3_flowdown), saedilen: k.k3_saedilen ?? 0 })),
+      ihtiyac: k.k3_ihtiyactarihi ?? '', tedarikci: ref(k, 'k3_onerilentedarikci') ?? '', tedteklif: k.k3_tedteklifno ?? '', tedtekliftarih: k.k3_tedtekliftarihi ?? '', sipariskalemi: ref(k, 'k3_sipariskalemi') ?? '', kritik: !!k.k3_kritik, flow: parseFlow(k.k3_flowdown), saedilen: k.k3_saedilen ?? 0 })),
   };
 }
 
-/** QP-PUR-002 §6: tanım, miktar/birim, teslim tarihi, teknik spesifikasyon, talep eden birim. Önerilen tedarikçi OTL'de onaylı olmalı (acil alım hariç). */
-export function checkSat(f: SatForm, byId: Map<string, Rec>): string[] {
-  const warn: string[] = [];
-  if (!f.talepeden.trim()) throw new Error('Talep eden zorunlu.');
-  if (!f.birim.trim()) throw new Error('Talep eden birim zorunlu (QP-PUR-002 §6).');
-  if (f.kaynak == null) throw new Error('Talep kaynağı seçin.');
-  if (f.kaynak === C(0) && !f.siparis) throw new Error('Kaynak "Müşteri siparişi" ise ilgili siparişi seçin.');
-  if (f.kaynak === C(1) && !f.isemri) throw new Error('Kaynak "İş emri" ise ilgili iş emrini seçin.');
+/** Taslak kaydı: yalnız okunamayan sayı ve tekrar eden satır no engellenir; eksik alan engellemez. */
+function checkTaslak(f: SatForm) {
   if (!f.lines.length) throw new Error('En az bir kalem ekleyin.');
   const seen = new Set<number>();
   for (const l of f.lines) {
     const p = `Satır ${l.satir}`;
     if (seen.has(l.satir)) throw new Error(`${p}: satır no tekrar ediyor.`); seen.add(l.satir);
-    if (!l.malzeme) throw new Error(`${p}: malzeme seçin (SA kalemi malzeme kodu ister; kartta yoksa önce malzeme açılmalı).`);
-    if (!l.id && byId.get(l.malzeme)?.k3_pasif) throw new Error(`${p}: ${byId.get(l.malzeme)!.k3_ad} pasif; yeni talepte seçilemez.`);
     sayiOku(l.miktar, `${p} miktarı`);
     if (num(l.miktar) > 0 && !ucHane(num(l.miktar))) throw new Error(`${p}: miktar en çok 3 ondalık olabilir.`);
-    if (num(l.miktar) <= 0) throw new Error(`${p}: miktar zorunlu.`);
-    if (l.birimi == null) throw new Error(`${p}: birim zorunlu.`);
-    if (!l.ihtiyac) throw new Error(`${p}: ihtiyaç tarihi zorunlu.`);
-    if (!l.sartname.trim()) throw new Error(`${p}: şartname / spesifikasyon referansı zorunlu (QP-PUR-002 §6–7.1).`);
-    if (l.tedarikci) {
-      const t = byId.get(l.tedarikci);
-      if (t && t.k3_onaydurumu !== OTL_ONAYLI) {
-        if (!f.acil) throw new Error(`${p}: ${t.k3_ad} OTL'de onaylı değil; yalnız onaylı tedarikçi önerilebilir (acil alım hariç, QP-PUR-002 §11).`);
-        warn.push(`${p}: OTL dışı tedarikçi (acil alım) — 30 gün içinde QP-PUR-001 sürecine alınmalı.`);
-      }
-    }
-    if (byId.get(l.malzeme)?.k3_rafomruzorunlu && !l.flow.rafomru.trim()) throw new Error(`${p}: raf ömrü takipli malzeme; asgari kalan raf ömrü şartını yazın.`);
   }
+}
+/** Onaya göndermek için eksikler (hepsi birden). QP-PUR-002 §6: tanım, miktar/birim, teslim tarihi, teknik spesifikasyon, talep eden birim. Önerilen tedarikçi OTL'de onaylı olmalı (acil alım hariç). Alan adları ekrandaki etiketlerle aynı yazılır (alan.ts). */
+export function satEksik(f: SatForm, byId: Map<string, Rec>): { eksik: string[]; warn: string[] } {
+  const warn: string[] = [], e: string[] = [];
+  if (!f.talepeden.trim()) e.push('talep eden zorunlu');
+  if (!f.birim.trim()) e.push('talep eden birim zorunlu');
+  if (f.kaynak == null) e.push('talep kaynağı zorunlu');
+  if (f.kaynak === C(0) && !f.siparis) e.push('ilgili müşteri siparişi zorunlu');
+  if (f.kaynak === C(1) && !f.isemri) e.push('ilgili iş emri zorunlu');
+  if (!f.lines.length) e.push('en az bir kalem ekleyin');
+  for (const l of f.lines) {
+    const p = `satır ${l.satir}`, m = byId.get(l.malzeme);
+    if (!l.malzeme) e.push(`${p}: malzeme zorunlu`);
+    if (!l.id && m?.k3_pasif) e.push(`${p}: malzeme pasif (${m.k3_ad})`);
+    if (num(l.miktar) <= 0) e.push(`${p}: miktar zorunlu`);
+    if (l.birimi == null) e.push(`${p}: birim zorunlu`);
+    if (!l.ihtiyac) e.push(`${p}: ihtiyaç tarihi zorunlu`);
+    if (!l.sartname.trim()) e.push(`${p}: şartname / spesifikasyon rev zorunlu`);
+    if (l.tedteklif.trim() && !l.tedarikci) e.push(`${p}: önerilen tedarikçi zorunlu (teklif no yazılmış)`);
+    const t = l.tedarikci ? byId.get(l.tedarikci) : undefined;
+    if (t && t.k3_onaydurumu !== OTL_ONAYLI) {
+      if (!f.acil) e.push(`${p}: önerilen tedarikçi ${t.k3_ad} OTL'de onaylı değil (yalnız acil alımda olur, QP-PUR-002 §11)`);
+      else warn.push(`Satır ${l.satir}: OTL dışı tedarikçi (acil alım) — 30 gün içinde QP-PUR-001 sürecine alınmalı.`);
+    }
+    if (m?.k3_rafomruzorunlu && !l.flow.rafomru.trim()) e.push(`${p}: asgari kalan raf ömrü zorunlu`);
+  }
+  return { eksik: e, warn };
+}
+export function checkSat(f: SatForm, byId: Map<string, Rec>): string[] {
+  checkTaslak(f);
+  const { eksik, warn } = satEksik(f, byId);
+  if (eksik.length) throw new Error('Onaya göndermeden önce tamamlayın: ' + eksik.join('; '));
   return warn;
 }
 
+/** Boş bırakılan bağ, var olan satırda temizlenir. */
+const bag = (kol: string, set: Parameters<typeof bind>[0], id: string, varolan: boolean): Rec => (id ? { [`${kol}@odata.bind`]: bind(set, id) } : varolan ? { [`${kol}@odata.bind`]: null } : {});
 const lineBody = (l: SatLine, satno: string) => ({
-  k3_ad: `${satno} / ${l.satir}`, k3_satir: l.satir, k3_tanim: l.tanim.trim() || null, k3_sartname: l.sartname.trim() || null, k3_miktar: num(l.miktar), k3_birimi: l.birimi ?? null,
+  k3_ad: `${satno} / ${l.satir}`, k3_satir: l.satir, k3_tanim: l.tanim.trim() || null, k3_sartname: l.sartname.trim() || null, k3_miktar: num(l.miktar) > 0 ? num(l.miktar) : null, k3_birimi: l.birimi ?? null, // 0 = silinmiş satır, null = henüz yazılmamış
+  k3_tedteklifno: l.tedteklif.trim() || null, k3_tedtekliftarihi: l.tedtekliftarih || null,
   k3_ihtiyactarihi: l.ihtiyac || null, k3_kritik: l.kritik, k3_flowdown: JSON.stringify(l.flow),
-  ...(l.malzeme ? { 'k3_malzeme@odata.bind': bind(SET.malzeme, l.malzeme) } : {}),
-  ...(l.tedarikci ? { 'k3_onerilentedarikci@odata.bind': bind(SET.tedarikci, l.tedarikci) } : {}),
-  ...(l.sipariskalemi ? { 'k3_sipariskalemi@odata.bind': bind(SET.sipariskalemi, l.sipariskalemi) } : {}),
+  ...bag('k3_malzeme', SET.malzeme, l.malzeme, !!l.id), ...bag('k3_onerilentedarikci', SET.tedarikci, l.tedarikci, !!l.id), ...bag('k3_sipariskalemi', SET.sipariskalemi, l.sipariskalemi, !!l.id),
 });
 /** İhtiyaç tablosundaki eksikleri talep satırlarına çevirir. */
 /** `alinacak`: eksiğin henüz hiçbir talepte veya siparişte olmayan kısmı; yoksa eksiğin tamamı alınır. */
@@ -102,11 +115,11 @@ export function oneriTalebi(sec: PlanSatir[], byId: Map<string, Rec>): Pick<SatF
     lines: sec.flatMap((s, i) => eksikSatirlari([{ malzeme: s.malzeme, eksik: s.oneri, kritik: s.kritik }], s.tarih, byId).map(l => { const k = [...new Set(alan[i].map(x => x.is.kalem))];
       return { ...l, satir: (i + 1) * 10, ihtiyac: s.tarih ?? '', sipariskalemi: tek && k.length === 1 ? k[0] ?? '' : '' }; })) };
 }
-export async function saveSat(existing: Rec | undefined, f: SatForm, removed: string[], byId: Map<string, Rec>, who: string): Promise<{ id: string; no: string; warn: string[] }> {
-  const warn = checkSat(f, byId);
+export async function saveSat(existing: Rec | undefined, f: SatForm, removed: string[], who: string): Promise<{ id: string; no: string }> {
+  checkTaslak(f);
   const ieId = f.kaynak === C(1) ? f.isemri : ''; // bağ yalnız kaynak "İş emri" iken tutulur
   await g1Kontrol(f.siparis, ieId);
-  const head = { k3_talepeden: f.talepeden.trim(), k3_birim: f.birim.trim(), k3_tarih: f.tarih || today(), k3_kaynak: f.kaynak, k3_gerekce: f.gerekce.trim() || null, k3_acil: f.acil,
+  const head = { k3_talepeden: f.talepeden.trim() || null, k3_birim: f.birim.trim() || null, k3_tarih: f.tarih || today(), k3_kaynak: f.kaynak ?? null, k3_gerekce: f.gerekce.trim() || null, k3_acil: f.acil,
     ...(f.siparis ? { 'k3_siparis@odata.bind': bind(SET.siparis, f.siparis) } : {}), ...(ieId ? { 'k3_isemri@odata.bind': bind(SET.isemri, ieId) } : {}) };
   let s: Rec;
   if (existing) {
@@ -122,11 +135,11 @@ export async function saveSat(existing: Rec | undefined, f: SatForm, removed: st
     if (l.id) await update(SET.satkalemi, l.id, lineBody(l, s.k3_satno));
     else await create(SET.satkalemi, { ...lineBody(l, s.k3_satno), k3_saedilen: 0, 'k3_sat@odata.bind': bind(SET.sat, s.k3_satid) });
   }
-  return { id: s.k3_satid, no: s.k3_satno, warn };
+  return { id: s.k3_satid, no: s.k3_satno };
 }
 export const loadSat = async (id: string) => {
   const s = await get(SET.sat, id);
-  const ks = (await list(SET.satkalemi, { filter: `_k3_sat_value eq ${id}`, orderBy: ['k3_satir asc'] })).filter(k => (k.k3_miktar ?? 0) > 0);
+  const ks = (await list(SET.satkalemi, { filter: `_k3_sat_value eq ${id}`, orderBy: ['k3_satir asc'] })).filter(k => k.k3_miktar !== 0);
   return { s, ks };
 };
 
@@ -135,19 +148,19 @@ async function g1Kontrol(siparis?: string, isemri?: string) {
   const s = siparis || (isemri ? ref(await get(SET.isemri, isemri, ['_k3_siparis_value']), 'k3_siparis') : undefined);
   if (s) await g1Sart(s);
 }
-export async function submitSat(s: Rec, ks: Rec[], u: Kullanici) {
+export async function submitSat(s: Rec, ks: Rec[], byId: Map<string, Rec>, u: Kullanici) {
   if (s.k3_durum !== SD.taslak) throw new Error('Yalnız taslak talep onaya gönderilir.');
-  if (!ks.length) throw new Error('Talepte kalem yok.');
+  const warn = checkSat(toSatForm(s, ks), byId);
   await g1Kontrol(ref(s, 'k3_siparis'), ref(s, 'k3_isemri'));
   const chain = buildChain(await loadRules(BT.sat), { acil: !!s.k3_acil, kritik: ks.some(k => k.k3_kritik) });
-  await update(SET.sat, s.k3_satid, { k3_durum: SD.onayda, k3_onayzinciri: JSON.stringify(chain), k3_gecmis: log(s, u.name, `Onaya gönderildi (${chain.map(a => a.rol).join(' → ')}).`) });
+  await update(SET.sat, s.k3_satid, { k3_durum: SD.onayda, k3_onayzinciri: JSON.stringify(chain), k3_gecmis: log(s, u.name, [`Onaya gönderildi (${chain.map(a => a.rol).join(' → ')}).`, ...warn].join(' ')) });
   return chain;
 }
-export async function approveSat(s: Rec, u: Kullanici) {
+export async function approveSat(s: Rec, u: Kullanici, adminGerekce?: string) {
   if (s.k3_durum !== SD.onayda) throw new Error('Talep onay beklemiyor.');
-  const r = approveStep(parseChain(s.k3_onayzinciri), u, s.k3_talepeden);
+  const r = await onayla(parseChain(s.k3_onayzinciri), u, s.k3_talepeden, adminGerekce);
   await update(SET.sat, s.k3_satid, { k3_onayzinciri: JSON.stringify(r.chain), ...(r.tamam ? { k3_durum: SD.onayli, k3_onaylayan: u.name, k3_onayzamani: nowIso() } : {}),
-    k3_gecmis: log(s, u.name, `Seviye ${r.seviye} onayı verildi.${r.tamam ? ' Talep onaylandı; SA\'ya dönüştürülebilir.' : ''}${r.warn ? ' ' + r.warn : ''}`) });
+    k3_gecmis: log(s, u.name, `${r.yazi}${r.tamam ? ' Talep onaylandı; SA\'ya dönüştürülebilir.' : ''}${r.warn ? ' ' + r.warn : ''}`) });
   return r;
 }
 /** iade: Taslak'a döner (düzeltilip yeniden gönderilir); ret: Reddedildi (kapanır). */
@@ -204,11 +217,14 @@ export function defaultFlowdown(ks: Rec[], byId: Map<string, Rec>): string[] {
   ];
 }
 
+/** Talep kalemindeki tedarikçi teklifi: "no / tarih". SA'nın "Tedarikçi teklif no / tarih" alanına gelir. */
+export const satTeklif = (k: Rec) => [k.k3_tedteklifno, fmtDate(k.k3_tedtekliftarihi)].filter(Boolean).join(' / ');
 /** Seçilen SAT kalemlerini tedarikçiye göre gruplayıp her grup için taslak SA açar. */
 export async function createSaFromLines(sel: { k: Rec; ted: string; miktar: number }[], sats: Map<string, Rec>, byId: Map<string, Rec>, who: string): Promise<Rec[]> {
   if (!sel.length) throw new Error('SA\'ya aktarılacak kalem seçin.');
   for (const x of sel) {
     if (!x.ted) throw new Error(`${x.k.k3_ad}: tedarikçi seçin.`);
+    if (ref(x.k, 'k3_onerilentedarikci') && x.ted !== ref(x.k, 'k3_onerilentedarikci')) throw new Error(`${x.k.k3_ad}: tedarikçi onaylı talepteki tedarikçiden farklı olamaz.`);
     if (!(x.miktar > 0) || x.miktar > remaining(x.k) + 1e-9) throw new Error(`${x.k.k3_ad}: miktar 0'dan büyük ve kalan miktardan (${fmtNum(remaining(x.k), 3)}) küçük olmalı.`);
   }
   const groups = new Map<string, typeof sel>();
@@ -219,10 +235,11 @@ export async function createSaFromLines(sel: { k: Rec; ted: string; miktar: numb
     const satIds = [...new Set(xs.map(x => ref(x.k, 'k3_sat')!))];
     const sipIds = [...new Set(satIds.map(id => ref(sats.get(id) ?? {}, 'k3_siparis')).filter(Boolean) as string[])];
     const acil = satIds.some(id => sats.get(id)?.k3_acil), kritik = xs.some(x => x.k.k3_kritik);
+    const teklif = [...new Set(xs.map(x => satTeklif(x.k)).filter(Boolean))].join('; ').slice(0, 100);
     const flow = defaultFlowdown(xs.map(x => x.k), byId);
     const c = await create(SET.satinalma, {
       'k3_tedarikci@odata.bind': bind(SET.tedarikci, ted), ...(sipIds.length === 1 ? { 'k3_siparis@odata.bind': bind(SET.siparis, sipIds[0]) } : {}),
-      k3_tarih: today(), k3_durum: PD.taslak, k3_eslesme: C(0), k3_hazirlayan: who, k3_parabirimi: C(0), k3_acil: !!acil, k3_kritik: kritik, k3_ilgilikisi: t?.k3_eposta ?? null,
+      k3_tarih: today(), k3_durum: PD.taslak, k3_eslesme: C(0), k3_hazirlayan: who, k3_parabirimi: C(0), k3_acil: !!acil, k3_kritik: kritik, k3_ilgilikisi: t?.k3_eposta ?? null, k3_tedarikciteklifno: teklif || null,
       k3_flowdown: JSON.stringify(flow), k3_sartlar: flow.join('\n'),
       k3_gecmis: log(undefined, who, `SA taslağı açıldı: ${satIds.map(id => sats.get(id)?.k3_satno).join(', ')} talep(ler)inden ${xs.length} kalem.${t && t.k3_onaydurumu !== OTL_ONAYLI ? ' UYARI: tedarikçi OTL\'de onaylı değil.' : ''}`),
     });
@@ -296,7 +313,7 @@ export function checkSaReady(sa: Rec, ks: Rec[]): string[] {
   if (sa.k3_parabirimi != null && sa.k3_parabirimi !== C(0) && !(sa.k3_tlkarsiligi > 0)) miss.push('TL karşılığı (döviz SA\'da onay eşiği için)');
   const flow = toSaHead(sa).flow;
   [0, 1, 2, 3].forEach(i => { if (!flow[i]?.trim()) miss.push(`teknik şart: ${FLOW_ROWS[i]}`); });
-  if (!sa.k3_ilgilikisi || !String(sa.k3_ilgilikisi).split(/[;,\s]+/).some((x: string) => MAIL_RE.test(x))) miss.push('tedarikçi e-posta');
+  if (!sa.k3_ilgilikisi || !String(sa.k3_ilgilikisi).split(/[;,\s]+/).some((x: string) => MAIL_RE.test(x))) miss.push('tedarikçi ilgili kişi / e-posta');
   return miss;
 }
 export async function submitSa(sa: Rec, ks: Rec[], ted: Rec | undefined, u: Kullanici) {
@@ -309,11 +326,11 @@ export async function submitSa(sa: Rec, ks: Rec[], ted: Rec | undefined, u: Kull
     k3_gecmis: log(sa, u.name, `Onaya gönderildi: ${fmtNum(sa.k3_toplam)} ${label(PARA, sa.k3_parabirimi)}${tutarTL != null ? ` (≈ ${fmtNum(tutarTL)} TL)` : ''} → ${chain.map(a => a.rol).join(' → ')}.`) });
   return chain;
 }
-export async function approveSa(sa: Rec, u: Kullanici) {
+export async function approveSa(sa: Rec, u: Kullanici, adminGerekce?: string) {
   if (sa.k3_durum !== PD.onayda) throw new Error('SA onay beklemiyor.');
-  const r = approveStep(parseChain(sa.k3_onayzinciri), u, sa.k3_hazirlayan);
+  const r = await onayla(parseChain(sa.k3_onayzinciri), u, sa.k3_hazirlayan, adminGerekce);
   await update(SET.satinalma, sa.k3_satinalmaid, { k3_onayzinciri: JSON.stringify(r.chain), k3_onaylayan: u.name, ...(r.tamam ? { k3_durum: PD.onayli, k3_onayzamani: nowIso() } : {}),
-    k3_gecmis: log(sa, u.name, `Seviye ${r.seviye} onayı verildi.${r.tamam ? ' Onay zinciri tamamlandı; tedarikçiye gönderilebilir.' : ''}${r.warn ? ' ' + r.warn : ''}`) });
+    k3_gecmis: log(sa, u.name, `${r.yazi}${r.tamam ? ' Onay zinciri tamamlandı; tedarikçiye gönderilebilir.' : ''}${r.warn ? ' ' + r.warn : ''}`) });
   return r;
 }
 export async function returnSa(sa: Rec, note: string, who: string) {
