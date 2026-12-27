@@ -12,7 +12,7 @@ const OTL_ONAYLI = C(0); // tedarikci.k3_onaydurumu: Onaylı
 // ================================================================ SAT
 export type Flow = { coc: boolean; coa: boolean; sds: boolean; rafomru: string; ozel: string };
 export type SatLine = { id?: string; satir: number; malzeme: string; tanim: string; sartname: string; miktar: string; birimi?: number; ihtiyac: string; tedarikci: string; sipariskalemi: string; kritik: boolean; flow: Flow; saedilen?: number };
-export type SatForm = { talepeden: string; birim: string; tarih: string; kaynak?: number; siparis: string; gerekce: string; acil: boolean; lines: SatLine[] };
+export type SatForm = { talepeden: string; birim: string; tarih: string; kaynak?: number; siparis: string; isemri: string; gerekce: string; acil: boolean; lines: SatLine[] };
 
 export const emptyFlow = (): Flow => ({ coc: true, coa: false, sds: false, rafomru: '', ozel: '' });
 /** Malzeme kartından flowdown önerisi: raf ömrü zorunluysa asgari kalan raf ömrü, soğuk zincirde taşıma şartı. */
@@ -29,11 +29,11 @@ export const parseFlow = (s?: string): Flow => { try { return { ...emptyFlow(), 
 export const newLine = (prev?: SatLine): SatLine => prev
   ? { ...prev, id: undefined, satir: prev.satir + 10, saedilen: 0, flow: { ...prev.flow } }
   : { satir: 10, malzeme: '', tanim: '', sartname: '', miktar: '', birimi: undefined, ihtiyac: '', tedarikci: '', sipariskalemi: '', kritik: false, flow: emptyFlow() };
-export const emptySat = (who: string): SatForm => ({ talepeden: who, birim: '', tarih: today(), kaynak: undefined, siparis: '', gerekce: '', acil: false, lines: [newLine()] });
+export const emptySat = (who: string): SatForm => ({ talepeden: who, birim: '', tarih: today(), kaynak: undefined, siparis: '', isemri: '', gerekce: '', acil: false, lines: [newLine()] });
 
 export function toSatForm(s: Rec, ks: Rec[]): SatForm {
   return {
-    talepeden: s.k3_talepeden ?? '', birim: s.k3_birim ?? '', tarih: s.k3_tarih ?? '', kaynak: s.k3_kaynak ?? undefined, siparis: ref(s, 'k3_siparis') ?? '', gerekce: s.k3_gerekce ?? '', acil: !!s.k3_acil,
+    talepeden: s.k3_talepeden ?? '', birim: s.k3_birim ?? '', tarih: s.k3_tarih ?? '', kaynak: s.k3_kaynak ?? undefined, siparis: ref(s, 'k3_siparis') ?? '', isemri: ref(s, 'k3_isemri') ?? '', gerekce: s.k3_gerekce ?? '', acil: !!s.k3_acil,
     lines: ks.map(k => ({ id: k.k3_satkalemiid, satir: k.k3_satir, malzeme: ref(k, 'k3_malzeme') ?? '', tanim: k.k3_tanim ?? '', sartname: k.k3_sartname ?? '', miktar: String(k.k3_miktar ?? ''), birimi: k.k3_birimi ?? undefined,
       ihtiyac: k.k3_ihtiyactarihi ?? '', tedarikci: ref(k, 'k3_onerilentedarikci') ?? '', sipariskalemi: ref(k, 'k3_sipariskalemi') ?? '', kritik: !!k.k3_kritik, flow: parseFlow(k.k3_flowdown), saedilen: k.k3_saedilen ?? 0 })),
   };
@@ -46,6 +46,7 @@ export function checkSat(f: SatForm, byId: Map<string, Rec>): string[] {
   if (!f.birim.trim()) throw new Error('Talep eden birim zorunlu (QP-PUR-002 §6).');
   if (f.kaynak == null) throw new Error('Talep kaynağı seçin.');
   if (f.kaynak === C(0) && !f.siparis) throw new Error('Kaynak "Müşteri siparişi" ise ilgili siparişi seçin.');
+  if (f.kaynak === C(1) && !f.isemri) throw new Error('Kaynak "İş emri" ise ilgili iş emrini seçin.');
   if (!f.lines.length) throw new Error('En az bir kalem ekleyin.');
   const seen = new Set<number>();
   for (const l of f.lines) {
@@ -75,14 +76,21 @@ const lineBody = (l: SatLine, satno: string) => ({
   ...(l.tedarikci ? { 'k3_onerilentedarikci@odata.bind': bind(SET.tedarikci, l.tedarikci) } : {}),
   ...(l.sipariskalemi ? { 'k3_sipariskalemi@odata.bind': bind(SET.sipariskalemi, l.sipariskalemi) } : {}),
 });
+/** İhtiyaç tablosundaki eksikleri talep satırlarına çevirir. */
+export function eksikSatirlari(satirlar: { malzeme: string; eksik: number; kritik: boolean }[], tarih: string | undefined, byId: Map<string, Rec>): SatLine[] {
+  const t = !tarih || tarih < today() ? today() : tarih;
+  return satirlar.filter(s => s.eksik > 0).map((s, i) => { const m = byId.get(s.malzeme);
+    return { ...newLine(), satir: (i + 1) * 10, malzeme: s.malzeme, tanim: m?.k3_ad ?? '', sartname: m?.k3_sartname ?? '', miktar: String(s.eksik), birimi: m?.k3_birim ?? undefined, ihtiyac: t, kritik: s.kritik, flow: flowFor(m) }; });
+}
 export async function saveSat(existing: Rec | undefined, f: SatForm, removed: string[], byId: Map<string, Rec>, who: string): Promise<{ id: string; no: string; warn: string[] }> {
   const warn = checkSat(f, byId);
+  const ieId = f.kaynak === C(1) ? f.isemri : ''; // bağ yalnız kaynak "İş emri" iken tutulur
   const head = { k3_talepeden: f.talepeden.trim(), k3_birim: f.birim.trim(), k3_tarih: f.tarih || today(), k3_kaynak: f.kaynak, k3_gerekce: f.gerekce.trim() || null, k3_acil: f.acil,
-    ...(f.siparis ? { 'k3_siparis@odata.bind': bind(SET.siparis, f.siparis) } : {}) };
+    ...(f.siparis ? { 'k3_siparis@odata.bind': bind(SET.siparis, f.siparis) } : {}), ...(ieId ? { 'k3_isemri@odata.bind': bind(SET.isemri, ieId) } : {}) };
   let s: Rec;
   if (existing) {
     if (existing.k3_durum !== SD.taslak) throw new Error('Yalnız taslak talep düzenlenir.');
-    await update(SET.sat, existing.k3_satid, { ...head, ...(!f.siparis && ref(existing, 'k3_siparis') ? { 'k3_siparis@odata.bind': null } : {}), k3_gecmis: log(existing, who, `Talep güncellendi (${f.lines.length} kalem).`) });
+    await update(SET.sat, existing.k3_satid, { ...head, ...(!f.siparis && ref(existing, 'k3_siparis') ? { 'k3_siparis@odata.bind': null } : {}), ...(!ieId && ref(existing, 'k3_isemri') ? { 'k3_isemri@odata.bind': null } : {}), k3_gecmis: log(existing, who, `Talep güncellendi (${f.lines.length} kalem).`) });
     s = existing;
   } else {
     const c = await create(SET.sat, { ...head, k3_durum: SD.taslak, k3_gecmis: log(undefined, who, `Talep açıldı (${f.lines.length} kalem).${f.acil ? ' ACİL ALIM.' : ''}`) });

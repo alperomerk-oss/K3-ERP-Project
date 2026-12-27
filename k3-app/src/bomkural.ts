@@ -1,7 +1,8 @@
 // Parça BOM'u (malzeme listesi) kuralları. QP-MFG-004 §7: BOM ERP'de yönetilir, revizyon onaylı ECO ile değişir, her versiyon arşivlenir,
 // yürürlükteki BOM dışında üretim yapılmaz. Ekran: Bom.tsx. Hesap ve satır kontrolleri: ihtiyac.ts.
-import { bind, BIRIM, BOM_DURUM, C, create, get, isDuplicate, label, list, listAll, nowIso, ref, remove, SET, update, type Rec } from './data';
-import { bomHatalari, parcaAnahtari, type Satir } from './ihtiyac';
+import { bind, BIRIM, BOM_DURUM, C, create, fmtNum, get, isDuplicate, label, list, listAll, nowIso, ref, remove, SET, today, update, type Rec } from './data';
+import { bomHatalari, gerekler, ihtiyacHesapla, parcaAnahtari, planla, yuvarla, type IhtiyacSatiri, type Satir } from './ihtiyac';
+import { listByIds, loadStok } from './malzemekural';
 import { approveStep, buildChain, BT, loadRules, log, parseChain, type Adim, type Kullanici } from './onay';
 
 export const BD = { taslak: C(0), onayda: C(1), yururluk: C(2), arsiv: C(3), iptal: C(4) };
@@ -170,4 +171,90 @@ export async function bomsuzKalemler(boms: Rec[]): Promise<{ sk: Rec; sip: Rec }
   const s = new Map(sip.map(x => [x.k3_siparisid, x]));
   return sk.map(k => ({ sk: k, sip: s.get(ref(k, 'k3_siparis') ?? '')! })).filter(x => x.sip && x.sk.k3_musteriparcano?.trim()
     && !bomBul(boms.filter(b => ref(b, 'k3_musteri') === ref(x.sip, 'k3_musteri')), x.sk.k3_musteriparcano, x.sk.k3_teknikresimrev));
+}
+
+// ================================================================ ihtiyaç
+/** satirlar: malzeme başına ihtiyaç/eksik · bomsuz: yürürlükte BOM'u olmayan sipariş kalemleri · tarih: malzemenin gerekli olduğu gün. */
+export type Ihtiyac = { satirlar: IhtiyacSatiri[]; bomsuz: Rec[]; bomlar: Rec[]; tarih?: string };
+export type IeIhtiyac = Ihtiyac & { kopya: BomSatir[]; kullanilan: Map<string, number>; yeniVersiyon?: Rec };
+
+const kopyaSatirlari = (ieIds: string[]) => listByIds(SET.isemrimalzeme, '_k3_isemri_value', ieIds);
+async function kullanilanlar(ieIds: string[]): Promise<Map<string, number>> {
+  const m = new Map<string, number>();
+  for (const t of await listByIds(SET.tuketim, '_k3_isemri_value', ieIds, { select: ['_k3_isemrimalzeme_value', 'k3_miktar'] })) {
+    const id = ref(t, 'k3_isemrimalzeme'); if (id) m.set(id, yuvarla((m.get(id) ?? 0) + (t.k3_miktar ?? 0)));
+  }
+  return m;
+}
+/** Kopya satırının kalan ihtiyacı (planlanan − kullanılan), tek "adet" gibi hesaplanacak biçimde. */
+const kalanSatir = (s: Satir, kul: Map<string, number>): Satir => ({ ...s, miktar: Math.max(0, yuvarla((s.planlanan ?? 0) - (kul.get(s.id) ?? 0))), fire: 0 });
+async function hesapla(xs: { satirlar: Satir[]; adet: number }[], byId: Map<string, Rec>): Promise<IhtiyacSatiri[]> {
+  const g = gerekler(xs);
+  const { lotlar, gelecek } = await loadStok([...new Set(g.flatMap(x => [x.malzeme, ...x.alternatif]))], byId);
+  return ihtiyacHesapla(g, lotlar, gelecek, today());
+}
+
+/** Siparişin tüm kalemlerinin malzeme ihtiyacı. İş emrine alınmış kalemde iş emrindeki liste ve kalan miktar kullanılır; üretimi biten kalem sayılmaz. */
+export async function siparisIhtiyaci(siparisId: string, byId: Map<string, Rec>): Promise<Ihtiyac> {
+  const [sip, sks, ies] = await Promise.all([
+    get(SET.siparis, siparisId, ['_k3_musteri_value']), listAll(SET.sipariskalemi, { filter: `_k3_siparis_value eq ${siparisId}`, orderBy: ['k3_k3satir asc'] }),
+    listAll(SET.isemri, { filter: `_k3_siparis_value eq ${siparisId} and k3_durum ne ${C(6)}` }),
+  ]);
+  const boms = await musteriBomlari(ref(sip, 'k3_musteri')!);
+  const alinan = ies.filter(i => ref(i, 'k3_bom'));
+  const [kopya, kul] = await Promise.all([kopyaSatirlari(alinan.map(i => i.k3_isemriid)), kullanilanlar(alinan.map(i => i.k3_isemriid))]);
+  const xs: { satirlar: Satir[]; adet: number }[] = [], bomsuz: Rec[] = [], bomlar: Rec[] = [], tarihler: string[] = [];
+  for (const sk of sks) {
+    const ie = ies.find(i => ref(i, 'k3_sipariskalemi') === sk.k3_sipariskalemiid);
+    if (ie && [C(4), C(5)].includes(ie.k3_durum)) continue;
+    const t = ie?.k3_plabas ?? sk.k3_termin; if (t) tarihler.push(t);
+    if (ie && ref(ie, 'k3_bom')) {
+      xs.push({ adet: 1, satirlar: kopya.filter(k => ref(k, 'k3_isemri') === ie.k3_isemriid).map(k => kalanSatir(toSatir(k, byId), kul)) });
+      const b = boms.find(y => y.k3_bomid === ref(ie, 'k3_bom')); if (b) bomlar.push(b);
+      continue;
+    }
+    const b = bomBul(boms, sk.k3_musteriparcano, sk.k3_teknikresimrev);
+    if (!b) { bomsuz.push({ ...sk, _musteri: ref(sip, 'k3_musteri') }); continue; }
+    bomlar.push(b); xs.push({ adet: sk.k3_miktar ?? 0, satirlar: (await bomKalemleri(b.k3_bomid)).map(k => toSatir(k, byId)) });
+  }
+  return { satirlar: await hesapla(xs, byId), bomsuz, bomlar, tarih: tarihler.sort()[0] };
+}
+
+/** İş emrinin malzeme listesi, kullanılanı ve kalan ihtiyacı. Liste alınmamışsa yürürlükteki BOM'dan hesaplar. */
+export async function isemriIhtiyaci(ie: Rec, byId: Map<string, Rec>): Promise<IeIhtiyac> {
+  const boms = ref(ie, 'k3_musteri') ? await musteriBomlari(ref(ie, 'k3_musteri')!) : [];
+  const aktif = bomBul(boms, ie.k3_parcano, ie.k3_parcarev), bagli = boms.find(b => b.k3_bomid === ref(ie, 'k3_bom'));
+  const tarih = ie.k3_plabas ?? ie.k3_plabit ?? undefined;
+  if (bagli) {
+    const [ks, kullanilan] = await Promise.all([kopyaSatirlari([ie.k3_isemriid]), kullanilanlar([ie.k3_isemriid])]);
+    const kopya = ks.map(k => toSatir(k, byId)).sort((a, b) => a.satir - b.satir);
+    return { satirlar: await hesapla([{ adet: 1, satirlar: kopya.map(s => kalanSatir(s, kullanilan)) }], byId), bomsuz: [], bomlar: [bagli], tarih, kopya, kullanilan, yeniVersiyon: aktif && aktif.k3_bomid !== bagli.k3_bomid ? aktif : undefined };
+  }
+  const bos = { kopya: [], kullanilan: new Map<string, number>(), tarih };
+  if (!aktif) return { ...bos, satirlar: [], bomlar: [], bomsuz: [{ k3_musteriparcano: ie.k3_parcano, k3_teknikresimrev: ie.k3_parcarev, k3_miktar: ie.k3_planlanan, _musteri: ref(ie, 'k3_musteri') }] };
+  return { ...bos, satirlar: await hesapla([{ adet: ie.k3_planlanan ?? 0, satirlar: (await bomKalemleri(aktif.k3_bomid)).map(k => toSatir(k, byId)) }], byId), bomsuz: [], bomlar: [aktif] };
+}
+
+// ================================================================ iş emri kopyası ve G2
+/** Yürürlükteki BOM'u iş emrine kopyalar. Yarım kalan kopya bağlanmaz (k3_bom en son yazılır); yeniden çalıştırılabilir. */
+export async function bomuIsEmrineAl(ieId: string, byId: Map<string, Rec>): Promise<Rec> {
+  const ie = await get(SET.isemri, ieId);
+  if (ie.k3_g2onay || ie.k3_durum !== C(0)) throw new Error('G2 verildikten sonra iş emrinin malzeme listesi değişmez.');
+  const bom = await yururlukteki(ref(ie, 'k3_musteri')!, ie.k3_parcano, ie.k3_parcarev);
+  if (!bom) throw new Error(`${ie.k3_parcano ?? 'Parça'} ${ie.k3_parcarev ?? ''} için yürürlükte BOM yok.`);
+  if (ref(ie, 'k3_bom')) await update(SET.isemri, ieId, { 'k3_bom@odata.bind': null });
+  for (const k of await kopyaSatirlari([ieId])) await remove(SET.isemrimalzeme, k.k3_isemrimalzemeid);
+  for (const s of (await bomKalemleri(bom.k3_bomid)).map(k => toSatir(k, byId)))
+    await create(SET.isemrimalzeme, { ...satirBody(s, ie.k3_iseno), k3_planlanan: planla(s, ie.k3_planlanan ?? 0), 'k3_isemri@odata.bind': bind(SET.isemri, ieId) });
+  await update(SET.isemri, ieId, { 'k3_bom@odata.bind': bind(SET.bom, bom.k3_bomid) });
+  return bom;
+}
+/** G2'yi engelleyen malzeme eksikleri. BOM kontrolünden önce açılmış iş emrinde boş döner. Yoldaki malzeme yeterli sayılmaz. */
+export async function g2MalzemeHatalari(ie: Rec, byId: Map<string, Rec>): Promise<string[]> {
+  if (!ie.k3_bomkontrol) return [];
+  if (!ref(ie, 'k3_bom')) return [(await yururlukteki(ref(ie, 'k3_musteri')!, ie.k3_parcano, ie.k3_parcarev)) ? 'Malzeme listesi iş emrine alınmamış; "BOM\'u iş emrine al" ile ekleyin.' : 'Yürürlükte BOM yok; G2 verilemez.'];
+  const d = await isemriIhtiyaci(ie, byId);
+  if (d.bomlar[0]?.k3_durum !== BD.yururluk || d.yeniVersiyon || !d.kopya.length) return ['BOM değişti; "BOM\'u iş emrine al" ile yenileyin.'];
+  return d.satirlar.filter(s => s.kullanilabilir < s.miktar).map(s => { const m = byId.get(s.malzeme), b = label(BIRIM, m?.k3_birim);
+    return `${m?.k3_kod ?? ''} ${m?.k3_ad ?? ''}: ${fmtNum(s.miktar, 3)} ${b} gerekli, ${fmtNum(s.kullanilabilir, 3)} ${b} kullanılabilir.`; });
 }

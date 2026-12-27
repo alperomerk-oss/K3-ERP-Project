@@ -2,6 +2,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { bind, C, create, fmtDate, fmtNum, isDuplicate, label, list, PARA, ref, remove, SET, SIPARIS_DURUM, TEKLIF_DURUM, today, update, type Rec } from './data';
 import { nextIcNo, teklifNo } from './numbering';
+import { siparisIhtiyaci, type Ihtiyac } from './bomkural';
+import { IhtiyacTablo } from './IhtiyacTablo';
 import { createOrder, loadOrder, type PoInfo } from './orders';
 import { Badge, Choice, Field, Picker, useAction, useMasters } from './ui';
 import { PrintArea, ProductLabelView } from './Labels';
@@ -290,6 +292,7 @@ function TeklifDetail({ id, go }: { id: string; go: (v: View) => void }) {
               <div className="id-list">{order.urunler.filter(u => ref(u, 'k3_sipariskalemi') === k.k3_sipariskalemiid).map(u => <code key={u.k3_urunid}>{u.k3_urunkodu}</code>)}</div>
             </div>
           ))}
+          <SiparisIhtiyac sip={order.sip} />
           <div className="actions">
             {!order.sip.k3_g1onay && <button className="primary" disabled={busy} onClick={g1}>G1 sözleşme onayını ver</button>}
             <button className="secondary" onClick={() => setPrint(true)}>Ürün etiketlerini yazdır ({order.urunler.length})</button>
@@ -303,4 +306,16 @@ function TeklifDetail({ id, go }: { id: string; go: (v: View) => void }) {
       {t._k3_oncekirevizyon_value && <p className="muted small">Önceki revizyon kaydı bağlı.</p>}
     </div>
   );
+}
+
+/** Açık siparişin malzeme ihtiyacı (BOM'dan). */
+function SiparisIhtiyac({ sip }: { sip: Rec }) {
+  const { byId } = useMasters();
+  const go = useNav();
+  const [v, setV] = useState<Ihtiyac | null>(null);
+  const [err, setErr] = useState('');
+  const acik = sip.k3_durum !== C(4) && sip.k3_durum !== C(5);
+  useEffect(() => { if (acik) siparisIhtiyaci(sip.k3_siparisid, byId).then(setV).catch(e => setErr((e as Error).message)); }, [acik, sip.k3_siparisid, byId]);
+  if (!acik) return null;
+  return <><h3>Malzeme ihtiyacı</h3>{err ? <p className="warn small">Hesaplanamadı: {err}</p> : v ? <IhtiyacTablo veri={v} onTalep={() => go({ page: 'satinalma', q: `new?siparis=${sip.k3_siparisid}&ihtiyac=1` })} /> : <p className="muted small">Hesaplanıyor…</p>}</>;
 }
