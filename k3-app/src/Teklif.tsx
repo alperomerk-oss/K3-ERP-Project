@@ -2,10 +2,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { bind, C, create, fmtDate, fmtNum, isDuplicate, label, list, PARA, ref, remove, SET, SIPARIS_DURUM, TEKLIF_DURUM, today, update, type Rec } from './data';
 import { nextIcNo, teklifNo } from './numbering';
-import { siparisIhtiyaci, type Ihtiyac } from './bomkural';
+import { siparisIhtiyaci, type Ihtiyac } from './isler';
 import { sayi, sayiOku, sayiYaz } from './ihtiyac';
 import { IhtiyacTablo } from './IhtiyacTablo';
 import { PartiListe } from './PartiListe';
+import { SiparisG1 } from './SiparisG1';
 import { createOrder, loadOrder, type PoInfo } from './orders';
 import { Badge, Choice, Field, Picker, useAction, useMasters, Yukleniyor } from './ui';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
@@ -230,7 +231,6 @@ function TeklifDetail({ id, go }: { id: string; go: (v: View) => void }) {
     setProgress(''); setPo(null); reload(); await load();
     return `Sipariş ${no} oluşturuldu, parça numaraları verildi`;
   }).finally(() => setProgress(''));
-  const g1 = () => run(async () => { await update(SET.siparis, order!.sip.k3_siparisid, { k3_g1onay: true, k3_durum: C(1) }); await load(); return 'G1 sözleşme onayı verildi'; });
   const d = t.k3_durum;
 
   return (
@@ -292,7 +292,7 @@ function TeklifDetail({ id, go }: { id: string; go: (v: View) => void }) {
             </div>
           ))}
           <SiparisIhtiyac sip={order.sip} />
-          {!order.sip.k3_g1onay && <div className="actions"><button className="primary" disabled={busy} onClick={g1}>G1 sözleşme onayını ver</button></div>}
+          <SiparisG1 sip={order.sip} kalemler={order.kalemler} onChanged={load} />
         </div>
       )}
       {t._k3_oncekirevizyon_value && <p className="muted small">Önceki revizyon kaydı bağlı.</p>}
@@ -307,7 +307,7 @@ function SiparisIhtiyac({ sip }: { sip: Rec }) {
   const [v, setV] = useState<Ihtiyac | null>(null);
   const [err, setErr] = useState('');
   const acik = sip.k3_durum !== C(4) && sip.k3_durum !== C(5);
-  useEffect(() => { if (acik) siparisIhtiyaci(sip.k3_siparisid, byId).then(setV).catch(e => setErr((e as Error).message)); }, [acik, sip.k3_siparisid, byId]);
+  useEffect(() => { if (acik) siparisIhtiyaci(sip.k3_siparisid, byId).then(setV).catch(e => setErr((e as Error).message)); }, [acik, sip, byId]);
   if (!acik) return null;
-  return <><h3>Malzeme ihtiyacı</h3>{err ? <p className="warn small">Hesaplanamadı: {err}</p> : v ? <IhtiyacTablo veri={v} onTalep={() => go({ page: 'satinalma', q: `new?siparis=${sip.k3_siparisid}&ihtiyac=1` })} /> : <p className="muted small">Hesaplanıyor…</p>}</>;
+  return <><h3>Malzeme durumu</h3>{err ? <p className="warn small">Hesaplanamadı: {err}</p> : v ? <IhtiyacTablo veri={v} onTalep={() => go({ page: 'satinalma', q: `new?siparis=${sip.k3_siparisid}&ihtiyac=1` })} /> : <p className="muted small">Hesaplanıyor…</p>}</>;
 }

@@ -75,6 +75,13 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "k3_ayirmas": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "k3_ayirmaid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "k3_tuketims": {
     "tableId": "",
     "version": "",

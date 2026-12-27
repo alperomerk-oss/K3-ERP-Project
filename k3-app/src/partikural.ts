@@ -1,13 +1,13 @@
 // Parti kayıtları: bir sipariş kalemine birden çok iş emri (tasarım §5.6; QP-MFG-001 §5: bölünen lotun miktarı ve ana iş emri bağlantısı korunur).
 // Hesap kuralları planlama.ts dosyasındadır.
 import { bind, C, create, get, list, listAll, ref, SET, update, type Rec } from './data';
+import { g2GeriAl, notEkle } from './ayirma';
 import { bomuIsEmrineAl } from './bomkural';
 import { approvedFai, faiNeed } from './kalite';
 import { bolmeHatasi, faiSirasi, partiOf, urunSec, type Parti } from './planlama';
 
 export type KalemPartileri = { ies: Rec[]; partiler: Parti[]; bos: { id: string; kod: string }[] };
 const damga = (who: string) => `(${who}, ${new Date().toLocaleString('tr-TR')})`;
-const notEkle = (ie: Rec, s: string) => [ie.k3_kalitenot, s].filter(Boolean).join('\n');
 export const sirali = async (xs: (() => Promise<unknown>)[], n = 8) => { for (let i = 0; i < xs.length; i += n) await Promise.all(xs.slice(i, i + n).map(f => f())); };
 
 /** Sipariş kaleminin bütün iş emirleri ve boştaki ürün ID'leri (iş emrine bağlı olmayan veya iş emri iptal edilmiş). */
@@ -38,15 +38,6 @@ export async function g3Kontrol(ie: Rec): Promise<{ hata?: string; fai?: string 
   return once ? { hata: `G3: ilk parça onayı (FAI) Parti ${once.no} (${ies.find(i => i.k3_isemriid === once.id)?.k3_iseno}) üzerinde yapılır. FAI onaylanmadan bu partiye G2 verilemez.` } : {};
 }
 
-/** Üretimi başlamamış iş emrinin G2'sini geri alır; kontrol listesi kalır, onay yeniden istenir. */
-async function g2GeriAl(ie: Rec, gerekce: string, who: string) {
-  if (!gerekce.trim()) throw new Error('G2 verilmiş; geri almak için gerekçe yazılmalı.');
-  await update(SET.isemri, ie.k3_isemriid, { k3_g2onay: false, k3_g2zaman: null, k3_g2onaylayan: null, k3_durum: C(0), k3_kalitenot: notEkle(ie, `G2 geri alındı (önceki onay: ${ie.k3_g2onaylayan ?? '—'}): ${gerekce.trim()} ${damga(who)}`) });
-  const sipId = ref(ie, 'k3_siparis'); if (!sipId) return;
-  const [sip, diger] = await Promise.all([get(SET.siparis, sipId, ['k3_durum']), list(SET.isemri, { filter: `_k3_siparis_value eq ${sipId} and k3_g2onay eq true and k3_durum ne ${C(6)}`, select: ['k3_isemriid'], top: 1 })]);
-  if (sip.k3_durum === C(2) && !diger.length) await update(SET.siparis, sipId, { k3_durum: C(1) });
-}
-
 export type Bolme = { adet: number; ilkUrun?: string; plabas: string; plabit: string; gerekce: string };
 /** Üretimi başlamamış iş emrini böler: `adet` ürün yeni partiye geçer. Yarıda kalırsa yeni parti iptal edilir ve ürünler geri bağlanır. */
 export async function boluIsEmri(ieId: string, p: Bolme, who: string, byId: Map<string, Rec>): Promise<string> {
@@ -67,7 +58,7 @@ export async function boluIsEmri(ieId: string, p: Bolme, who: string, byId: Map<
   const onayliFai = ref(ie, 'k3_fai') && (await get(SET.fai, ref(ie, 'k3_fai')!, ['k3_durum'])).k3_durum === C(3) ? ref(ie, 'k3_fai') : undefined;
   let yeni = '';
   try {
-    await update(SET.isemri, ieId, { k3_planlanan: adet - p.adet, k3_partino: eskiNo });
+    await update(SET.isemri, ieId, { k3_planlanan: adet - p.adet, k3_partino: eskiNo, k3_g2onaylayan: null, k3_g2zaman: null, k3_g2kaliteonaylayan: null, k3_g2kalitezaman: null });
     const y = await create(SET.isemri, {
       'k3_siparis@odata.bind': bind(SET.siparis, ref(ie, 'k3_siparis')!), 'k3_sipariskalemi@odata.bind': bind(SET.sipariskalemi, sk),
       ...(ref(ie, 'k3_musteri') ? { 'k3_musteri@odata.bind': bind(SET.musteri, ref(ie, 'k3_musteri')!) } : {}), ...(ref(ie, 'k3_rota') ? { 'k3_rota@odata.bind': bind(SET.rota, ref(ie, 'k3_rota')!) } : {}),

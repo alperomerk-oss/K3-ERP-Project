@@ -11,7 +11,7 @@ import {
   approveSa, approveSat, cancelSa, cancelSat, checkSaReady, createSaFromLines, eksikSatirlari, emptySat, flowFor, flowText, FLOW_ROWS, loadSa, loadSat, markSent, newLine, num, openSatLines,
   PD, remaining, returnSa, returnSat, saMailBody, saTotal, saveSa, saveSat, SD, submitSa, submitSat, toSaHead, toSaLines, toSatForm, type SaHead, type SaLineEdit, type SatForm, type SatLine,
 } from './satinalmakural';
-import { isemriIhtiyaci, siparisIhtiyaci } from './bomkural';
+import { isemriIhtiyaci, siparisIhtiyaci } from './isler';
 import { ihtiyacHesapla, sayiOku, sayiYaz } from './ihtiyac';
 import { loadStok } from './malzemekural';
 
@@ -140,7 +140,7 @@ function SatEdit({ id, dolu, onDone }: { id?: string; dolu?: Dolu; onDone: (id?:
   const [bilgi, setBilgi] = useState('');
   const basladi = useRef(false);
   useEffect(() => { list(SET.isemri, { select: ['k3_isemriid', 'k3_iseno', 'k3_parcano', 'k3_parcaadi', 'k3_durum'], filter: `k3_durum lt ${C(4)}`, orderBy: ['createdon desc'], top: 300 }).then(setIes).catch(() => setIes([])); }, []);
-  useEffect(() => { list(SET.siparis, { select: ['k3_siparisid', 'k3_siparisno', 'k3_musteripono', 'k3_durum', '_k3_musteri_value'], orderBy: ['createdon desc'], top: 300 }).then(setSips).catch(() => setSips([])); }, []);
+  useEffect(() => { list(SET.siparis, { select: ['k3_siparisid', 'k3_siparisno', 'k3_musteripono', 'k3_durum', 'k3_g1onay', '_k3_musteri_value'], orderBy: ['createdon desc'], top: 300 }).then(setSips).catch(() => setSips([])); }, []);
   useEffect(() => {
     if (id) loadSat(id).then(({ s, ks }) => { setRec(s); setF(toSatForm(s, ks)); });
     else if (u.name && !basladi.current) { basladi.current = true;
@@ -172,7 +172,7 @@ function SatEdit({ id, dolu, onDone }: { id?: string; dolu?: Dolu; onDone: (id?:
         </div>
         <Field label="Talep kaynağı (QP-PUR-002 §6)"><Choice options={SAT_KAYNAK} value={f.kaynak} onChange={v => set({ kaynak: v })} /></Field>
         {f.kaynak === C(0) && <Field label="İlgili müşteri siparişi"><select value={f.siparis} onChange={e => set({ siparis: e.target.value, lines: f.lines.map(l => ({ ...l, sipariskalemi: '' })) })}>
-          <option value="">—</option>{sips.map(s => <option key={s.k3_siparisid} value={s.k3_siparisid}>{s.k3_siparisno} · {byId.get(ref(s, 'k3_musteri') ?? '')?.k3_ad ?? ''} · PO {s.k3_musteripono} · {label(SIPARIS_DURUM, s.k3_durum)}</option>)}</select></Field>}
+          <option value="">—</option>{sips.map(s => <option key={s.k3_siparisid} value={s.k3_siparisid} disabled={!s.k3_g1onay && s.k3_siparisid !== f.siparis}>{s.k3_siparisno}{s.k3_g1onay ? '' : ' (G1 bekliyor)'} · {byId.get(ref(s, 'k3_musteri') ?? '')?.k3_ad ?? ''} · PO {s.k3_musteripono} · {label(SIPARIS_DURUM, s.k3_durum)}</option>)}</select></Field>}
         {f.kaynak === C(1) && <Field label="İlgili iş emri"><select value={f.isemri} onChange={e => set({ isemri: e.target.value })}>
           <option value="">—</option>{ies.map(i => <option key={i.k3_isemriid} value={i.k3_isemriid}>{i.k3_iseno} · {i.k3_parcano} {i.k3_parcaadi}</option>)}</select></Field>}
         <Field label="Gerekçe / açıklama"><textarea rows={2} value={f.gerekce} onChange={e => set({ gerekce: e.target.value })} /></Field>

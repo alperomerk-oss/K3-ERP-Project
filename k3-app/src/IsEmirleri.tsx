@@ -6,13 +6,15 @@ import { useNav } from './App';
 import { PrintArea, ProductLabelView } from './Labels';
 import KaliteIe from './KaliteIe';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
-import { bomAdi, bomuIsEmrineAl, isemriIhtiyaci, type IeIhtiyac } from './bomkural';
+import { bomAdi, bomuIsEmrineAl } from './bomkural';
+import { isemriIhtiyaci, type IeIhtiyac } from './isler';
+import { Aktarma, EtkiListesi, PlanTarih } from './PlanEtki';
 import { IhtiyacTablo } from './IhtiyacTablo';
 import { sayiOku } from './ihtiyac';
 import { CevrimKapsami, partiAdi, PartiBol, PartiListe } from './PartiListe';
 import { kalemPartileri, type KalemPartileri } from './partikural';
 import { acikAdet, partiOf } from './planlama';
-import { approveG2, closeWorkOrder, createWorkOrder, G2_ITEMS, g2Missing, loadWorkOrder, parseG2, releaseHold, saveG2, urunlerOf, type G2State } from './mfg';
+import { approveG2, closeWorkOrder, createWorkOrder, G2_ITEMS, g2IlkOnayGeri, g2Missing, G2_ROL_AD, loadWorkOrder, parseG2, releaseHold, saveG2, urunlerOf, type G2State } from './mfg';
 
 // same-day ranges read "15.12.2026 12:32–13:02"; otherwise both full stamps
 function span(a: string, b?: string) {
@@ -135,7 +137,7 @@ function NewWorkOrder({ onDone }: { onDone: (id?: string) => void }) {
     <div className="page">
       <div className="page-head"><h1>Yeni iş emri</h1><button className="link" onClick={() => onDone()}>Vazgeç</button></div>
       <p className="muted">İş emri açılacak sipariş kalemini seçin. Bir kalem birden çok iş emrine (parti) bölünebilir; partilerin toplamı sipariş adedini aşamaz.</p>
-      <Picker items={lines} placeholder="Sipariş no, parça no veya müşteri ara" onPick={p => { setPick(p); setKp(null); setF(x => ({ ...x, plabit: p.sk.k3_termin ?? '', adet: String(p.kalan), ilk: '' })); kalemPartileri(p.sk.k3_sipariskalemiid).then(setKp).catch(() => undefined); }}
+      <Picker items={lines} placeholder="Sipariş no, parça no veya müşteri ara" onPick={p => { setPick(p); setKp(null); setF(x => ({ ...x, plabit: p.sk.k3_termin ?? '', adet: String(p.kalan), ilk: '', plabas: p.sk.k3_planbas ?? today() })); kalemPartileri(p.sk.k3_sipariskalemiid).then(setKp).catch(() => undefined); }}
         text={x => `${x.sip.k3_siparisno} · Lot ${String(x.sk.k3_lot).padStart(3, '0')} · ${x.sk.k3_musteriparcano ?? ''}`}
         sub={x => `${byId.get(ref(x.sip, 'k3_musteri')!)?.k3_ad ?? ''} · ${x.kalan === x.sk.k3_miktar ? '' : `${x.kalan} / `}${x.sk.k3_miktar} adet${x.kalan === x.sk.k3_miktar ? '' : ' açılmadı'} · termin ${fmtDate(x.sk.k3_termin)}${x.sip.k3_g1onay ? '' : ' · G1 bekliyor'}`} />
     </div>
@@ -193,6 +195,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const [hold, setHold] = useState('');
   const [res, setRes] = useState<Record<string, number>>({});
   const [not, setNot] = useState('');
+  const [g2Ger, setG2Ger] = useState('');
   const [print, setPrint] = useState<'' | 'kart' | 'etiket'>('');
   const [mzl, setMzl] = useState<IeIhtiyac | null>(null);
   const [mzErr, setMzErr] = useState('');
@@ -227,6 +230,8 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const allDone = applicable.length > 0 && done === applicable.length;
   const setItem = (n: number, p: Partial<{ d: 'T' | 'B' | 'UD'; k: string }>) => setG2({ ...g2, [n]: Object.assign({ d: 'B' as const, k: '' }, g2[n], p) });
   const missing = g2Missing(g2);
+  const ilkOnay = !ie.k3_g2onay && (ie.k3_g2onaylayan || ie.k3_g2kaliteonaylayan); // liste ikinci onaya kadar kilitli
+  const eksikMz = (mzl?.satirlar ?? []).filter(s => s.ayrilan + s.stok < s.miktar).map(s => s.malzeme);
   const fpy = ie.k3_uretilen ? (100 * (ie.k3_kabul ?? 0)) / ie.k3_uretilen : null;
 
   return (
@@ -255,15 +260,18 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
           {[C(0), C(1)].includes(ie.k3_durum) && urun.length > 1 && !tk.length && ops.every(o => [C(0), C(4)].includes(o.k3_durum)) && <PartiBol key={`b${ie.k3_planlanan}`} ie={ie} urun={urun} onDone={() => load()} />}
         </section>
       )}
+      {[C(0), C(1)].includes(ie.k3_durum) && <PlanTarih key={`p${ie.k3_plabas}${ie.k3_plabit}`} ie={ie} onDone={() => load(true)} />}
 
       {/* Malzeme listesi (BOM) ve ihtiyaç */}
       <section className="card">
-        <h2>Malzeme listesi ve ihtiyaç</h2>
+        <h2>Malzeme listesi ve durumu</h2>
         {!ie.k3_bomkontrol ? <p className="muted">Bu iş emri BOM kontrolünden önce açıldı.</p> : mzErr ? <p className="warn small">Malzeme ihtiyacı okunamadı: {mzErr}</p> : !mzl ? <p className="muted small">Hesaplanıyor…</p> : <>
           {mzl.kopya.length ? <p className="small">İş emrine alınan liste: <button className="link" onClick={() => go({ page: 'bom', id: mzl.bomlar[0].k3_bomid })}>{bomAdi(mzl.bomlar[0])}</button></p>
             : <p className="warn small">{mzl.bomlar.length ? `Malzeme listesi iş emrine alınmamış (yürürlükte: ${bomAdi(mzl.bomlar[0])}).` : 'Yürürlükte BOM yok; G2 verilemez.'}</p>}
           {mzl.yeniVersiyon && <p className="warn small">{ie.k3_g2onay ? `Yeni versiyon yürürlükte (${bomAdi(mzl.yeniVersiyon)}); G2 verildiği için bu iş emrinin listesi değişmez.` : `Yeni versiyon yürürlükte: ${bomAdi(mzl.yeniVersiyon)}. G2 için listeyi yenileyin.`}</p>}
           {ie.k3_durum < C(4) && <IhtiyacTablo veri={mzl} onTalep={() => go({ page: 'satinalma', q: `new?isemri=${id}` })} />}
+          {ie.k3_g2onay && [C(1), C(2), C(3)].includes(ie.k3_durum) && mzl.satirlar.length > 0 && mzl.satirlar.every(s => !s.ayrilan) && <p className="warn small">Bu iş emrine ayrılmış malzeme yok (G2, ayırma özelliğinden önce verilmiş veya ayrılan stok artık uygun değil).</p>}
+          {ie.k3_durum === C(0) && eksikMz.length > 0 && <Aktarma ie={ie} malzemeler={eksikMz} onDone={() => load(true)} />}
           {!ie.k3_g2onay && ie.k3_durum === C(0) && (mzl.bomlar.length > 0) && <button className="secondary" disabled={busy} onClick={() => run(async () => { const b = await bomuIsEmrineAl(id, byId); await load(true); return `${bomAdi(b)} iş emrine alındı`; })}>BOM'u iş emrine al</button>}
         </>}
       </section>
@@ -277,18 +285,22 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
             {G2_ITEMS.map(i => (
               <div key={i.n} className="g2-row">
                 <div><b>{i.n}. {i.t}</b><span className="muted small">{i.ref}</span></div>
-                <div className="chips">{(['T', 'B', 'UD'] as const).map(x => <button key={x} className={(g2[i.n]?.d ?? 'B') === x ? 'on' : ''} onClick={() => setItem(i.n, { d: x })}>{x === 'T' ? 'Tamam' : x === 'B' ? 'Bekliyor' : 'UD'}</button>)}</div>
-                <input placeholder={g2[i.n]?.d === 'UD' ? 'Gerekçe ve yetkili' : 'Kanıt no / açıklama'} value={g2[i.n]?.k ?? ''} onChange={e => setItem(i.n, { k: e.target.value })} />
+                <div className="chips">{(['T', 'B', 'UD'] as const).map(x => <button key={x} className={(g2[i.n]?.d ?? 'B') === x ? 'on' : ''} onClick={() => setItem(i.n, { d: x })} disabled={!!ilkOnay}>{x === 'T' ? 'Tamam' : x === 'B' ? 'Bekliyor' : 'UD'}</button>)}</div>
+                <input disabled={!!ilkOnay} placeholder={g2[i.n]?.d === 'UD' ? 'Gerekçe ve yetkili' : 'Kanıt no / açıklama'} value={g2[i.n]?.k ?? ''} onChange={e => setItem(i.n, { k: e.target.value })} />
               </div>
             ))}
           </div>
+          <p className="muted small">G2 iki onayla verilir: operasyon kaynakları, kalite teknik uygunluğu onaylar (QP-MFG-001 §3.4). İkinci onayla malzeme bu iş emrine ayrılır.</p>
+          {ilkOnay && <p className="small"><Badge text={ie.k3_g2onaylayan ? `Operasyon onayladı: ${ie.k3_g2onaylayan}` : `Kalite onayladı: ${ie.k3_g2kaliteonaylayan}`} tone="blue" /> {fmtDateTime(ie.k3_g2zaman ?? ie.k3_g2kalitezaman)} · {ie.k3_g2onaylayan ? 'Kalite' : 'Operasyon'} onayı bekleniyor. Liste kilitli.</p>}
+          {!!mzl?.etkilenen.length && <><EtkiListesi etki={mzl.etkilenen} baslik="Bu G2 verilirse sırada önde olan şu işler eksiğe düşer" /><Field label="G2'yi öne alma gerekçesi *"><input value={g2Ger} onChange={e => setG2Ger(e.target.value)} /></Field></>}
           <div className="actions">
-            <button className="secondary" disabled={busy} onClick={() => run(async () => { await saveG2(ie, g2); return 'Kontrol listesi kaydedildi'; })}>Kaydet</button>
-            <button className="primary" disabled={busy || missing.length > 0 || !sip?.k3_g1onay} onClick={() => run(async () => { await approveG2(ie, g2, me, byId); await load(); return 'G2 verildi. İş emri üretime serbest.'; })}>G2 üretime izin ver</button>
+            <button className="secondary" disabled={busy || !!ilkOnay} onClick={() => run(async () => { await saveG2(ie, g2); return 'Kontrol listesi kaydedildi'; })}>Kaydet</button>
+            {(['op', 'kalite'] as const).filter(r => !(r === 'op' ? ie.k3_g2onaylayan : ie.k3_g2kaliteonaylayan)).map(r => <button key={r} className="primary" disabled={busy || missing.length > 0 || !sip?.k3_g1onay || (!!mzl?.etkilenen.length && !g2Ger.trim())} onClick={() => run(async () => { const t = await approveG2(ie, r, g2, me, byId, g2Ger); setG2Ger(''); await load(); return t ? 'G2 verildi. Malzeme ayrıldı, iş emri üretime serbest.' : `${G2_ROL_AD[r]} onayı kaydedildi. Diğer onay bekleniyor.`; })}>G2 {G2_ROL_AD[r].toLocaleLowerCase('tr')} onayı ver</button>)}
+            {ilkOnay && <button className="link" disabled={busy} onClick={() => run(async () => { await g2IlkOnayGeri(id, me); await load(); return 'İlk onay geri alındı'; })}>Onayı geri al</button>}
             {missing.length > 0 && <span className="muted small">Eksik: {missing.map(x => x.n).join(', ')}</span>}
           </div>
         </section>
-      ) : <p className="muted small">G2 üretime izin: {ie.k3_g2onaylayan} · {fmtDateTime(ie.k3_g2zaman)}</p>}
+      ) : <p className="muted small">G2 üretime izin: {ie.k3_g2kaliteonaylayan ? `operasyon ${ie.k3_g2onaylayan} (${fmtDateTime(ie.k3_g2zaman)}), kalite ${ie.k3_g2kaliteonaylayan} (${fmtDateTime(ie.k3_g2kalitezaman)})` : `${ie.k3_g2onaylayan} · ${fmtDateTime(ie.k3_g2zaman)}`}</p>}
 
       {ie.k3_durum === C(3) && (
         <section className="card err">
@@ -373,7 +385,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
             </div>
           ))}</div>
           <Field label="Kalite değerlendirmesi / rapor referansları"><textarea rows={2} value={not} onChange={e => setNot(e.target.value)} /></Field>
-          <button className="primary" disabled={busy || urun.some(u => res[u.k3_urunid] == null)} onClick={() => run(async () => { await closeWorkOrder(ie, ops, urun, res, not); await load(); return 'Üretim tamamlandı'; })}>Üretimi tamamla</button>
+          <button className="primary" disabled={busy || urun.some(u => res[u.k3_urunid] == null)} onClick={() => run(async () => { await closeWorkOrder(ie, ops, urun, res, not, me); await load(); return 'Üretim tamamlandı'; })}>Üretimi tamamla</button>
         </section>
       ) : <p className="muted">Tüm adımlar tamamlanınca ürün ID bazında sonuç girilir.</p>}
 

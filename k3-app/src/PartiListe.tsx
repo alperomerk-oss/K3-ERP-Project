@@ -41,7 +41,7 @@ export function PartiBol({ ie, urun, onDone }: { ie: Rec; urun: Rec[]; onDone: (
     <div className="consume">
       <b>Partiyi böl</b>
       <p className="muted small">Seçilen adet yeni bir iş emrine geçer; ürün ID'leri değişmez. İki partinin malzeme listesi yeni adetlere göre yeniden hesaplanır ve her parti kendi G2 onayını alır.</p>
-      {ie.k3_g2onay && <p className="warn small">Bu iş emrinin G2 onayı var. Bölününce onay geri alınır ve iki parti için yeniden verilir.</p>}
+      {ie.k3_g2onay && <p className="warn small">Bu iş emrinin G2 onayı var. Bölününce onay geri alınır, ayrılan malzeme serbest kalır ve iki parti için yeniden verilir.</p>}
       <div className="grid2">
         <Field label={`Yeni partinin adedi (1–${urun.length - 1})`}><input inputMode="numeric" value={f.adet} onChange={e => setF({ ...f, adet: e.target.value.trim(), ilk: '' })} /></Field>
         <Field label="Yeni partinin ilk ürün ID'si"><select value={f.ilk} disabled={!gecerli} onChange={e => setF({ ...f, ilk: e.target.value })}>

@@ -11,7 +11,8 @@ import { Icon } from './icons';
 import { useNav } from './App';
 import { durumTone } from './IsEmirleri';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
-import { bomAdi, isemriIhtiyaci, type IeIhtiyac } from './bomkural';
+import { bomAdi } from './bomkural';
+import { isemriListesi, type IeListe } from './isler';
 import { blockingHold, checkConsume, consume, finishOp, kkApprove, loadWorkOrder, saveCycle, skipOp, startOp, urunlerOf, type ConsumeCheck } from './mfg';
 
 export default function Uretim({ initialId }: { initialId?: string }) {
@@ -235,10 +236,10 @@ function Consume({ ie, op, tk, me, reload }: { ie: Rec; op: Rec; tk: Rec[]; me: 
   const [chk, setChk] = useState<ConsumeCheck | null>(null);
   const [ger, setGer] = useState('');
   const gerRef = useRef<HTMLInputElement>(null);
-  const [liste, setListe] = useState<IeIhtiyac | null>(null);
+  const [liste, setListe] = useState<IeListe | null>(null);
   const adet = () => sayiOku(miktar, 'Kullanılan miktar') ?? NaN, sure = () => sayiOku(dk, 'Dışarıda kalınan süre') ?? 0;
   const check = () => run(async () => { setChk(await checkConsume(ie, op, lot, adet(), sure(), byId)); });
-  useEffect(() => { if (ie.k3_bomkontrol) isemriIhtiyaci(ie, byId).then(setListe).catch(() => setListe(null)); }, [ie, tk.length, byId]);
+  useEffect(() => { if (ie.k3_bomkontrol) isemriListesi(ie, byId).then(setListe).catch(() => setListe(null)); }, [ie, tk.length, byId]);
   const save = () => run(async () => {
     const c = await checkConsume(ie, op, lot, adet(), sure(), byId); flushSync(() => setChk(c));
     if (ger.trim() && c.gerekceIster.join() !== (chk?.gerekceIster ?? []).join()) { setGer(''); throw new Error('Uyarılar değişti; yeni uyarıları okuyup gerekçeyi yeniden yazın.'); }
@@ -252,7 +253,7 @@ function Consume({ ie, op, tk, me, reload }: { ie: Rec; op: Rec; tk: Rec[]; me: 
   return (
     <div className="consume">
       <b>Malzeme kullanımı</b>
-      {liste && liste.kopya.length > 0 && <table className="follow small"><thead><tr><th>Malzeme listesi ({bomAdi(liste.bomlar[0])})</th><th>Planlanan</th><th>Kullanılan</th><th>Kalan</th></tr></thead>
+      {liste?.bom && liste.kopya.length > 0 && <table className="follow small"><thead><tr><th>Malzeme listesi ({bomAdi(liste.bom)})</th><th>Planlanan</th><th>Kullanılan</th><th>Kalan</th></tr></thead>
         <tbody>{liste.kopya.map(s => { const mz = byId.get(s.malzeme), k = liste.kullanilan.get(s.id) ?? 0, br = label(BIRIM, mz?.k3_birim); return (
           <tr key={s.id}><td><b>{mz?.k3_ad}</b><div className="muted small">{mz?.k3_kod}{s.operasyon && s.operasyon !== ref(op, 'k3_operasyon') ? ' · başka operasyon' : ''}{s.alternatif.length ? ` · muadil: ${s.alternatif.map(a => byId.get(a)?.k3_ad).filter(Boolean).join(', ')}` : ''}</div></td>
             <td>{fmtNum(s.planlanan, 3)} {br}</td><td>{fmtNum(k, 3)}</td><td>{fmtNum(Math.max(0, (s.planlanan ?? 0) - k), 3)}</td></tr>); })}</tbody></table>}

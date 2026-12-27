@@ -5,6 +5,7 @@
 
 // Models
 export * as CommonModels from './models/CommonModels';
+export * as K3_ayirmasModel from './models/K3_ayirmasModel';
 export * as K3_bomkalemisModel from './models/K3_bomkalemisModel';
 export * as K3_bomsModel from './models/K3_bomsModel';
 export * as K3_capasModel from './models/K3_capasModel';
@@ -51,6 +52,7 @@ export * as K3_urunsModel from './models/K3_urunsModel';
 export * as Outlook_comModel from './models/Outlook_comModel';
 
 // Services
+export * from './services/K3_ayirmasService';
 export * from './services/K3_bomkalemisService';
 export * from './services/K3_bomsService';
 export * from './services/K3_capasService';

@@ -1,7 +1,9 @@
 // Production rules (FR-MFG-001 r06, FR-MFG-001-01 r04 G2, FR-LOG-009/010 out-time and stock movements).
 import { bind, C, create, fmtNum, get, list, listAll, nowIso, ref, SET, today, update, type Rec } from './data';
-import { bomuIsEmrineAl, g2MalzemeHatalari, isemriIhtiyaci, yururlukteki } from './bomkural';
-import { tuketimKontrol, ucHane, yuvarla, type Satir } from './ihtiyac';
+import { ayir, ayirmaSiniri, birak, notEkle } from './ayirma';
+import { bomuIsEmrineAl, yururlukteki } from './bomkural';
+import { tuketimKontrol, ucHane, uygunLot, yuvarla, type Satir } from './ihtiyac';
+import { AYR, etkiMetni, g2Malzeme, isemriListesi } from './isler';
 import { loadStok } from './malzemekural';
 import { approvedFai, closeChecks, decided, faiNeed, holdNcrState, openNcr } from './kalite';
 import { CEVRIM_SATIRLARI, cevrimlerOf, cevrimSatirlari, kapsamHatasi, type Kapsam } from './cevrim';
@@ -66,11 +68,32 @@ export async function createWorkOrder(p: {
   return id;
 }
 
-export async function saveG2(ie: Rec, g: G2State) { await update(SET.isemri, ie.k3_isemriid, { k3_g2kontrol: JSON.stringify(g) }); }
+export type G2Rol = 'op' | 'kalite';
+export const G2_ROL_AD: Record<G2Rol, string> = { op: 'Operasyon', kalite: 'Kalite' };
+const damga = (who: string) => `(${who}, ${new Date().toLocaleString('tr-TR')})`;
+/** İlk onaydan sonra liste kilitlenir: iki kişi aynı içeriği onaylar. */
+export async function saveG2(ie: Rec, g: G2State) {
+  const x = await get(SET.isemri, ie.k3_isemriid, ['k3_g2onay', 'k3_g2onaylayan', 'k3_g2kaliteonaylayan']);
+  if (x.k3_g2onay || x.k3_g2onaylayan || x.k3_g2kaliteonaylayan) throw new Error('G2 onayı verilmiş; listeyi değiştirmek için önce onayı geri alın.');
+  await update(SET.isemri, ie.k3_isemriid, { k3_g2kontrol: JSON.stringify(g) });
+}
+/** İkinci onay beklenirken ilk onayı geri alır. */
+export async function g2IlkOnayGeri(ieId: string, who: string) {
+  const ie = await get(SET.isemri, ieId);
+  if (ie.k3_g2onay) throw new Error('G2 tamamlanmış; ilk onay geri alınamaz.');
+  await update(SET.isemri, ieId, { k3_g2onaylayan: null, k3_g2zaman: null, k3_g2kaliteonaylayan: null, k3_g2kalitezaman: null, k3_kalitenot: notEkle(ie, `G2 ilk onayı geri alındı ${damga(who)}`) });
+}
 
-export async function approveG2(ie0: Rec, g: G2State, who: string, byId: Map<string, Rec>) {
+/**
+ * G2'nin bir onayını verir: kaynakları operasyon, teknik uygunluğu kalite onaylar (QP-MFG-001 §3.4). İkinci onayla malzeme ayrılır ve iş emri serbest kalır; o zaman true döner.
+ * `gerekce`: bu G2 sırada önde olan bir işi eksiğe düşürüyorsa zorunludur.
+ */
+export async function approveG2(ie0: Rec, rol: G2Rol, g0: G2State, who: string, byId: Map<string, Rec>, gerekce = ''): Promise<boolean> {
   const ie = await get(SET.isemri, ie0.k3_isemriid);
   if (ie.k3_g2onay || ie.k3_durum !== C(0)) throw new Error('İş emri taslak değil; G2 yeniden verilemez. Sayfayı yenileyin.');
+  const [ben, diger] = rol === 'op' ? [ie.k3_g2onaylayan, ie.k3_g2kaliteonaylayan] : [ie.k3_g2kaliteonaylayan, ie.k3_g2onaylayan];
+  if (ben) throw new Error(`${G2_ROL_AD[rol]} onayı verilmiş (${ben}). Sayfayı yenileyin.`);
+  const g = diger ? parseG2(ie.k3_g2kontrol) : g0; // ikinci onay, ilk onaylananın aynısını onaylar
   const sip = await get(SET.siparis, ref(ie, 'k3_siparis')!, ['k3_g1onay', 'k3_siparisno', 'k3_durum']);
   if (!sip.k3_g1onay) throw new Error(`Sipariş ${sip.k3_siparisno} için G1 sözleşme onayı verilmemiş. G2 verilemez.`);
   const miss = g2Missing(g);
@@ -81,10 +104,27 @@ export async function approveG2(ie0: Rec, g: G2State, who: string, byId: Map<str
   }
   const g3 = await g3Kontrol(ie);
   if (g3.hata) throw new Error(g3.hata);
-  const mz = await g2MalzemeHatalari(ie, byId);
-  if (mz.length) throw new Error(mz.join(' '));
-  await update(SET.isemri, ie.k3_isemriid, { k3_g2kontrol: JSON.stringify(g), k3_g2onay: true, k3_g2zaman: nowIso(), k3_g2onaylayan: who, k3_durum: C(1), ...(g3.fai ? { 'k3_fai@odata.bind': bind(SET.fai, g3.fai) } : {}) });
+  const mz = await g2Malzeme(ie, byId);
+  if (mz.hatalar.length) throw new Error(mz.hatalar.join(' '));
+  if (mz.etkilenen.length && !gerekce.trim()) throw new Error(`Bu G2 sırada önde olan işi eksiğe düşürüyor: ${[...new Set(mz.etkilenen.map(e => e.is.ad))].join(', ')}. Gerekçe yazın.`);
+  const not = [mz.etkilenen.length ? `G2 ${G2_ROL_AD[rol].toLocaleLowerCase('tr')} onayı, eksiğe düşen iş: ${etkiMetni(mz.etkilenen, byId)}. Gerekçe: ${gerekce.trim()}` : '', diger === who ? 'UYARI: G2 operasyon ve kalite onayını aynı kişi verdi' : ''].filter(Boolean);
+  const onay: Rec = { ...(rol === 'op' ? { k3_g2onaylayan: who, k3_g2zaman: nowIso() } : { k3_g2kaliteonaylayan: who, k3_g2kalitezaman: nowIso() }), k3_g2kontrol: JSON.stringify(g), ...(not.length ? { k3_kalitenot: notEkle(ie, `${not.join('. ')} ${damga(who)}`) } : {}) };
+  if (!diger) { await update(SET.isemri, ie.k3_isemriid, onay); return false; }
+  await ayir(ie, mz.ayir, who, byId);
+  try { await update(SET.isemri, ie.k3_isemriid, { ...onay, k3_g2onay: true, k3_durum: C(1), ...(g3.fai ? { 'k3_fai@odata.bind': bind(SET.fai, g3.fai) } : {}) }); }
+  catch (e) { await birak(ie.k3_isemriid, 'G2 tamamlanamadı', who, AYR.serbest).catch(() => undefined); throw e; }
   if (sip.k3_durum < C(2)) await update(SET.siparis, ref(ie, 'k3_siparis')!, { k3_durum: C(2) }); // kısmi sevkten sonraki partide durum geriye dönmez
+  return true;
+}
+
+/** Üretimi başlamamış iş emrinin planlanan tarihlerini değiştirir. */
+export async function planDegistir(ieId: string, p: { plabas: string; plabit: string }, gerekce: string, who: string) {
+  const ie = await get(SET.isemri, ieId);
+  if (![C(0), C(1)].includes(ie.k3_durum)) throw new Error('Üretimi başlamış iş emrinin planı değiştirilemez.');
+  if (!p.plabas) throw new Error('Planlanan başlangıcı girin.');
+  if (p.plabit && p.plabit < p.plabas) throw new Error('Planlanan bitiş başlangıçtan önce olamaz.');
+  if (!gerekce.trim()) throw new Error('Plan değişikliği için gerekçe yazın.');
+  await update(SET.isemri, ieId, { k3_plabas: p.plabas, k3_plabit: p.plabit || null, k3_kalitenot: notEkle(ie, `Plan değişti: ${ie.k3_plabas ?? '—'} – ${ie.k3_plabit ?? '—'} yerine ${p.plabas} – ${p.plabit || '—'}. ${gerekce.trim()} ${damga(who)}`) });
 }
 
 /** A step may start only after every earlier step requiring QC sign-off has it (hold point). */
@@ -163,9 +203,10 @@ export async function checkConsume(ie0: Rec, op: Rec, hmlotNo: string, miktar: n
   const ie = await get(SET.isemri, ie0.k3_isemriid);
   if (!ie.k3_g2onay || ie.k3_durum !== C(2)) errors.push('İş emri üretimde değil; malzeme kaydedilemez.');
   let satir: Satir | undefined; const gerekceIster: string[] = [];
+  const mzId = ref(lot, 'k3_malzeme') ?? '', st = await loadStok([mzId], byId);
+  if (miktar > 0) { const e = await ayirmaSiniri(ie.k3_isemriid, mzId, miktar, yuvarla(st.lotlar.filter(l => uygunLot(l, today())).reduce((a, l) => a + l.stok, 0))); if (e) errors.push(e); }
   if (ie.k3_bomkontrol) {
-    const mzId = ref(lot, 'k3_malzeme') ?? '';
-    const [d, st] = await Promise.all([isemriIhtiyaci(ie, byId), loadStok([mzId], byId)]);
+    const d = await isemriListesi(ie, byId);
     const l = st.lotlar.find(x => x.id === lot.k3_hmlotid);
     if (!l) errors.push('Lotun malzemesi okunamadı.');
     else {
@@ -256,7 +297,7 @@ export async function releaseHold(ie: Rec, gerekce: string, who: string) {
 }
 
 /** Section D: per product ID result; counts are derived, never typed twice. */
-export async function closeWorkOrder(ie: Rec, ops: Rec[], urun: Rec[], sonuc: Record<string, number>, not: string) {
+export async function closeWorkOrder(ie: Rec, ops: Rec[], urun: Rec[], sonuc: Record<string, number>, not: string, who: string) {
   const acik = ops.filter(o => ![C(3), C(4)].includes(o.k3_durum));
   if (acik.length) throw new Error(`Tamamlanmamış adım var: ${acik.map(o => o.k3_ad).join(', ')}.`);
   const kk = ops.filter(o => o.k3_durum === C(3) && o._needKk && !o.k3_kkonay);
@@ -273,6 +314,8 @@ export async function closeWorkOrder(ie: Rec, ops: Rec[], urun: Rec[], sonuc: Re
     k3_uretilen: vals.length, k3_kabul: kabul, k3_red: vals.length - kabul, k3_hurda: hurda,
     k3_kalitenot: [ie.k3_kalitenot, not].filter(Boolean).join('\n'), k3_durum: C(4), k3_kapanis: nowIso(),
   });
+  // Kapanan iş emri zaten stok tutmaz; kayıt yalnız geçmiş için kapatılır.
+  await birak(ie.k3_isemriid, 'Üretim tamamlandı', who).catch(() => undefined);
 }
 
 /** Loads a work order with its operations (QC flag joined from the operation definition). */

@@ -2,6 +2,7 @@
 // SA tabloları mevcut (mal kabul okur); burada SA'yı oluşturan, onaylatan ve tedarikçiye gönderen akış var.
 // Mal kabul yalnız Gönderildi / Teyit alındı / Kısmi teslim SA'yı teslim alır: onaysız SA teslim alınamaz.
 import { bind, C, create, fmtDate, fmtNum, get, label, list, nowIso, PARA, ref, SET, today, update, BIRIM, type Rec } from './data';
+import { g1Sart } from './g1kural';
 import { sayi, sayiOku, sayiYaz, ucHane, yuvarla } from './ihtiyac';
 import { approveStep, buildChain, BT, done, loadRules, log, MAIL_RE, parseChain, type Kullanici } from './onay';
 
@@ -82,9 +83,11 @@ const lineBody = (l: SatLine, satno: string) => ({
   ...(l.sipariskalemi ? { 'k3_sipariskalemi@odata.bind': bind(SET.sipariskalemi, l.sipariskalemi) } : {}),
 });
 /** İhtiyaç tablosundaki eksikleri talep satırlarına çevirir. */
-export function eksikSatirlari(satirlar: { malzeme: string; eksik: number; kritik: boolean }[], tarih: string | undefined, byId: Map<string, Rec>): SatLine[] {
+/** `alinacak`: eksiğin henüz hiçbir talepte veya siparişte olmayan kısmı; yoksa eksiğin tamamı alınır. */
+export function eksikSatirlari(satirlar0: { malzeme: string; eksik: number; alinacak?: number; kritik: boolean }[], tarih: string | undefined, byId: Map<string, Rec>): SatLine[] {
   const t = !tarih || tarih < today() ? today() : tarih;
   const m0 = new Map<string, { malzeme: string; eksik: number; kritik: boolean }>(); // aynı malzeme tek talep satırı olur
+  const satirlar = satirlar0.map(s => ({ ...s, eksik: s.alinacak ?? s.eksik }));
   satirlar.filter(s => s.eksik > 0).forEach(s => { const x = m0.get(s.malzeme); m0.set(s.malzeme, { malzeme: s.malzeme, eksik: yuvarla((x?.eksik ?? 0) + s.eksik), kritik: s.kritik || !!x?.kritik }); });
   return [...m0.values()].map((s, i) => { const m = byId.get(s.malzeme);
     return { ...newLine(), satir: (i + 1) * 10, malzeme: s.malzeme, tanim: m?.k3_ad ?? '', sartname: m?.k3_sartname ?? '', miktar: sayiYaz(s.eksik), birimi: m?.k3_birim ?? undefined, ihtiyac: t, kritik: s.kritik, flow: flowFor(m) }; });
@@ -92,6 +95,7 @@ export function eksikSatirlari(satirlar: { malzeme: string; eksik: number; kriti
 export async function saveSat(existing: Rec | undefined, f: SatForm, removed: string[], byId: Map<string, Rec>, who: string): Promise<{ id: string; no: string; warn: string[] }> {
   const warn = checkSat(f, byId);
   const ieId = f.kaynak === C(1) ? f.isemri : ''; // bağ yalnız kaynak "İş emri" iken tutulur
+  await g1Kontrol(f.siparis, ieId);
   const head = { k3_talepeden: f.talepeden.trim(), k3_birim: f.birim.trim(), k3_tarih: f.tarih || today(), k3_kaynak: f.kaynak, k3_gerekce: f.gerekce.trim() || null, k3_acil: f.acil,
     ...(f.siparis ? { 'k3_siparis@odata.bind': bind(SET.siparis, f.siparis) } : {}), ...(ieId ? { 'k3_isemri@odata.bind': bind(SET.isemri, ieId) } : {}) };
   let s: Rec;
@@ -116,9 +120,15 @@ export const loadSat = async (id: string) => {
   return { s, ks };
 };
 
+/** Siparişe (doğrudan ya da iş emri üzerinden) bağlı talep G1'den önce açılamaz. */
+async function g1Kontrol(siparis?: string, isemri?: string) {
+  const s = siparis || (isemri ? ref(await get(SET.isemri, isemri, ['_k3_siparis_value']), 'k3_siparis') : undefined);
+  if (s) await g1Sart(s);
+}
 export async function submitSat(s: Rec, ks: Rec[], u: Kullanici) {
   if (s.k3_durum !== SD.taslak) throw new Error('Yalnız taslak talep onaya gönderilir.');
   if (!ks.length) throw new Error('Talepte kalem yok.');
+  await g1Kontrol(ref(s, 'k3_siparis'), ref(s, 'k3_isemri'));
   const chain = buildChain(await loadRules(BT.sat), { acil: !!s.k3_acil, kritik: ks.some(k => k.k3_kritik) });
   await update(SET.sat, s.k3_satid, { k3_durum: SD.onayda, k3_onayzinciri: JSON.stringify(chain), k3_gecmis: log(s, u.name, `Onaya gönderildi (${chain.map(a => a.rol).join(' → ')}).`) });
   return chain;

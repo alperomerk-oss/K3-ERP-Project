@@ -184,6 +184,10 @@
         "_evrimegiren_r_nler": {
           "entitySetName": "k3_cevrimuruns",
           "logicalName": "k3_cevrimurun"
+        },
+        "malzemeay_rmalar_": {
+          "entitySetName": "k3_ayirmas",
+          "logicalName": "k3_ayirma"
         }
       },
       "environmentVariableName": ""

@@ -17,7 +17,7 @@ export const SET = {
   sevkiyat: 'k3_sevkiyats', coc: 'k3_cocs', sevkkalemi: 'k3_sevkkalemis', girisbelge: 'k3_girisbelges',
   musterikisi: 'k3_musterikisis',
   onaymatrisi: 'k3_onaymatrisis', teklifgonderim: 'k3_teklifgonderims', sat: 'k3_sats', satkalemi: 'k3_satkalemis',
-  bom: 'k3_boms', bomkalemi: 'k3_bomkalemis', isemrimalzeme: 'k3_isemrimalzemes', cevrimurun: 'k3_cevrimuruns',
+  bom: 'k3_boms', bomkalemi: 'k3_bomkalemis', isemrimalzeme: 'k3_isemrimalzemes', cevrimurun: 'k3_cevrimuruns', ayirma: 'k3_ayirmas',
 } as const;
 type SetName = (typeof SET)[keyof typeof SET];
 
@@ -91,6 +91,9 @@ export const fmtNum = (n?: number, d = 2) => (n == null ? '' : n.toLocaleString(
 export const C = (i: number) => 313000000 + i;
 export const TEKLIF_DURUM = ['Taslak', 'Onayda', 'Gönderildi', 'Kabul edildi', 'Reddedildi', 'Revize edildi', 'İptal', 'Onaylandı'];
 export const SIPARIS_DURUM = ['Gözden geçirmede', 'Kabul edildi (G1)', 'Üretime devredildi', 'Kısmi sevk', 'Tamamlandı', 'İptal'];
+/** QP-MFG-001 §3: başlangıç tarihleri eşitse malzeme sırasını belirler. Boşsa P3 sayılır. */
+export const ONCELIK = ['P1 — Hat duruşu riski', 'P2 — Teslim 5 iş günü içinde', 'P3 — Normal', 'P4 — Ar-Ge'];
+export const AYIRMA_DURUM = ['Aktif', 'Kullanıldı', 'Serbest bırakıldı', 'Aktarıldı'];
 export const PARA = ['TRY', 'EUR', 'USD'];
 export const SA_DURUM = ['Taslak', 'Gönderildi', 'Teyit alındı', 'Kısmi teslim', 'Tamamlandı', 'İptal', 'Onay bekliyor', 'Onaylandı'];
 export const ESLESME = ['Teyit eksik', 'Uygun', 'Uyumsuz'];

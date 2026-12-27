@@ -742,6 +742,21 @@
           "x-ms-dataverse-type": "BigIntType",
           "x-ms-schema-name": "VersionNumber",
           "x-ms-read-only": true
+        },
+        "k3_g2kaliteonaylayan": {
+          "type": "string",
+          "title": "G2 kalite onaylayan",
+          "x-ms-dataverse-attribute": "k3_g2kaliteonaylayan",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_g2kaliteonaylayan",
+          "maxLength": 100
+        },
+        "k3_g2kalitezaman": {
+          "type": "string",
+          "title": "G2 kalite onay zamanı",
+          "x-ms-dataverse-attribute": "k3_g2kalitezaman",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "k3_g2kalitezaman"
         }
       },
       "required": [

@@ -453,6 +453,29 @@
           "x-ms-dataverse-type": "BigIntType",
           "x-ms-schema-name": "VersionNumber",
           "x-ms-read-only": true
+        },
+        "k3_g1kontrol": {
+          "type": "string",
+          "title": "G1 kontrol listesi (JSON)",
+          "x-ms-dataverse-attribute": "k3_g1kontrol",
+          "x-ms-dataverse-type": "MemoType",
+          "x-ms-schema-name": "k3_g1kontrol",
+          "maxLength": 100000
+        },
+        "k3_g1onaylayan": {
+          "type": "string",
+          "title": "G1 onaylayan",
+          "x-ms-dataverse-attribute": "k3_g1onaylayan",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_g1onaylayan",
+          "maxLength": 400
+        },
+        "k3_g1zaman": {
+          "type": "string",
+          "title": "G1 onay zamanı",
+          "x-ms-dataverse-attribute": "k3_g1zaman",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "k3_g1zaman"
         }
       },
       "required": [

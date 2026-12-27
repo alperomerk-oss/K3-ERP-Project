@@ -414,6 +414,39 @@
           "x-ms-dataverse-type": "BigIntType",
           "x-ms-schema-name": "VersionNumber",
           "x-ms-read-only": true
+        },
+        "k3_planbas": {
+          "type": "string",
+          "title": "Planlanan üretim başlangıcı",
+          "x-ms-dataverse-attribute": "k3_planbas",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "k3_planbas"
+        },
+        "k3_ilkplanbas": {
+          "type": "string",
+          "title": "İlk planlanan üretim başlangıcı",
+          "x-ms-dataverse-attribute": "k3_ilkplanbas",
+          "x-ms-dataverse-type": "DateTimeType",
+          "x-ms-schema-name": "k3_ilkplanbas"
+        },
+        "k3_oncelik": {
+          "type": "string",
+          "title": "Öncelik (QP-MFG-001 §3)",
+          "x-ms-dataverse-attribute": "k3_oncelik",
+          "x-ms-dataverse-type": "PicklistType",
+          "x-ms-schema-name": "k3_oncelik",
+          "enum": [
+            "P1 — Hat duruşu riski",
+            "P2 — Teslim 5 iş günü içinde",
+            "P3 — Normal",
+            "P4 — Ar-Ge"
+          ],
+          "x-ms-enum-values": [
+            313000000,
+            313000001,
+            313000002,
+            313000003
+          ]
         }
       },
       "required": [

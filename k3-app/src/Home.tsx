@@ -4,6 +4,7 @@ import { Icon } from './icons';
 import { StatTile } from './charts';
 import { kpis, loadSnapshot } from './kpi';
 import { BIRIM, fmtNum, label } from './data';
+import { karsiliksizlar, type Karsiliksiz } from './isler';
 import { minimumUyarilari } from './malzemekural';
 import { Badge, useMasters } from './ui';
 import type { MinDurum } from './ihtiyac';
@@ -24,6 +25,9 @@ export default function Home() {
   const [min, setMin] = useState<MinDurum[] | null>(null);
   const [minErr, setMinErr] = useState('');
   useEffect(() => { minimumUyarilari(malzeme, byId).then(x => { setMin(x); setMinErr(''); }).catch(e => setMinErr((e as Error).message)); }, [malzeme, byId]);
+  const [kar, setKar] = useState<Karsiliksiz[]>([]);
+  const [karErr, setKarErr] = useState('');
+  useEffect(() => { karsiliksizlar(byId).then(x => { setKar(x); setKarErr(''); }).catch(e => setKarErr((e as Error).message)); }, [byId]);
   const f = (v: number | null | undefined, d = 0) => (v == null ? '—' : v.toLocaleString('tr-TR', { maximumFractionDigits: d }));
   const count: Record<string, string> = k ? {
     teklif: `${k.acikTeklif} açık`, siparis: `${k.acikSiparis} açık`, malkabul: `${k.bekleyenSak} kalem bekliyor`,
@@ -45,6 +49,12 @@ export default function Home() {
         <StatTile label="İz zinciri eksiksizliği" value={f(k?.izZinciri, 1)} unit="%" target="%100" onClick={() => go({ page: 'rapor' })} />
       </div>
       {minErr && <div className="card err">Minimum stok kontrolü yapılamadı: {minErr}</div>}
+      {karErr && <div className="card err">Ayrılan malzeme kontrolü yapılamadı: {karErr}</div>}
+      {!!kar.length && <section className="card err"><h2>Ayrılan malzeme karşılıksız · {kar.length} kayıt</h2>
+        <p className="muted small">Bu iş emirlerine ayrılan malzemenin uygun stoğu kalmadı: lot karantinaya alınmış, süresi iş bitmeden doluyor veya fire yazılmış olabilir.</p>
+        <table className="follow"><thead><tr><th>İş emri</th><th>Malzeme</th><th>Karşılıksız miktar</th></tr></thead><tbody>{kar.map(x => { const m = byId.get(x.malzeme); return (
+          <tr key={x.is.id + x.malzeme}><td><button className="link" onClick={() => go({ page: 'isemri', id: x.is.id })}>{x.is.ad}</button></td><td>{m?.k3_ad}<div className="muted small">{m?.k3_kod}</div></td><td><Badge text={`${fmtNum(x.miktar, 3)} ${label(BIRIM, m?.k3_birim)}`} tone="red" /></td></tr>); })}</tbody></table>
+      </section>}
       {!!min?.length && <section className="card"><h2>Minimum stok uyarısı · {min.length} malzeme</h2>
         <table className="follow"><thead><tr><th>Malzeme</th><th>Kullanılabilir / minimum</th><th></th></tr></thead><tbody>{min.map(x => { const m = byId.get(x.id), b = label(BIRIM, m?.k3_birim); return (
           <tr key={x.id}><td><button className="link" onClick={() => go({ page: 'malzeme', id: x.id })}>{m?.k3_ad}</button><div className="muted small">{m?.k3_kod}</div></td>
