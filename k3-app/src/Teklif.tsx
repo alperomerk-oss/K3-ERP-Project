@@ -7,7 +7,6 @@ import { sayi, sayiOku, sayiYaz } from './ihtiyac';
 import { IhtiyacTablo } from './IhtiyacTablo';
 import { createOrder, loadOrder, type PoInfo } from './orders';
 import { Badge, Choice, Field, Picker, useAction, useMasters, Yukleniyor } from './ui';
-import { PrintArea, ProductLabelView } from './Labels';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
 import { useNav } from './App';
 import TeklifOnay from './TeklifOnay';
@@ -202,7 +201,6 @@ function TeklifDetail({ id, go }: { id: string; go: (v: View) => void }) {
   const [order, setOrder] = useState<Awaited<ReturnType<typeof loadOrder>>>(null);
   const [po, setPo] = useState<PoInfo | null>(null);
   const [progress, setProgress] = useState('');
-  const [print, setPrint] = useState(false);
   const load = useCallback(async () => {
     const r = (await list(SET.teklif, { filter: `k3_teklifid eq ${id}` }))[0];
     setT(r);
@@ -210,7 +208,6 @@ function TeklifDetail({ id, go }: { id: string; go: (v: View) => void }) {
     setOrder(r.k3_durum === C(3) ? await loadOrder(id) : null);
   }, [id]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { if (print) { const t = setTimeout(() => { window.print(); setPrint(false); }, 300); return () => clearTimeout(t); } }, [print]);
   if (!t) return <Yukleniyor />;
   const m = byId.get(ref(t, 'k3_musteri') ?? '');
   const setDurum = (v: number, msg: string) => run(async () => { await update(SET.teklif, id, { k3_durum: v }); await load(); return msg; });
@@ -230,7 +227,7 @@ function TeklifDetail({ id, go }: { id: string; go: (v: View) => void }) {
   const accept = () => run(async () => {
     const no = await createOrder(t, ks, po!, setProgress);
     setProgress(''); setPo(null); reload(); await load();
-    return `Sipariş ${no} oluşturuldu, ürün ID'leri tahsis edildi`;
+    return `Sipariş ${no} oluşturuldu, parça numaraları verildi`;
   }).finally(() => setProgress(''));
   const g1 = () => run(async () => { await update(SET.siparis, order!.sip.k3_siparisid, { k3_g1onay: true, k3_durum: C(1) }); await load(); return 'G1 sözleşme onayı verildi'; });
   const d = t.k3_durum;
@@ -264,7 +261,7 @@ function TeklifDetail({ id, go }: { id: string; go: (v: View) => void }) {
       {po && (
         <div className="card accent">
           <h3>Müşteri siparişi</h3>
-          <p className="muted small">Sipariş no {t.k3_anano} olacak. Her kaleme müşteriye özel yeni bir lot (LLL) ve her parçaya ürün ID'si (MMM-LLL-000-AAA) verilecek.</p>
+          <p className="muted small">Sipariş no {t.k3_anano} olacak. Her parçaya bir ürün ID verilir (QP-MFG-003); numaralar ve etiketleri iş emrinde görünür.</p>
           <Field label="Müşteri PO no *"><input value={po.no} onChange={e => setPo({ ...po, no: e.target.value })} /></Field>
           <div className="grid2">
             <Field label="PO revizyonu"><input value={po.rev} onChange={e => setPo({ ...po, rev: e.target.value })} /></Field>
@@ -289,19 +286,11 @@ function TeklifDetail({ id, go }: { id: string; go: (v: View) => void }) {
           <div className="kv"><span>Müşteri PO</span><b>{order.sip.k3_musteripono}{order.sip.k3_musteriporev ? ` rev ${order.sip.k3_musteriporev}` : ''}</b></div>
           {order.kalemler.map(k => (
             <div key={k.k3_sipariskalemiid} className="lot-block">
-              <b>Satır {k.k3_k3satir} · {k.k3_musteriparcano} · Lot {String(k.k3_lot).padStart(3, '0')} · {k.k3_miktar} adet</b>
-              <div className="id-list">{order.urunler.filter(u => ref(u, 'k3_sipariskalemi') === k.k3_sipariskalemiid).map(u => <code key={u.k3_urunid}>{u.k3_urunkodu}</code>)}</div>
+              <b>Satır {k.k3_k3satir} · {k.k3_musteriparcano} · {k.k3_miktar} adet</b>
             </div>
           ))}
           <SiparisIhtiyac sip={order.sip} />
-          <div className="actions">
-            {!order.sip.k3_g1onay && <button className="primary" disabled={busy} onClick={g1}>G1 sözleşme onayını ver</button>}
-            <button className="secondary" onClick={() => setPrint(true)}>Ürün etiketlerini yazdır ({order.urunler.length})</button>
-          </div>
-          {print && <PrintArea>{order.urunler.map(u => {
-            const k = order.kalemler.find(x => x.k3_sipariskalemiid === ref(u, 'k3_sipariskalemi'));
-            return <ProductLabelView key={u.k3_urunid} l={{ urunId: u.k3_urunkodu, musteri: `${m?.k3_kod} ${m?.k3_ad}`, musteriParcaNo: k?.k3_musteriparcano, siparisNo: order.sip.k3_siparisno, musteriPo: order.sip.k3_musteripono, lot: u.k3_lot, adet: u.k3_adet }} />;
-          })}</PrintArea>}
+          {!order.sip.k3_g1onay && <div className="actions"><button className="primary" disabled={busy} onClick={g1}>G1 sözleşme onayını ver</button></div>}
         </div>
       )}
       {t._k3_oncekirevizyon_value && <p className="muted small">Önceki revizyon kaydı bağlı.</p>}

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { C, CEVRIM_SONUC, fmtDate, fmtDateTime, fmtNum, get, ISEMRI_DURUM, ISEMRI_TUR, label, list, OP_DURUM, ref, SET, today, URUN_DURUM, type Rec } from './data';
 import { Badge, Barcode, Choice, Field, Picker, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { useNav } from './App';
-import { PrintArea } from './Labels';
+import { PrintArea, ProductLabelView } from './Labels';
 import KaliteIe from './KaliteIe';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
 import { bomAdi, bomuIsEmrineAl, isemriIhtiyaci, type IeIhtiyac } from './bomkural';
@@ -186,7 +186,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const [hold, setHold] = useState('');
   const [res, setRes] = useState<Record<string, number>>({});
   const [not, setNot] = useState('');
-  const [print, setPrint] = useState(false);
+  const [print, setPrint] = useState<'' | 'kart' | 'etiket'>('');
   const [mzl, setMzl] = useState<IeIhtiyac | null>(null);
   const [mzErr, setMzErr] = useState('');
   /** `g2Koru`: ekrandaki kaydedilmemiş G2 girişleri silinmesin. */
@@ -210,7 +210,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
     } catch (e) { setMzl(null); setMzErr((e as Error).message); }
   }, [id, byId]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { if (!print) return; const t = setTimeout(() => { window.print(); setPrint(false); }, 300); return () => clearTimeout(t); }, [print]);
+  useEffect(() => { if (!print) return; const t = setTimeout(() => { window.print(); setPrint(''); }, 300); return () => clearTimeout(t); }, [print]);
   if (!d) return <Yukleniyor />;
   const { ie, ops, tk, cy, sip, urun } = d;
   const m = byId.get(ref(ie, 'k3_musteri') ?? '');
@@ -227,7 +227,8 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
       <div className="trace-head">
         <div><span className="muted small">İş emri</span><h2>{ie.k3_iseno} <Badge text={label(ISEMRI_DURUM, ie.k3_durum)} tone={durumTone(ie.k3_durum)} /></h2></div>
         <div className="actions">
-          <button className="secondary" onClick={() => setPrint(true)}>Yolculuk kartı yazdır</button>
+          <button className="secondary" onClick={() => setPrint('kart')}>Yolculuk kartı yazdır</button>
+          {urun.length > 0 && <button className="secondary" onClick={() => setPrint('etiket')}>Ürün etiketlerini yazdır ({urun.length})</button>}
           {ie.k3_g2onay && ie.k3_durum < C(4) && <button className="primary" onClick={() => go({ page: 'uretim', id })}>Operatör ekranında aç</button>}
         </div>
       </div>
@@ -361,7 +362,8 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
       <h2>Bu iş emrinin ürün ID'leri</h2>
       <div className="chips">{urun.map(u => <button key={u.k3_urunid} onClick={() => go({ page: 'iz', q: u.k3_urunkodu })}>{u.k3_urunkodu} · {label(URUN_DURUM, u.k3_durum)}</button>)}</div>
 
-      {print && <PrintArea><Traveler ie={ie} sip={sip} m={m} ops={ops} urun={urun} bom={mzl?.kopya.length ? bomAdi(mzl.bomlar[0]) : ''} /></PrintArea>}
+      {print === 'etiket' && <PrintArea>{urun.map(u => <ProductLabelView key={u.k3_urunid} l={{ urunId: u.k3_urunkodu, musteri: `${m?.k3_kod ?? ''} ${m?.k3_ad ?? ''}`, musteriParcaNo: ie.k3_parcano, siparisNo: sip?.k3_siparisno ?? '', musteriPo: sip?.k3_musteripono, lot: u.k3_lot, adet: u.k3_adet }} />)}</PrintArea>}
+      {print === 'kart' && <PrintArea><Traveler ie={ie} sip={sip} m={m} ops={ops} urun={urun} bom={mzl?.kopya.length ? bomAdi(mzl.bomlar[0]) : ''} /></PrintArea>}
     </div>
   );
 }

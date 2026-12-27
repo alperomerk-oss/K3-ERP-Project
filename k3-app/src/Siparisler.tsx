@@ -18,7 +18,7 @@ export default function Siparisler() {
   useEffect(() => {
     Promise.all([
       list(SET.siparis, { select: ['k3_siparisid', 'k3_siparisno', 'k3_durum', 'k3_g1onay', 'k3_musteripono', 'k3_siparistarihi', '_k3_musteri_value', '_k3_teklif_value', 'createdon'], orderBy: ['createdon desc'] }),
-      list(SET.sipariskalemi, { select: ['_k3_siparis_value', 'k3_lot', 'k3_miktar', 'k3_termin', 'k3_musteriparcano'] }),
+      list(SET.sipariskalemi, { select: ['_k3_siparis_value', 'k3_miktar', 'k3_termin', 'k3_musteriparcano'] }),
     ]).then(([a, b]) => { setRows(a); setSk(b); }).catch(e => setErr(e.message));
   }, []);
   const all = rows ?? [];
@@ -45,7 +45,7 @@ export default function Siparisler() {
     { key: 'mus', title: 'Müşteri', value: cust, filter: 'select' },
     { key: 'po', title: 'Müşteri PO', value: r => r.k3_musteripono, filter: 'text' },
     { key: 'parca', title: 'Parça no', value: r => info.get(r.k3_siparisid)!.ks.map(k => k.k3_musteriparcano).filter(Boolean).join(', '), filter: 'text' },
-    { key: 'adet', title: 'Kalem / adet', value: r => info.get(r.k3_siparisid)!.adet, align: 'right', render: r => { const i = info.get(r.k3_siparisid)!; return <>{i.ks.length} / {i.adet}<div className="muted small">Lot {i.ks.map(k => String(k.k3_lot).padStart(3, '0')).join(', ')}</div></>; } },
+    { key: 'adet', title: 'Kalem / adet', value: r => info.get(r.k3_siparisid)!.adet, align: 'right', render: r => { const i = info.get(r.k3_siparisid)!; return <>{i.ks.length} / {i.adet}</>; } },
     { key: 'ter', title: 'En yakın termin', value: r => info.get(r.k3_siparisid)!.termin, nowrap: true, render: r => {
       const t = info.get(r.k3_siparisid)!.termin; const d = t ? days(t) : 99;
       return <>{fmtDate(t)}{r.k3_durum < C(4) && d < 0 && <> <Badge text="Geçti" tone="red" /></>}</>;

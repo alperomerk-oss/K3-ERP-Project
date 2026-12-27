@@ -21,7 +21,7 @@ const chunks = async <T,>(xs: T[], f: (x: T) => Promise<unknown>, n = 8) => { fo
 const minutes = (a?: string, b?: string) => (a && b ? Math.max(0, Math.round((+new Date(b) - +new Date(a)) / 60000)) : 0);
 
 export async function urunlerOf(isemriId: string) {
-  return list(SET.urun, { filter: `_k3_isemri_value eq ${isemriId}`, orderBy: ['k3_urunkodu asc'], select: ['k3_urunid', 'k3_urunkodu', 'k3_durum', 'k3_adet'] });
+  return list(SET.urun, { filter: `_k3_isemri_value eq ${isemriId}`, orderBy: ['k3_urunkodu asc'], select: ['k3_urunid', 'k3_urunkodu', 'k3_durum', 'k3_lot', 'k3_adet'] });
 }
 async function setUrunDurum(isemriId: string, durum: number, onlyFrom?: number[]) {
   const us = await urunlerOf(isemriId);

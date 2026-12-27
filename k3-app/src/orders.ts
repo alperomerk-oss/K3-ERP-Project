@@ -68,8 +68,5 @@ export async function loadOrder(teklifId: string) {
   const sip = (await list(SET.siparis, { filter: `_k3_teklif_value eq ${teklifId}`, top: 1 }))[0];
   if (!sip) return null;
   const kalemler = await list(SET.sipariskalemi, { filter: `_k3_siparis_value eq ${sip.k3_siparisid}`, orderBy: ['k3_k3satir asc'] });
-  const urunler = kalemler.length
-    ? await list(SET.urun, { select: ['k3_urunid', 'k3_urunkodu', 'k3_lot', 'k3_adet', 'k3_durum', '_k3_sipariskalemi_value'], filter: kalemler.map(k => `_k3_sipariskalemi_value eq ${k.k3_sipariskalemiid}`).join(' or '), orderBy: ['k3_urunkodu asc'] })
-    : [];
-  return { sip, kalemler, urunler };
+  return { sip, kalemler };
 }
