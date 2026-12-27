@@ -257,6 +257,13 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "k3_cevrimuruns": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "k3_cevrimurunid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "k3_fais": {
     "tableId": "",
     "version": "",

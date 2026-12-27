@@ -180,6 +180,10 @@
         "sat_nalmatalebikalemleri": {
           "entitySetName": "k3_satkalemis",
           "logicalName": "k3_satkalemi"
+        },
+        "_evrimegiren_r_nler": {
+          "entitySetName": "k3_cevrimuruns",
+          "logicalName": "k3_cevrimurun"
         }
       },
       "environmentVariableName": ""

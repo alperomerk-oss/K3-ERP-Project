@@ -17,7 +17,7 @@ export const SET = {
   sevkiyat: 'k3_sevkiyats', coc: 'k3_cocs', sevkkalemi: 'k3_sevkkalemis', girisbelge: 'k3_girisbelges',
   musterikisi: 'k3_musterikisis',
   onaymatrisi: 'k3_onaymatrisis', teklifgonderim: 'k3_teklifgonderims', sat: 'k3_sats', satkalemi: 'k3_satkalemis',
-  bom: 'k3_boms', bomkalemi: 'k3_bomkalemis', isemrimalzeme: 'k3_isemrimalzemes',
+  bom: 'k3_boms', bomkalemi: 'k3_bomkalemis', isemrimalzeme: 'k3_isemrimalzemes', cevrimurun: 'k3_cevrimuruns',
 } as const;
 type SetName = (typeof SET)[keyof typeof SET];
 

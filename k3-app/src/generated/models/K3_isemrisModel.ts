@@ -52,6 +52,7 @@ export interface K3_isemrisBase {
   k3_parcaadi?: string;
   k3_parcano?: string;
   k3_parcarev?: string;
+  k3_partino?: number;
   k3_plabas?: string;
   k3_plabit?: string;
   k3_planlanan?: number;

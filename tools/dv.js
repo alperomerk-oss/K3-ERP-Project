@@ -1,7 +1,7 @@
 // Dataverse Web API helper: device-code sign-in (user signs in themselves), token cache outside the project.
 const msal = require('@azure/msal-node');
 const fs = require('fs'), path = require('path'), os = require('os');
-const ORG = process.env.DV_ORG || 'https://org1762c0ef.crm4.dynamics.com';
+const ORG = process.env.DV_ORG || 'https://k3izlenebilirlikdev.crm12.dynamics.com';
 const TENANT = '4e2527d3-519c-4af4-bb97-408111a2a219';
 const CLIENT = '51f81489-12ee-4a9e-aaae-a2591f45987d'; // Microsoft's public Dataverse sample client
 const CACHE = path.join(os.homedir(), 'AppData', 'Local', 'k3-dv-token-cache.json');

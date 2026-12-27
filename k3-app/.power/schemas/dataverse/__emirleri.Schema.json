@@ -377,6 +377,13 @@
           "x-ms-schema-name": "k3_parcarev",
           "maxLength": 30
         },
+        "k3_partino": {
+          "type": "string",
+          "title": "Parti no",
+          "x-ms-dataverse-attribute": "k3_partino",
+          "x-ms-dataverse-type": "IntegerType",
+          "x-ms-schema-name": "k3_partino"
+        },
         "k3_plabas": {
           "type": "string",
           "title": "Planlanan başlangıç",
