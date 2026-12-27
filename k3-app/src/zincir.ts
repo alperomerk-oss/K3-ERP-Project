@@ -3,36 +3,52 @@
 export type Aday = { ad: string; eposta: string };
 export type Adim = { seviye: number; rol: string; adaylar: Aday[]; kosullar: string[]; onaylayan?: string; zaman?: string; uyari?: string };
 export type Kullanici = { name: string; upn: string };
-/** `sira`: aynı belgede kuralların uygulanma sırası. `onaylayanlar`: hepsi, yazıldıkları sırayla onaylar. */
-export type Kural = { sira: number; rol: string; onaylayanlar: Aday[]; kosul: string };
+export type Kosul = { kosul: number; esik?: number };
+/** Akışın bir seviyesi. Koşullardan biri sağlanırsa seviye uygulanır. `kisiler`: ilki asıl onaylayan, sonrakiler yedeği (birinin onayı yeter). */
+export type Seviye = { rol: string; kosullar: Kosul[]; kisiler: Aday[] };
+export type MatrisSatiri = { k3_seviye?: number | null; k3_rol?: string | null; k3_kosul?: number | null; k3_esik?: number | null; k3_onaylayanlar?: string | null; k3_onaylayanad?: string | null; k3_onaylayaneposta?: string | null; k3_pasif?: boolean | null; modifiedon?: string | null };
+/** 313000000 = "Her zaman", +1 = "Tutar eşiği" (data.ts ONAY_KOSUL). */
+export const HERZAMAN = 313000000, TUTAR = 313000001;
 
 const norm = (s: string) => s.trim().toLocaleLowerCase('tr');
 export const isMe = (a: Aday, u: Kullanici) => (!!a.eposta && !!u.upn && norm(a.eposta) === norm(u.upn)) || (!!a.ad && norm(a.ad) === norm(u.name));
 const sameName = (x?: string, y?: string) => !!x && !!y && norm(x) === norm(y);
 const ayniKisi = (a: Aday, b: Aday) => (a.eposta && b.eposta ? norm(a.eposta) === norm(b.eposta) : !!a.ad && norm(a.ad) === norm(b.ad));
 
-/** Kayıttaki onaylayan listesi. Liste yoksa (eski kural) tek kişilik ad / e-posta kolonları okunur. Bu kolonlar ilk onaylayanı tutar; asıl uygulamada değiştirilmişse onlar geçerlidir. */
-export function onaylayanlarOku(json?: string | null, ad?: string | null, eposta?: string | null): Aday[] {
-  let xs: Aday[] = [];
-  try { const v = json ? JSON.parse(json) : []; if (Array.isArray(v)) xs = v.map(a => ({ ad: String(a?.ad ?? ''), eposta: String(a?.eposta ?? '') })); } catch { xs = []; }
-  const ilk = { ad: ad ?? '', eposta: eposta ?? '' };
-  xs = xs.length ? [ilk, ...xs.slice(1)] : [ilk];
-  return xs.filter(a => a.ad.trim() || a.eposta.trim());
-}
-
-/** Uygulanan kurallardan sıralı adımlar. Aynı sıradaki kurallar birbirinin yedeğidir: adımda ikisinden biri onaylar. Bir kuralın kendi kişilerinin hepsi sırayla onaylar. */
-export function adimlariKur(kurallar: Kural[]): Adim[] {
-  const out: Adim[] = [];
-  for (const s of [...new Set(kurallar.map(k => k.sira))].sort((a, b) => a - b)) {
-    const ks = kurallar.filter(k => k.sira === s);
-    const rol = [...new Set(ks.map(k => k.rol).filter(Boolean))].join(' / '), kosullar = [...new Set(ks.map(k => k.kosul))];
-    for (let i = 0; i < Math.max(1, ...ks.map(k => k.onaylayanlar.length)); i++) {
-      const adaylar: Aday[] = [];
-      for (const k of ks) { const a = k.onaylayanlar[i]; if (a && !adaylar.some(x => ayniKisi(x, a))) adaylar.push(a); }
-      out.push({ seviye: out.length + 1, rol, adaylar, kosullar });
+const aday = (a: Partial<Aday> | null | undefined): Aday => ({ ad: String(a?.ad ?? '').trim(), eposta: String(a?.eposta ?? '').trim() });
+const dolu = (a: Aday) => !!(a.ad || a.eposta);
+const dizi = (json?: string | null): Record<string, unknown>[] => { try { const v = JSON.parse(json ?? ''); return Array.isArray(v) ? v : []; } catch { return []; } };
+/** Kayıt bütün akışı mı tutuyor? (Eski kayıtlar tek kuraldır.) */
+export const akisMi = (r: MatrisSatiri) => dizi(r.k3_onaylayanlar).some(x => Array.isArray(x?.kisiler));
+/** Bir belge tipinin kayıtlarından akış. Belge başına tek kayıt vardır; akış kaydı yoksa eski ayrı kurallar tek akışta birleştirilir: aynı sıradaki kurallar bir seviye olur, bir kuralın sıralı kişileri ardışık seviyeler olur. */
+export function akisOku(rows: MatrisSatiri[]): Seviye[] {
+  const akis = rows.filter(akisMi).sort((a, b) => String(b.modifiedon ?? '').localeCompare(String(a.modifiedon ?? '')))[0];
+  if (akis) return dizi(akis.k3_onaylayanlar).map(x => ({ rol: String(x.rol ?? ''), kosullar: Array.isArray(x.kosullar) && x.kosullar.length ? x.kosullar as Kosul[] : [{ kosul: HERZAMAN }], kisiler: ((x.kisiler ?? []) as Aday[]).map(aday).filter(dolu) }));
+  const kurallar = rows.filter(r => !r.k3_pasif), out: Seviye[] = [];
+  for (const s of [...new Set(kurallar.map(k => k.k3_seviye ?? 1))].sort((a, b) => a - b)) {
+    const ks = kurallar.filter(k => (k.k3_seviye ?? 1) === s).map(k => {
+      const xs = dizi(k.k3_onaylayanlar).map(x => aday(x as Partial<Aday>)), tek = aday({ ad: k.k3_onaylayanad ?? '', eposta: k.k3_onaylayaneposta ?? '' });
+      return { k, kisiler: (xs.length ? xs : [tek]).filter(dolu) };
+    });
+    for (let i = 0; i < Math.max(1, ...ks.map(x => x.kisiler.length)); i++) {
+      const y: Seviye = { rol: '', kosullar: [], kisiler: [] };
+      const bu = ks.filter(x => i === 0 || x.kisiler[i]);
+      for (const { k, kisiler } of bu) {
+        const c: Kosul = { kosul: k.k3_kosul ?? HERZAMAN, ...(k.k3_kosul === TUTAR ? { esik: k.k3_esik ?? 0 } : {}) };
+        if (!y.kosullar.some(z => z.kosul === c.kosul && z.esik === c.esik)) y.kosullar.push(c);
+        const a = kisiler[i]; if (a && !y.kisiler.some(z => ayniKisi(z, a))) y.kisiler.push(a);
+      }
+      if (y.kosullar.some(z => z.kosul === HERZAMAN)) y.kosullar = [{ kosul: HERZAMAN }];
+      y.rol = [...new Set(bu.map(x => x.k.k3_rol).filter(Boolean))].join(' / ');
+      out.push(y);
     }
   }
   return out;
+}
+/** Uygulanan seviyelerden onay adımları; numaralar baştan verilir. `uygun` koşulu değerlendirir, `metin` geçmişte ve ekranda görünen yazısını verir. */
+export function adimlariKur(akis: Seviye[], uygun: (k: Kosul) => boolean, metin: (k: Kosul) => string): Adim[] {
+  return akis.map(s => ({ s, ks: s.kosullar.filter(uygun) })).filter(x => x.ks.length)
+    .map(({ s, ks }, i) => ({ seviye: i + 1, rol: s.rol, adaylar: s.kisiler, kosullar: ks.map(metin) }));
 }
 
 export const current = (chain: Adim[]) => chain.find(a => !a.onaylayan);

@@ -6,7 +6,7 @@ import { AdminOnay, Badge, Field, useAction } from './ui';
 import { PrintArea } from './Labels';
 import { appLink, check, current, mailto, nextMails, openMail, parseChain, splitMails, useAdmin, useUser, type Adim } from './onay';
 import { teklifPdf } from './teklifpdf';
-import { approveTeklif, checkMail, defaultMail, gonderilebilir, kalemPara, listSends, onayMetni, onayOzeti, onayTablosu, recordSend, returnTeklif, submitTeklif, TD, teklifTutari, type Mail } from './teklifonaykural';
+import { approveTeklif, checkMail, defaultMail, gonderilebilir, kalemPara, kalemTutari, listSends, onayMetni, onayOzeti, onayTablosu, recordSend, returnTeklif, submitTeklif, TD, teklifKuru, teklifTutari, type Mail } from './teklifonaykural';
 
 export default function TeklifOnay({ t, ks, m, onChanged }: { t: Rec; ks: Rec[]; m?: Rec; onChanged: () => Promise<void> | void }) {
   const u = useUser(), admin = useAdmin(u);
@@ -149,9 +149,10 @@ function TeklifPrint({ t, ks, m }: { t: Rec; ks: Rec[]; m?: Rec }) {
       </tbody></table>
       <table className="tr-grid">
         <thead><tr><th>Satır</th><th>Müşteri parça no</th><th>Miktar</th><th>Birim fiyat</th><th>Tutar</th><th>Sevkiyat termini</th></tr></thead>
-        <tbody>{ks.map(k => <tr key={k.k3_teklifkalemiid}><td>{k.k3_satir}</td><td>{k.k3_musteriparcano}</td><td>{fmtNum(k.k3_miktar)}</td><td>{fmtNum(k.k3_birimfiyat)} {kalemPara(k, t)}</td><td>{fmtNum((k.k3_miktar ?? 0) * (k.k3_birimfiyat ?? 0))} {kalemPara(k, t)}</td><td>{fmtDate(k.k3_termin)}</td></tr>)}
+        <tbody>{ks.map(k => <tr key={k.k3_teklifkalemiid}><td>{k.k3_satir}</td><td>{k.k3_musteriparcano}</td><td>{fmtNum(k.k3_miktar)}</td><td>{fmtNum(k.k3_birimfiyat)} {kalemPara(k, t)}</td><td>{kalemTutari(k, t).metin}{kalemTutari(k, t).ana && <div>({kalemTutari(k, t).ana})</div>}</td><td>{fmtDate(k.k3_termin)}</td></tr>)}
           <tr><th colSpan={4} style={{ textAlign: 'right' }}>Toplam</th><th colSpan={2}>{teklifTutari(t)}</th></tr></tbody>
       </table>
+      {teklifKuru(t) && <p>Kur: {teklifKuru(t)}</p>}
       <p className="tr-foot">Onay: {t.k3_onaylayan ?? '—'} {t.k3_onayzamani ? `· ${fmtDateTime(t.k3_onayzamani)}` : ''} · Yazdırma: {new Date().toLocaleString('tr-TR')}</p>
     </div>
   );

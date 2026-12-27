@@ -46,7 +46,7 @@ K3 Kompozit için AS9100 uyumlu bir **izlenebilirlik uygulaması**. Bir müşter
    git ls-files -v k3-app/power.config.json   # başında S olmalı
    ```
    Uzaktan `power.config.json` değişikliği gelince `git pull` durur: yerel kopyayı yedekleyin, `--no-skip-worktree` + `git checkout -- k3-app/power.config.json` yapıp çekin, sonra bu adımı yeniden uygulayın. Yeni gelen `databaseReferences` satırlarını kaybetmeyin.
-6. Kontrol: `npm test` (92 test geçmeli) ve `npx tsc -b` (hatasız olmalı). `npm run lint` bugün 50 hata veriyor; yayın koşulu değildir.
+6. Kontrol: `npm test` (99 test geçmeli) ve `npx tsc -b` (hatasız olmalı). `npm run lint` bugün 50 hata veriyor; yayın koşulu değildir.
 
 **Git'e girmeyen, elle taşınacak dosyalar:** `CLAUDE.local.md` (kişisel not), `K3_QMS_Guncel/` (QMS belgeleri), yerel `k3-app/power.config.json`. Token önbelleklerini taşımayın; yeni bilgisayarda yeniden oturum açın.
 
@@ -83,9 +83,10 @@ Kural: **ekran dosyası** (`X.tsx`) yalnız arayüzdür; iş kuralları ayrı **
 | `kalite.ts` | NCR (MRB, müşteri onayı, kapanış), FQC (kontrol listesi, sonuç, KK ve sevk onayı), FAI (AS9102 Form 1-2-3, G3), `closeChecks` (iş emri kapanış engelleri) |
 | `capaflow.ts` | CAPA/8D (ekip, geçici aksiyon, kök neden, plan onayı, aksiyonlar, etkinlik, kapanış) ve SCAR. Adı `capa.ts` değil: Windows büyük/küçük harf ayırmaz, `Capa.tsx` ile çakışır |
 | `iqc.ts`, `IqcPrint.tsx` | Mal kabul kuralları (FR-QMS-007 r01): girdi muayenesi, giriş belgeleri ve tedarikçi dosyası yükleme, `trackKey`; form baskıları. `MalKabul.tsx` yalnız Gönderildi / Teyit alındı / Kısmi teslim durumundaki SA'yı teslim alır |
-| `onay.ts` | **Ortak onay katmanı:** `k3_onaymatrisi` kurallarından onay zinciri (`buildChain`), `onayla` (admin geçişi dahil), `useAdmin`, geçmiş satırı (`log`), derin link (`appLink`), e-posta taslağı (`mailto`), `useUser`, `DEFAULT_RULES`. Yeni bir belgeye onay eklerken bunu kullanın. Zincirin saf kuralları (`check`, `approveStep`) `zincir.ts` içindedir (testleri `test/zincir.test.ts`) |
+| `onay.ts` | **Ortak onay katmanı:** `k3_onaymatrisi` akışından onay zinciri (`loadRules` → `buildChain`), `onayla` (admin geçişi dahil), `useAdmin`, geçmiş satırı (`log`), derin link (`appLink`), e-posta taslağı (`mailto`), `useUser`, `VARSAYILAN` (prosedürdeki akışlar), `KOSULLAR` (belgede seçilebilen koşullar). Yeni bir belgeye onay eklerken bunu kullanın. Zincirin saf kuralları (`akisOku`, `adimlariKur`, `check`, `approveStep`) `zincir.ts` içindedir (testleri `test/zincir.test.ts`) |
 | `alan.ts` | Hata mesajından ilgili form alanını bulma (testleri `test/alan.test.ts`). `useAction` hata alınca alanı kırmızı yapıp oraya kayar; bu yüzden hata metni alanın etiketini içermeli |
-| `para.ts` | Kalem bazında para birimi ve para birimine göre ayrı toplamlar (`k3_toplamlar`; kur çevrimi yok; testleri `test/para.test.ts`) |
+| `para.ts` | Teklifin ana para birimi: başka birimdeki kalem kurla ana birime çevrilir, tek toplam olur (`genelToplam`, `anaTutar`, `tlTutari`; testleri `test/para.test.ts`). Kurlar her zaman "1 döviz kaç TL" saklanır (`teklif.k3_kurlar` JSON: tarih, kaynak, tl, cevrim) |
+| `kur.ts` | Güncel kuru okur: TCMB alış/satış ortası, `api.frankfurter.dev` üzerinden (TCMB sayfası CORS vermez). Power Apps CSP bu adresi varsayılan olarak engeller; izin verilmezse ekranda kur elle yazılır |
 | `teklifpdf.ts` | Müşteri mailine eklenen teklif PDF'i (pdfmake, yalnız gerektiğinde yüklenir). Teklif formu baskısı değişirse bu da değişmeli |
 | `bildirim.ts` | Otomatik onay e-postası: `notifyApprovers` (teklif, SAT, SA, BOM), `sendMail` (Outlook bağlantısı). Hata iş akışını durdurmaz; ekranda e-posta taslağı düğmesi yedek kalır |
 | `teklifonaykural.ts`, `TeklifOnay.tsx` | Teklif iç onayı, müşteriye gönderim penceresi (To/CC/konu/ileti), `k3_teklifgonderim` kaydı, teklif formu baskısı |
@@ -135,9 +136,9 @@ Uygunsuzluk her yerde: NCR ─► MRB kararı ─► CAPA/8D ─► (tedarikçi 
 | BOM | Taslak → Onay bekliyor → Yürürlükte → Arşiv | `bomkural.ts` |
 | Müşteri | Onaylı ⇄ Pasif | Matrisi **kullanmaz**, onay beklemeden "Onaylı" açılır (kullanıcı kararı, 2026-12-27). Yeni müşteri onayı teklif zincirinde ve G1'de alınır. QP-SAL-001 ile farkı müşteriye soruldu |
 
-Onaylayan, matristeki ad veya e-posta ile eşleşmelidir. Seviyede başka onaylayıcı varsa hazırlayan kendi belgesini onaylayamaz; yoksa onaylar ve geçmişe UYARI düşer. Matriste kişi yoksa herkes onaylayabilir (UYARI ile). Bir kuraldaki kişilerin **hepsi yazıldıkları sırayla** onaylar (`k3_onaylayanlar`); kural sırası aynı olan iki kuralda farklı kişiler varsa birinin onayı yeter.
+Onaylayan, matristeki ad veya e-posta ile eşleşmelidir. Seviyede başka onaylayıcı varsa hazırlayan kendi belgesini onaylayamaz; yoksa onaylar ve geçmişe UYARI düşer. Matriste kişi yoksa herkes onaylayabilir (UYARI ile). **Her belge tipinin tek akışı vardır:** bütün seviyeler tek `k3_onaymatrisi` kaydında, `k3_onaylayanlar` JSON'unda durur (`[{rol, kosullar, kisiler}]`). Seviyeler sırayla onaylar; bir seviyenin koşullarından biri sağlanırsa o seviye uygulanır; `kisiler`in ilki asıl, sonrakiler yedektir (birinin onayı yeter). Akış kaydı yoksa eski ayrı kurallar okurken tek akışta birleştirilir; akış kaydedilince eski kurallar pasife alınır.
 
-**Admin:** matriste belge tipi "Admin" olan kuraldaki kişi teklif, SAT, SA, BOM, G1, G2, FAI, FQC ve sevkiyat onaylarını gerekçe yazarak bekletmeden geçer; geçmişe "ADMİN" satırı düşer. Eksik bilgi ve stok kontrolleri admin için de geçerlidir.
+**Admin:** matriste belge tipi "Admin" olan kayıttaki kişi teklif, SAT, SA, BOM, G1, G2, FAI, FQC ve sevkiyat onaylarını gerekçe yazarak bekletmeden geçer; geçmişe "ADMİN" satırı düşer. Eksik bilgi ve stok kontrolleri admin için de geçerlidir.
 
 **Derin link:** `…&page=<PageId>&id=<guid>` (`App.tsx` açılışta okur); SA detayı için ayrıca `&q=sa`. Uygulama içi örnekler: `teklif` `q=new?musteri=<id>`, `satinalma` `q=new?siparis=<id>&ihtiyac=1` veya `q=new?plan=<malzeme id>`.
 
@@ -162,12 +163,13 @@ Zincirin anahtarı `k3_urun` (ürün ID), hammaddede `k3_hmlot`. Bağlantı `k3_
 | Parti | `isemri.k3_partino` (boşsa parti 1), `cevrimurun` (çevrime giren ürün; satırı yoksa çevrim ana iş emrinin bütün ürünlerini kapsar) | `schema13.js` |
 | Planlama | `ayirma` (iş emrine ayrılan miktar; `k3_hmlot` bilerek boş, lot kilitleme vizyonu için); `siparis.k3_g1kontrol/k3_g1onaylayan/k3_g1zaman`; `sipariskalemi.k3_planbas/k3_ilkplanbas/k3_oncelik`; `isemri.k3_g2kaliteonaylayan/k3_g2kalitezaman` | `schema14.js` |
 | Kalanı kapat | `satinalmakalemi.k3_kapananmiktar/k3_kapamanedeni`; `sat.k3_kaynak` seçeneği "Malzeme planı" | `schema15.js`, `15_options.js` |
-| Para birimi, sıralı onay, tedarikçi teklifi | `teklif.k3_toplamlar`, `teklifkalemi.k3_parabirimi`, `onaymatrisi.k3_onaylayanlar`, `satkalemi.k3_tedteklifno/k3_tedtekliftarihi`; belge tipi "Admin" | `schema16.js`, `16_options.js` |
+| Para birimi, sıralı onay, tedarikçi teklifi | `teklif.k3_toplamlar` (artık yazılmaz), `teklifkalemi.k3_parabirimi`, `onaymatrisi.k3_onaylayanlar`, `satkalemi.k3_tedteklifno/k3_tedtekliftarihi`; belge tipi "Admin" | `schema16.js`, `16_options.js` |
+| Teklif kuru | `teklif.k3_kurlar` | `schema17.js` |
 | Kalite | `ncr`, `muayene` (FQC), `fai`, `olcum` | `schema3.js`, `schema4.js` |
 | İyileştirme | `capa`, `scar` | `schema5.js` |
 | Lojistik | `sevkiyat`, `coc`, `sevkkalemi` (+ `musteri.k3_adres`) | `schema6.js` |
 
-Şema betikleri 1–16 kullanıldı; yeni şema **`schema17.js`**. Her zaman yalnız ekleme yapın: asıl uygulama aynı tabloları kullanır.
+Şema betikleri 1–17 kullanıldı; yeni şema **`schema18.js`**. Her zaman yalnız ekleme yapın: asıl uygulama aynı tabloları kullanır.
 
 **Kurallar:**
 - **Choice değeri = `313000000 + i`** (`C(i)` yardımcı fonksiyonu). Etiketler `data.ts` dizilerinde. Yeni seçenek **dizinin sonuna** eklenir; araya eklemek eski kayıtların anlamını bozar. Formdaki sırayı değiştirmek için `*_FORM` dizileri, eski seçenekleri gizlemek için `Choice`'un `only` prop'u kullanılır.
@@ -270,7 +272,7 @@ Belgelerde ve `Kayıtlar/...` klasöründe **gerçek personel adları ve gerçek
 7. **Canlıya geçiş** için ayrı bir üretim ortamı, çözüm (solution) taşıma ve lisans planı henüz yapılmadı.
 8. Sıradaki aday modüller: haftalık plan ve makine doluluğu, Makineler/kalibrasyon (OEE göstergesi bunu bekliyor), rol bazlı yetkinin kalanı, RFQ ekranı.
 9. **Eski iki müşteri durumu** (Taslak, Üst yönetim onayı bekliyor) seçenek listesinde duruyor, yeni kayıtta kullanılmıyor. Asıl uygulama müşteriyi hâlâ kendi kurallarıyla açar.
-10. **Asıl uygulama kalem para birimini bilmez:** çok para birimli teklifte yalnız ilk para biriminin toplamını gösterir.
+10. **Güncel kurun kendiliğinden gelmesi ortam ayarı bekliyor:** Power Platform admin center → ortam → Settings → Privacy + Security → Content security policy → App → `connect-src`'ye `https://api.frankfurter.dev` eklenmeli (iki uygulamayı da etkiler). Eklenene kadar kur elle yazılır. Asıl uygulama kalem para birimini ve kuru bilmez; orada düzenlenen dövizli teklifin toplamı yanlış olur.
 11. **Şirket adı karışık:** kabuk "K3 Teknoloji" yazıyor; teklif ve SA formları ile e-posta metinleri "K3 Kompozit" yazıyor. Karar bekliyor.
 12. **Malzeme planında ekranda denenmeyenler:** tek siparişe bağlanan öneri, hiç mal gelmeden tamamı kapatılan SA, kapatılmış SA'ya mal kabul.
 

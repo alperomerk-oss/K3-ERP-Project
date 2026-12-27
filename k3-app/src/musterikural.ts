@@ -24,7 +24,7 @@ export function nextKod(musteriler: Rec[]): string {
 export async function usage(musteriId: string) {
   const f = `_k3_musteri_value eq ${musteriId}`;
   const [teklif, siparis, ncr] = await Promise.all([
-    list(SET.teklif, { select: ['k3_teklifid', 'k3_teklifno', 'k3_durum', 'k3_toplam', 'k3_toplamlar', 'k3_parabirimi', 'createdon'], filter: f, orderBy: ['createdon desc'], top: 50 }),
+    list(SET.teklif, { select: ['k3_teklifid', 'k3_teklifno', 'k3_durum', 'k3_toplam', 'k3_parabirimi', 'createdon'], filter: f, orderBy: ['createdon desc'], top: 50 }),
     list(SET.siparis, { select: ['k3_siparisid', 'k3_siparisno', 'k3_musteripono', 'k3_durum', 'k3_siparistarihi', 'createdon'], filter: f, orderBy: ['createdon desc'], top: 50 }),
     list(SET.ncr, { select: ['k3_ncrid', 'k3_ncrno', 'k3_durum', 'k3_parcano', 'createdon'], filter: f, orderBy: ['createdon desc'], top: 50 }),
   ]);

@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { getContext } from '@microsoft/power-apps/app';
 import { C, list, ONAY_KOSUL, SET, type Rec } from './data';
-import { adimlariKur, adminGec, approveStep, current, isMe, onaylayanlarOku, type Adim, type Kullanici, type OnaySonuc } from './zincir';
+import { adimlariKur, adminGec, akisOku, approveStep, current, isMe, type Adim, type Kosul, type Kullanici, type OnaySonuc, type Seviye } from './zincir';
 export { approveStep, check, current, done, type Adim, type Kullanici } from './zincir';
 
 export const BT = { teklif: C(0), sat: C(1), sa: C(2), musteri: C(3), isemri: C(4), bom: C(5), admin: C(6) };
@@ -46,34 +46,30 @@ export const splitMails = (s: string) => s.split(/[;,\s]+/).map(x => x.trim()).f
 export const MAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // ---------------------------------------------------------------- matris → zincir
-export const loadRules = (belgetipi: number) =>
-  list(SET.onaymatrisi, { filter: `k3_belgetipi eq ${belgetipi}`, orderBy: ['k3_seviye asc', 'k3_ad asc'] }).then(rs => rs.filter(r => !r.k3_pasif));
+/** Belgenin onay akışı. Belge tipi başına tek akış vardır (OnayMatrisi.tsx). */
+export const loadRules = (belgetipi: number): Promise<Seviye[]> => list(SET.onaymatrisi, { filter: `k3_belgetipi eq ${belgetipi}` }).then(akisOku);
 
-/** Kural bu belgeye uygulanır mı? Tutar bilinmiyorsa (TL karşılığı yok) tutar eşiği kuralları ihtiyatla uygulanır. */
-export function applies(r: Rec, b: Baglam): boolean {
-  switch (r.k3_kosul ?? KOSUL.herzaman) {
-    case KOSUL.tutar: return b.tutarTL == null || b.tutarTL > (r.k3_esik ?? 0);
+/** Koşul bu belgede sağlanıyor mu? Tutar bilinmiyorsa (TL karşılığı yok) tutar eşiği ihtiyatla sağlanmış sayılır. */
+export function applies(k: Kosul, b: Baglam): boolean {
+  switch (k.kosul) {
+    case KOSUL.tutar: return b.tutarTL == null || b.tutarTL > (k.esik ?? 0);
     case KOSUL.yeni: return !!b.yeni;
     case KOSUL.kritik: return !!b.kritik;
     case KOSUL.acil: return !!b.acil;
     default: return true;
   }
 }
-/** Kuralın onaylayanları, onay sırasıyla. */
-export const onaylayanlar = (r: Rec) => onaylayanlarOku(r.k3_onaylayanlar, r.k3_onaylayanad, r.k3_onaylayaneposta);
-/** Uygulanan kurallardan zincir: önce kural sırası (k3_seviye), kural içinde yazılan kişi sırası. */
-export function buildChain(rules: Rec[], b: Baglam): Adim[] {
-  const chain = adimlariKur(rules.filter(r => applies(r, b)).map(r => {
-    const k = ONAY_KOSUL[(r.k3_kosul ?? KOSUL.herzaman) - C(0)];
-    return { sira: r.k3_seviye ?? 1, rol: r.k3_rol ?? '', onaylayanlar: onaylayanlar(r), kosul: r.k3_kosul === KOSUL.tutar ? `${k.replace(' üstü', '')} > ${(r.k3_esik ?? 0).toLocaleString('tr-TR')} TL` : k };
-  }));
-  return chain.length ? chain : [{ seviye: 1, rol: 'Onaylayan', adaylar: [], kosullar: ['Onay matrisinde kural tanımlı değil'] }];
+export const kosulMetni = (k: Kosul) => (k.kosul === KOSUL.tutar ? `Tutar > ${(k.esik ?? 0).toLocaleString('tr-TR')} TL` : ONAY_KOSUL[k.kosul - C(0)] ?? '');
+/** Akışın bu belgeye uygulanan seviyelerinden onay zinciri. */
+export function buildChain(akis: Seviye[], b: Baglam): Adim[] {
+  const chain = adimlariKur(akis, k => applies(k, b), kosulMetni);
+  return chain.length ? chain : [{ seviye: 1, rol: 'Onaylayan', adaylar: [], kosullar: ['Onay matrisinde akış tanımlı değil'] }];
 }
 export const parseChain = (s?: string): Adim[] => { try { return s ? JSON.parse(s) : []; } catch { return []; } };
 
 // ---------------------------------------------------------------- admin
-/** Admin kişileri onay matrisindeki "Admin" kurallarından okunur. Kural yoksa kimse admin değildir. */
-export const adminler = async () => (await loadRules(BT.admin)).flatMap(onaylayanlar);
+/** Admin kişileri onay matrisindeki "Admin" kaydından okunur. Kayıt yoksa kimse admin değildir. */
+export const adminler = async () => (await loadRules(BT.admin)).flatMap(s => s.kisiler);
 /** Bu kullanıcı admin mi? Ekran yalnız düğmeyi göstermek için kullanır; yetki işlem anında `adminMi` ile yeniden denetlenir. */
 export function useAdmin(u: Kullanici): boolean {
   const [a, setA] = useState(false);
@@ -103,17 +99,18 @@ export const chainText = (chain: Adim[]) => chain.map(a => `S${a.seviye} ${a.rol
 export const stamp = (who: string) => `${new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} · ${who}`;
 export const log = (r: Rec | undefined, who: string, text: string) => [r?.k3_gecmis, `${stamp(who)}: ${text}`].filter(Boolean).join('\n');
 
-// ---------------------------------------------------------------- QP-PUR-002 §8 varsayılan kuralları (kişi atanmadan)
-export const DEFAULT_RULES: Rec[] = [
-  { k3_ad: 'SA ≤ 5.000 TL — Operasyonlar Sorumlusu', k3_belgetipi: BT.sa, k3_seviye: 1, k3_rol: 'Operasyonlar Sorumlusu', k3_kosul: KOSUL.herzaman, k3_notlar: 'QP-PUR-002 §8' },
-  { k3_ad: 'SA > 5.000 TL — Kalite Müdürü', k3_belgetipi: BT.sa, k3_seviye: 2, k3_rol: 'Kalite Müdürü', k3_kosul: KOSUL.tutar, k3_esik: 5000, k3_notlar: 'QP-PUR-002 §8' },
-  { k3_ad: 'SA kritik malzeme — Kalite Müdürü', k3_belgetipi: BT.sa, k3_seviye: 2, k3_rol: 'Kalite Müdürü', k3_kosul: KOSUL.kritik, k3_notlar: 'QP-PUR-002 §8: her miktarda' },
-  { k3_ad: 'SA > 25.000 TL — YK Üyesi', k3_belgetipi: BT.sa, k3_seviye: 3, k3_rol: 'YK Üyesi', k3_kosul: KOSUL.tutar, k3_esik: 25000, k3_notlar: 'QP-PUR-002 §8' },
-  { k3_ad: 'SA acil alım — YK Üyesi', k3_belgetipi: BT.sa, k3_seviye: 3, k3_rol: 'YK Üyesi', k3_kosul: KOSUL.acil, k3_notlar: 'QP-PUR-002 §11 (24 saat içinde yazılı onay)' },
-  { k3_ad: 'SA > 100.000 TL — Üst Yönetim', k3_belgetipi: BT.sa, k3_seviye: 4, k3_rol: 'Üst Yönetim', k3_kosul: KOSUL.tutar, k3_esik: 100000, k3_notlar: 'QP-PUR-002 §8' },
-  { k3_ad: 'SA OTL dışı tedarikçi — Üst Yönetim', k3_belgetipi: BT.sa, k3_seviye: 4, k3_rol: 'Üst Yönetim', k3_kosul: KOSUL.yeni, k3_notlar: 'QP-PUR-002 §8 + QP-PUR-001' },
-  { k3_ad: 'SAT — talep onayı', k3_belgetipi: BT.sat, k3_seviye: 1, k3_rol: 'Operasyonlar Sorumlusu', k3_kosul: KOSUL.herzaman, k3_notlar: 'QP-PUR-002 §6' },
-  { k3_ad: 'BOM — Kalite Müdürü', k3_belgetipi: BT.bom, k3_seviye: 1, k3_rol: 'Kalite Müdürü', k3_kosul: KOSUL.herzaman, k3_notlar: 'QP-MFG-004 §7 (rol teyit edilecek)' },
-  { k3_ad: 'Teklif — iç onay', k3_belgetipi: BT.teklif, k3_seviye: 1, k3_rol: 'Teklif onaylayıcı', k3_kosul: KOSUL.herzaman, k3_notlar: 'Teklif müşteriye gönderilmeden önce' },
-  { k3_ad: 'Teklif yeni müşteri — Üst Yönetim', k3_belgetipi: BT.teklif, k3_seviye: 2, k3_rol: 'Üst Yönetim', k3_kosul: KOSUL.yeni, k3_notlar: 'QP-SAL-001 §7.2' },
-];
+// ---------------------------------------------------------------- prosedürdeki akışlar (yeni akış formu bunlarla açılır, kişiler boştur)
+const her: Kosul[] = [{ kosul: KOSUL.herzaman }];
+export const VARSAYILAN: Record<number, { seviyeler: Omit<Seviye, 'kisiler'>[]; not: string }> = {
+  [BT.teklif]: { not: 'QP-SAL-001 §7.2', seviyeler: [{ rol: 'Teklif onaylayıcı', kosullar: her }, { rol: 'Üst Yönetim', kosullar: [{ kosul: KOSUL.yeni }] }] },
+  [BT.sat]: { not: 'QP-PUR-002 §6', seviyeler: [{ rol: 'Operasyonlar Sorumlusu', kosullar: her }] },
+  [BT.sa]: { not: 'QP-PUR-002 §8 ve §11, QP-PUR-001', seviyeler: [
+    { rol: 'Operasyonlar Sorumlusu', kosullar: her },
+    { rol: 'Kalite Müdürü', kosullar: [{ kosul: KOSUL.tutar, esik: 5000 }, { kosul: KOSUL.kritik }] },
+    { rol: 'YK Üyesi', kosullar: [{ kosul: KOSUL.tutar, esik: 25000 }, { kosul: KOSUL.acil }] },
+    { rol: 'Üst Yönetim', kosullar: [{ kosul: KOSUL.tutar, esik: 100000 }, { kosul: KOSUL.yeni }] }] },
+  [BT.bom]: { not: 'QP-MFG-004 §7 (rol teyit edilecek)', seviyeler: [{ rol: 'Kalite Müdürü', kosullar: her }] },
+  [BT.admin]: { not: '', seviyeler: [{ rol: 'Admin', kosullar: her }] },
+};
+/** Belgede gerçekten değerlendirilen koşullar; formda yalnız bunlar seçilebilir. */
+export const KOSULLAR: Record<number, number[]> = { [BT.teklif]: [KOSUL.tutar, KOSUL.yeni], [BT.sat]: [KOSUL.kritik, KOSUL.acil], [BT.sa]: [KOSUL.tutar, KOSUL.yeni, KOSUL.kritik, KOSUL.acil], [BT.bom]: [KOSUL.kritik] };

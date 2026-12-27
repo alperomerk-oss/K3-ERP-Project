@@ -1,33 +1,44 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adimlariKur, adminGec, approveStep, check, current, onaylayanlarOku, type Kural } from '../src/zincir.ts';
+import { adimlariKur as kur, adminGec, akisMi, akisOku, approveStep, check, current, HERZAMAN, TUTAR, type Kosul, type MatrisSatiri, type Seviye } from '../src/zincir.ts';
 
 const A = { ad: 'Test A', eposta: 'a@ornek.test' }, B = { ad: 'Test B', eposta: 'b@ornek.test' }, Z = { ad: 'Test Z', eposta: '' };
-const k = (sira: number, onaylayanlar: Kural['onaylayanlar'], kosul = 'Her zaman', rol = 'Kalite'): Kural => ({ sira, rol, onaylayanlar, kosul });
+const KRITIK = HERZAMAN + 3;
+const adimlariKur = (akis: Seviye[], uygun: (k: Kosul) => boolean = () => true) => kur(akis, uygun, k => String(k.kosul - HERZAMAN));
+const s = (kisiler: Seviye['kisiler'], kosullar: Kosul[] = [{ kosul: HERZAMAN }], rol = 'Kalite'): Seviye => ({ rol, kosullar, kisiler });
+const kural = (k3_seviye: number, a: typeof A | null, x: Partial<MatrisSatiri> = {}): MatrisSatiri => ({ k3_seviye, k3_rol: 'Kalite', k3_kosul: HERZAMAN, k3_onaylayanad: a?.ad, k3_onaylayaneposta: a?.eposta, ...x });
 const kisi = (a: typeof A) => ({ name: a.ad, upn: a.eposta });
 
-test('bir kuraldaki kişilerin hepsi yazıldıkları sırayla onaylar', () => {
-  const c = adimlariKur([k(1, [A, B])]);
-  assert.deepEqual(c.map(a => [a.seviye, a.adaylar.map(x => x.ad)]), [[1, ['Test A']], [2, ['Test B']]]);
+test('seviyeler sırayla onaylar', () => {
+  const c = adimlariKur([s([A]), s([B])]);
   assert.match(check(c, kisi(B)).err!, /Test A/);
   const r = approveStep(c, kisi(A)); assert.equal(r.tamam, false); assert.equal(current(r.chain)!.adaylar[0].ad, 'Test B');
   assert.equal(approveStep(r.chain, kisi(B)).tamam, true);
 });
-test('aynı kişi iki koşulda da varsa bir kez onaylar; aynı sıradaki farklı kişi yedektir', () => {
-  assert.equal(adimlariKur([k(2, [A], 'Tutar'), k(2, [A], 'Kritik')]).length, 1);
-  assert.deepEqual(adimlariKur([k(1, [A]), k(1, [Z])])[0].adaylar.map(x => x.ad), ['Test A', 'Test Z']);
+test('yedek onaylayan asılın yerine onaylar', () => assert.equal(approveStep(adimlariKur([s([A, B])]), kisi(B)).tamam, true));
+test('koşulu sağlanmayan seviye atlanır, numaralar baştan verilir; koşullardan biri yeter', () => {
+  const akis = [s([A]), s([B], [{ kosul: TUTAR, esik: 5000 }, { kosul: KRITIK }]), s([Z], [{ kosul: TUTAR, esik: 100000 }])];
+  const c = adimlariKur(akis, k => k.kosul === HERZAMAN || k.kosul === KRITIK);
+  assert.deepEqual(c.map(a => [a.seviye, a.adaylar[0].ad, a.kosullar]), [[1, 'Test A', ['0']], [2, 'Test B', ['3']]]);
+  assert.deepEqual(adimlariKur(akis, k => k.kosul === HERZAMAN || (k.esik ?? 0) >= 100000).map(a => `${a.seviye}${a.adaylar[0].ad}`), ['1Test A', '2Test Z']);
 });
-test('sıralar küçükten büyüğe dizilir ve seviyeler baştan numaralanır', () => {
-  assert.deepEqual(adimlariKur([k(4, [Z]), k(1, [A, B])]).map(a => `${a.seviye}${a.adaylar[0].ad}`), ['1Test A', '2Test B', '3Test Z']);
+test('kişisi olmayan seviye yine bir adım açar', () => assert.equal(adimlariKur([s([])]).length, 1));
+test('akış kaydı aynen okunur ve eski kuralların yerine geçer; iki akış varsa en son değişen geçerlidir', () => {
+  const akis = [s([A]), s([B, Z], [{ kosul: TUTAR, esik: 10 }], 'Üst')];
+  const r = (x: Seviye[], modifiedon: string): MatrisSatiri => ({ k3_onaylayanlar: JSON.stringify(x), modifiedon });
+  assert.deepEqual(akisOku([kural(1, Z), r(akis, '2026-01-02'), r([s([Z])], '2026-01-01')]), akis);
+  assert.equal(akisMi(kural(1, A, { k3_onaylayanlar: JSON.stringify([A, B]) })), false); assert.equal(akisMi({ k3_onaylayanlar: 'bozuk' }), false);
 });
-test('kişisi olmayan kural yine bir adım açar', () => assert.equal(adimlariKur([k(1, [])]).length, 1));
-test('eski tek kişilik kural okunur; asıl uygulamada değişen ilk kişi geçerlidir', () => {
-  assert.deepEqual(onaylayanlarOku(null, 'Test A', 'a@ornek.test'), [A]);
-  assert.deepEqual(onaylayanlarOku(JSON.stringify([A, B]), 'Test Z', ''), [Z, B]);
-  assert.deepEqual(onaylayanlarOku('bozuk', '', ''), []);
+test('eski ayrı kurallar tek akışta birleşir: aynı sıra bir seviye, pasif kural atlanır', () => {
+  const x = akisOku([kural(2, B, { k3_kosul: KRITIK }), kural(1, A), kural(2, B, { k3_kosul: TUTAR, k3_esik: 5000 }), kural(3, Z, { k3_pasif: true })]);
+  assert.deepEqual(x, [s([A]), s([B], [{ kosul: KRITIK }, { kosul: TUTAR, esik: 5000 }])]);
+});
+test('eski kuralın sıralı kişileri ardışık seviye olur; kişisiz kural korunur', () => {
+  assert.deepEqual(akisOku([kural(1, A, { k3_onaylayanlar: JSON.stringify([A, B]) }), kural(2, null)]), [s([A]), s([B]), s([])]);
+  assert.deepEqual(akisOku([]), []);
 });
 test('admin bekleyen adımları gerekçeyle geçer, verilmiş onaya dokunmaz', () => {
-  const c = approveStep(adimlariKur([k(1, [A, B]), k(2, [Z])]), kisi(A)).chain;
+  const c = approveStep(adimlariKur([s([A]), s([B]), s([Z])]), kisi(A)).chain;
   assert.throws(() => adminGec(c, { name: 'Test Admin', upn: '' }, ' '), /gerekçe/);
   const r = adminGec(c, { name: 'Test Admin', upn: '' }, 'deneme');
   assert.equal(r.tamam, true); assert.deepEqual(r.chain.map(a => a.onaylayan), ['Test A', 'Test Admin', 'Test Admin']);

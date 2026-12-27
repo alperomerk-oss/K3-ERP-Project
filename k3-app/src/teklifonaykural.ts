@@ -3,20 +3,28 @@
 import { bind, C, create, fmtDate, fmtNum, get, label, list, nowIso, PARA, ref, SET, update, type Rec } from './data';
 import { buildChain, BT, done, loadRules, log, MAIL_RE, onayla, parseChain, type Kullanici } from './onay';
 import { listKisiler, recipients } from './musterikural';
-import { tlTutari, toplamlariOku, tutarMetni } from './para';
+import { anaTutar, kurMetni, kurOku, tlTutari, toplamOku, tutarMetni } from './para';
 
 export const TD = { taslak: C(0), onayda: C(1), gonderildi: C(2), kabul: C(3), ret: C(4), revize: C(5), iptal: C(6), onaylandi: C(7) };
 
 /** Kalemin para birimi; eski kalemlerde boştur, teklifinki geçerlidir. */
 export const kalemPara = (k: Rec, t: Rec) => label(PARA, k.k3_parabirimi ?? t.k3_parabirimi ?? C(0));
-export const teklifTutari = (t: Rec) => tutarMetni(toplamlariOku(t));
+export const teklifTutari = (t: Rec) => tutarMetni([toplamOku(t)]);
+/** Toplamda kullanılan kur; çevrim yoksa boş. */
+export const teklifKuru = (t: Rec) => kurMetni(kurOku(t));
+/** Kalem tutarı kendi biriminde; teklifin ana biriminden farklıysa `ana` çevrilmiş tutardır. */
+export function kalemTutari(k: Rec, t: Rec): { metin: string; ana?: string } {
+  const x = { para: k.k3_parabirimi ?? t.k3_parabirimi ?? C(0), tutar: (k.k3_miktar ?? 0) * (k.k3_birimfiyat ?? 0) }, ana = toplamOku(t).para;
+  const c = x.para === ana ? null : anaTutar(x, ana, kurOku(t)?.tl ?? {});
+  return { metin: tutarMetni([x]), ...(c == null ? {} : { ana: tutarMetni([{ para: ana, tutar: c }]) }) };
+}
 /** Yeni müşteri: üst yönetim onayı alınmamış ve hiç siparişi olmayan kayıt (QP-SAL-001 §7.2). İlk yüklemeyle gelen (durumu boş) müşteriler eski sayılır. */
 async function yeniMusteri(m0?: Rec): Promise<boolean> {
   if (!m0) return false;
   const [m, sip] = await Promise.all([get(SET.musteri, m0.k3_musteriid, ['k3_musteriid', 'k3_durum', 'k3_onaylayan']), list(SET.siparis, { select: ['k3_siparisid'], filter: `_k3_musteri_value eq ${m0.k3_musteriid} and k3_durum ne ${C(5)}`, top: 1 })]);
   return m.k3_durum != null && !m.k3_onaylayan && !sip.length;
 }
-const baglam = async (t: Rec, m?: Rec) => ({ tutarTL: tlTutari(toplamlariOku(t)), yeni: await yeniMusteri(m) });
+const baglam = async (t: Rec, m?: Rec) => ({ tutarTL: tlTutari(t), yeni: await yeniMusteri(m) });
 
 export async function submitTeklif(t: Rec, m: Rec | undefined, u: Kullanici) {
   if (t.k3_durum !== TD.taslak) throw new Error('Yalnız taslak teklif onaya gönderilir.');
@@ -50,7 +58,7 @@ export async function returnTeklif(t: Rec, note: string, who: string) {
 // ---------------------------------------------------------------- mail içeriği
 const kalemMetni = (t: Rec, ks: Rec[]) => ks.map(k => `  ${k.k3_satir}  ${k.k3_musteriparcano} — ${fmtNum(k.k3_miktar)} adet × ${fmtNum(k.k3_birimfiyat)} ${kalemPara(k, t)}${k.k3_termin ? ` — sevkiyat termini ${fmtDate(k.k3_termin)}` : ''}`);
 /** Onaylayana giden mail: müşterinin göreceği teklif bilgileri. */
-export const onayOzeti = (t: Rec, m: Rec | undefined, who: string): [string, string][] => [['Müşteri', `${m?.k3_kod ?? ''} ${m?.k3_ad ?? ''}`.trim()], ['Toplam', teklifTutari(t)], ['Geçerlilik tarihi', fmtDate(t.k3_gecerlilik)], ['Ödeme şartı', t.k3_odemesarti ?? ''], ['Hazırlayan', t.k3_hazirlayan || who]];
+export const onayOzeti = (t: Rec, m: Rec | undefined, who: string): [string, string][] => [['Müşteri', `${m?.k3_kod ?? ''} ${m?.k3_ad ?? ''}`.trim()], ['Toplam', teklifTutari(t)], ['Kur', teklifKuru(t)], ['Geçerlilik tarihi', fmtDate(t.k3_gecerlilik)], ['Ödeme şartı', t.k3_odemesarti ?? ''], ['Hazırlayan', t.k3_hazirlayan || who]];
 export const onayTablosu = (t: Rec, ks: Rec[]) => ({ baslik: ['Satır', 'Parça no', 'Adet', 'Birim fiyat', 'Sevkiyat termini'], satirlar: ks.map(k => [String(k.k3_satir ?? ''), k.k3_musteriparcano ?? '', fmtNum(k.k3_miktar), `${fmtNum(k.k3_birimfiyat)} ${kalemPara(k, t)}`, fmtDate(k.k3_termin)]) });
 export const onayMetni = (t: Rec, m: Rec | undefined, ks: Rec[], who: string) => [...onayOzeti(t, m, who).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`), '', 'Kalemler:', ...kalemMetni(t, ks)].join('\n');
 
@@ -64,6 +72,7 @@ export async function defaultMail(t: Rec, m0: Rec | undefined, ks: Rec[], who: s
     `Talebiniz için hazırladığımız ${t.k3_teklifno} numaralı teklifimizi bilgilerinize sunarız.`, '',
     ...kalemMetni(t, ks), '',
     `Toplam: ${teklifTutari(t)}`,
+    teklifKuru(t) ? `Kur: ${teklifKuru(t)}` : '',
     t.k3_gecerlilik ? `Geçerlilik: ${fmtDate(t.k3_gecerlilik)}` : '',
     t.k3_odemesarti ? `Ödeme şartı: ${t.k3_odemesarti}` : '', '',
     'Teklif formu ektedir.', '',

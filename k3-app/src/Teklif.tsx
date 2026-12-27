@@ -8,8 +8,9 @@ import { IhtiyacTablo } from './IhtiyacTablo';
 import { PartiListe } from './PartiListe';
 import { SiparisG1 } from './SiparisG1';
 import { createOrder, loadOrder, type PoInfo } from './orders';
-import { toplamlariOku, toplamlariYaz, topla, tutarMetni } from './para';
-import { kalemPara, teklifTutari } from './teklifonaykural';
+import { anaTutar, genelToplam, gerekliKurlar, kurOku, topla, toplamOku, tutarMetni, type Kur } from './para';
+import { guncelKur } from './kur';
+import { kalemPara, kalemTutari, teklifKuru, teklifTutari } from './teklifonaykural';
 import { Ara, Badge, Choice, Field, OdemeSarti, useAction, useMasters, Yukleniyor } from './ui';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
 import { useNav } from './App';
@@ -20,6 +21,10 @@ type Line = { id?: string; satir: number; musteriparcano: string; miktar: string
 
 const durumTone = (v?: number) => (['grey', 'amber', 'blue', 'green', 'red', 'grey', 'red', 'blue'] as const)[(v ?? C(0)) - C(0)] ?? 'grey';
 const num = (s: string) => sayi(s) || 0;
+const ELLE = 'elle girildi';
+/** Kur alanı: nokta da virgül de ondalıktır (kurda binlik ayırıcı beklenmez). */
+const kurSayi = (s: string) => { const n = Number(s.replace(',', '.')); return Number.isFinite(n) ? n : 0; };
+const kurAdi = (p: number) => `1 ${label(PARA, p)} kaç TL`;
 const addDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 
 export default function Teklif({ initialId, q }: { initialId?: string; q?: string }) {
@@ -38,15 +43,15 @@ function TeklifList({ go }: { go: (v: View) => void }) {
   const [st, setSt] = useState<number | string | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => {
-    list(SET.teklif, { select: ['k3_teklifid', 'k3_teklifno', 'k3_durum', 'k3_toplam', 'k3_toplamlar', 'k3_parabirimi', 'k3_gecerlilik', '_k3_musteri_value', 'createdon'], orderBy: ['createdon desc'], top: 500 })
+    list(SET.teklif, { select: ['k3_teklifid', 'k3_teklifno', 'k3_durum', 'k3_toplam', 'k3_parabirimi', 'k3_gecerlilik', '_k3_musteri_value', 'createdon'], orderBy: ['createdon desc'], top: 500 })
       .then(setRows).catch(e => setErr(e.message));
   }, []);
   const all = rows ?? [];
   const isOpen = (r: Rec) => [C(0), C(1), C(2), C(7)].includes(r.k3_durum);
   const cust = (r: Rec) => { const m = byId.get(ref(r, 'k3_musteri') ?? ''); return m ? `${m.k3_kod} ${m.k3_ad}` : ''; };
   const money = teklifTutari;
-  // totals per currency, never summed across currencies
-  const sum = (rs: Rec[]) => tutarMetni(topla(rs.flatMap(toplamlariOku)).filter(x => x.tutar).sort((a, z) => a.para - z.para)) || '—';
+  // toplamlar ana para birimine göre ayrı; tekliflerin kurları farklı günlere ait olduğu için birbirine eklenmez
+  const sum = (rs: Rec[]) => tutarMetni(topla(rs.map(toplamOku)).filter(x => x.tutar).sort((a, z) => a.para - z.para)) || '—';
   const kabul = all.filter(r => r.k3_durum === C(3)), ret = all.filter(r => r.k3_durum === C(4)), acik = all.filter(isOpen);
   const days = (d: string) => Math.round((Date.parse(d) - Date.parse(today())) / 864e5);
   const follow: FollowRow[] = [];
@@ -65,7 +70,7 @@ function TeklifList({ go }: { go: (v: View) => void }) {
   const cols: Col<Rec>[] = [
     { key: 'no', title: 'Teklif no', value: r => r.k3_teklifno, filter: 'text', hideMobileLabel: true, render: r => <><b>{r.k3_teklifno}</b><div className="muted small">{fmtDate(r.createdon?.slice(0, 10))}</div></> },
     { key: 'mus', title: 'Müşteri', value: cust, filter: 'select' },
-    { key: 'tut', title: 'Tutar', value: r => r.k3_toplam, align: 'right', render: r => <>{toplamlariOku(r).map(x => <div key={x.para}>{tutarMetni([x])}</div>)}</>, nowrap: true },
+    { key: 'tut', title: 'Tutar', value: r => r.k3_toplam, align: 'right', render: money, nowrap: true },
     { key: 'gec', title: 'Geçerlilik', value: r => r.k3_gecerlilik, nowrap: true, render: r => <>{fmtDate(r.k3_gecerlilik)}{isOpen(r) && r.k3_gecerlilik && days(r.k3_gecerlilik) < 0 && <> <Badge text="Doldu" tone="red" /></>}</> },
     { key: 'dur', title: 'Durum', value: r => label(TEKLIF_DURUM, r.k3_durum), filter: 'select', render: r => <Badge text={label(TEKLIF_DURUM, r.k3_durum)} tone={durumTone(r.k3_durum)} /> },
   ];
@@ -103,25 +108,41 @@ function TeklifEdit({ id, musteri: preMusteri, onDone }: { id?: string; musteri?
   const { musteri, byId } = useMasters();
   const nav = useNav();
   const { busy, run } = useAction();
-  // müşteri seçilince ödeme şartı ve yeni kalemlerin para birimi müşteri kartından gelir
+  // müşteri seçilince ödeme şartı ve ana para birimi müşteri kartından gelir
   const withCustomer = (h: Rec, mid: string): Rec => { const c = byId.get(mid); return { ...h, musteriId: mid, parabirimi: c?.k3_parabirimi ?? h.parabirimi, odemesarti: h.odemesarti || (c?.k3_odemesarti ?? '') }; };
   const [head, setHead] = useState<Rec | null>(id ? null : (() => { const h = { gecerlilik: addDays(30), parabirimi: C(1), odemesarti: '' }; return preMusteri && byId.has(preMusteri) ? withCustomer(h, preMusteri) : h; })());
   const [lines, setLines] = useState<Line[]>([]);
   const [removed, setRemoved] = useState<string[]>([]);
+  // kurlar "1 döviz = ? TL"; elle yazılan kur, güncel kurla kendiliğinden değiştirilmez
+  const [kur, setKur] = useState<{ tarih: string; kaynak: string; tl: Record<number, string> } | null>(null);
+  const [kurHata, setKurHata] = useState(false);
+  const kurAl = useCallback(async (yenile = false) => {
+    try { const g = await guncelKur(yenile); setKur(k => (k?.kaynak === ELLE && !yenile ? k : { ...g, tl: Object.fromEntries(Object.entries(g.tl).map(([p, v]) => [p, String(v).replace('.', ',')])) })); setKurHata(false); }
+    catch { setKurHata(true); }
+  }, []);
+  useEffect(() => { if (!id) kurAl(); }, [id, kurAl]);
   useEffect(() => {
     if (!id) return;
     (async () => {
       const t = (await list(SET.teklif, { filter: `k3_teklifid eq ${id}` }))[0];
       const ks = await list(SET.teklifkalemi, { filter: `_k3_teklif_value eq ${id}`, orderBy: ['k3_satir asc'] });
       setHead({ rec: t, musteriId: ref(t, 'k3_musteri'), gecerlilik: t.k3_gecerlilik, parabirimi: t.k3_parabirimi ?? C(0), odemesarti: t.k3_odemesarti ?? '' });
+      const eski = kurOku(t);
+      if (eski) setKur({ ...eski, tl: Object.fromEntries(Object.entries(eski.tl).map(([p, v]) => [p, String(v).replace('.', ',')])) });
+      if (eski?.kaynak !== ELLE) kurAl();
       setLines(ks.map(k => ({ id: k.k3_teklifkalemiid, satir: k.k3_satir, musteriparcano: k.k3_musteriparcano ?? '', parabirimi: k.k3_parabirimi ?? t.k3_parabirimi ?? C(0), miktar: sayiYaz(k.k3_miktar), birimfiyat: sayiYaz(k.k3_birimfiyat), termin: k.k3_termin ?? '' })));
     })();
-  }, [id]);
+  }, [id, kurAl]);
   if (!head) return <Yukleniyor />;
   const m = byId.get(head.musteriId ?? '');
-  const toplam = topla(lines.map(l => ({ para: l.parabirimi, tutar: num(l.miktar) * num(l.birimfiyat) })));
+  const ana: number = head.parabirimi;
+  const tl: Record<number, number> = Object.fromEntries(Object.entries(kur?.tl ?? {}).map(([p, v]) => [p, kurSayi(v)]));
+  const tutar = (l: Line) => ({ para: l.parabirimi, tutar: num(l.miktar) * num(l.birimfiyat) });
+  const gerekli = gerekliKurlar(lines.map(l => l.parabirimi), ana);
+  const { toplam, eksik } = genelToplam(lines.map(tutar), ana, tl);
+  const kurYaz = (p: number, v: string) => setKur(k => ({ tarih: today(), kaynak: ELLE, tl: { ...k?.tl, [p]: v.replace(/[^\d.,]/g, '') } }));
   const setLine = (i: number, p: Partial<Line>) => setLines(ls => ls.map((l, k) => (k === i ? { ...l, ...p } : l)));
-  const addLine = () => setLines(ls => [...ls, { satir: (ls.at(-1)?.satir ?? 0) + 10, musteriparcano: '', miktar: '', birimfiyat: '', parabirimi: ls.at(-1)?.parabirimi ?? head.parabirimi, termin: '' }]);
+  const addLine = () => setLines(ls => [...ls, { satir: (ls.at(-1)?.satir ?? 0) + 10, musteriparcano: '', miktar: '', birimfiyat: '', parabirimi: ls.at(-1)?.parabirimi ?? ana, termin: '' }]);
 
   const save = () => run(async () => {
     if (!m) throw new Error('Müşteri zorunlu: listeden seçin.');
@@ -129,7 +150,11 @@ function TeklifEdit({ id, musteri: preMusteri, onDone }: { id?: string; musteri?
     lines.forEach(l => { sayiOku(l.miktar, `Satır ${l.satir} miktarı`); sayiOku(l.birimfiyat, `Satır ${l.satir} birim fiyatı`); });
     const eksik = lines.flatMap(l => [!l.musteriparcano.trim() && 'müşteri parça no', num(l.miktar) <= 0 && 'miktar'].filter(Boolean).map(x => `Satır ${l.satir}: ${x} zorunlu`));
     if (eksik.length) throw new Error(eksik.join('; '));
-    const body = { k3_gecerlilik: head.gecerlilik || undefined, ...toplamlariYaz(toplam), k3_odemesarti: head.odemesarti || null };
+    const kursuz = gerekli.filter(p => !(tl[p] > 0));
+    if (kursuz.length) throw new Error(kursuz.map(p => `${kurAdi(p)} zorunlu`).join('; '));
+    const gecerli = Object.fromEntries(Object.entries(tl).filter(([, v]) => v > 0));
+    const kurlar: Kur | null = kur && Object.keys(gecerli).length && (gerekli.length || ana !== C(0)) ? { tarih: kur.tarih, kaynak: kur.kaynak, tl: gecerli, cevrim: gerekli } : null;
+    const body = { k3_gecerlilik: head.gecerlilik || undefined, k3_parabirimi: ana, k3_toplam: toplam, k3_toplamlar: null, k3_kurlar: kurlar && JSON.stringify(kurlar), k3_odemesarti: head.odemesarti || null };
     let tid: string, tno: string;
     if (head.rec) {
       tid = head.rec.k3_teklifid; tno = head.rec.k3_teklifno;
@@ -163,6 +188,7 @@ function TeklifEdit({ id, musteri: preMusteri, onDone }: { id?: string; musteri?
           secenekler={musteri.filter(x => x.k3_durum !== C(3) || x.k3_musteriid === head.musteriId).map(x => ({ id: x.k3_musteriid, ad: `${x.k3_kod} · ${x.k3_ad}` }))} /></Field>
         {!head.rec && !m && <div className="actions"><button className="secondary" onClick={() => nav({ page: 'musteri', q: 'new?from=teklif' })}>+ Yeni müşteri</button><span className="muted small">Listede yoksa önce müşteri kaydını açın; pasif müşteriler listelenmez.</span></div>}
         <Field label="Geçerlilik tarihi"><input type="date" value={head.gecerlilik ?? ''} onChange={e => setHead({ ...head, gecerlilik: e.target.value })} /></Field>
+        <Field label="Ana para birimi" hint="Teklifin toplamı bu birimdedir; başka birimdeki kalemler güncel kurla buna çevrilir"><Choice options={PARA} value={ana} onChange={v => setHead({ ...head, parabirimi: v })} /></Field>
         <Field label="Ödeme şartı"><OdemeSarti value={head.odemesarti} onChange={v => setHead({ ...head, odemesarti: v })} /></Field>
       </div>
       <h2>Kalemler</h2>
@@ -176,13 +202,19 @@ function TeklifEdit({ id, musteri: preMusteri, onDone }: { id?: string; musteri?
             <Field label="Para birimi"><Choice options={PARA} value={l.parabirimi} onChange={v => setLine(i, { parabirimi: v })} /></Field>
             <Field label={`Birim fiyat (${label(PARA, l.parabirimi)})`}><input inputMode="decimal" value={l.birimfiyat} onChange={e => setLine(i, { birimfiyat: e.target.value.replace(/[^\d.,]/g, '') })} /></Field>
             <Field label="Sevkiyat termini"><input type="date" value={l.termin} onChange={e => setLine(i, { termin: e.target.value })} /></Field>
-            <div className="kv total"><span>Tutar</span><b>{fmtNum(num(l.miktar) * num(l.birimfiyat))} {label(PARA, l.parabirimi)}</b></div>
+            <div className="kv total"><span>Tutar</span><b>{fmtNum(tutar(l).tutar)} {label(PARA, l.parabirimi)}{l.parabirimi !== ana && <small className="muted"> = {anaTutar(tutar(l), ana, tl) == null ? 'kur bekleniyor' : tutarMetni([{ para: ana, tutar: anaTutar(tutar(l), ana, tl)! }])}</small>}</b></div>
           </div>
         </div>
       ))}
       <button className="secondary wide" onClick={addLine}>+ Kalem ekle</button>
+      {gerekli.length > 0 && <div className="card" style={{ marginTop: 12 }}>
+        <div className="line-head"><b>Kur</b><button className="link" disabled={busy} onClick={() => kurAl(true)}>Güncel kuru al</button></div>
+        <div className="grid2">{gerekli.map(p => <Field key={p} label={kurAdi(p)}><input inputMode="decimal" value={kur?.tl[p] ?? ''} onChange={e => kurYaz(p, e.target.value)} /></Field>)}</div>
+        {kur && <p className="muted small">{kur.kaynak} · {fmtDate(kur.tarih)}. Kaydedince bu kur teklife yazılır; teklif taslaktayken yeniden düzenlenirse güncel kur alınır (elle yazılan kur korunur).</p>}
+        {kurHata && <p className="warn small">Güncel kur okunamadı (internet yok ya da kur adresi ortam ayarlarında izinli değil){kur ? '; yukarıdaki kur kullanılıyor' : ''}. Kuru elle yazabilirsiniz.</p>}
+      </div>}
       <div className="sticky-bar">
-        <div><small>Toplam</small><b>{tutarMetni(toplam) || '0'}</b></div>
+        <div><small>Toplam</small><b>{tutarMetni([{ para: ana, tutar: toplam }])}{eksik && <small className="warn"> + kuru eksik kalem</small>}</b></div>
         <button className="primary" disabled={busy} onClick={save}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
       </div>
     </div>
@@ -212,7 +244,7 @@ function TeklifDetail({ id, go }: { id: string; go: (v: View) => void }) {
     const no = teklifNo(t.k3_anano, rev);
     const n = await create(SET.teklif, {
       k3_teklifno: no, k3_anano: t.k3_anano, k3_revizyon: rev, k3_durum: C(0), 'k3_musteri@odata.bind': bind(SET.musteri, ref(t, 'k3_musteri')!),
-      'k3_oncekirevizyon@odata.bind': bind(SET.teklif, id), k3_gecerlilik: t.k3_gecerlilik, k3_parabirimi: t.k3_parabirimi, k3_toplam: t.k3_toplam, k3_toplamlar: t.k3_toplamlar, k3_odemesarti: t.k3_odemesarti,
+      'k3_oncekirevizyon@odata.bind': bind(SET.teklif, id), k3_gecerlilik: t.k3_gecerlilik, k3_parabirimi: t.k3_parabirimi, k3_toplam: t.k3_toplam, k3_kurlar: t.k3_kurlar, k3_odemesarti: t.k3_odemesarti,
     });
     const nid = n?.k3_teklifid ?? (await list(SET.teklif, { filter: `k3_teklifno eq '${no}'` }))[0].k3_teklifid;
     for (const k of ks) await create(SET.teklifkalemi, { k3_ad: `${no} / ${k.k3_satir}`, 'k3_teklif@odata.bind': bind(SET.teklif, nid), k3_satir: k.k3_satir, k3_musteriparcano: k.k3_musteriparcano, k3_teknikresimrev: k.k3_teknikresimrev, k3_miktar: k.k3_miktar, k3_birimfiyat: k.k3_birimfiyat, k3_parabirimi: k.k3_parabirimi, k3_termin: k.k3_termin });
@@ -234,13 +266,14 @@ function TeklifDetail({ id, go }: { id: string; go: (v: View) => void }) {
         <div className="kv"><span>Durum</span><Badge text={label(TEKLIF_DURUM, d)} tone={durumTone(d)} /></div>
         <div className="kv"><span>Müşteri</span><b>{m?.k3_kod} · {m?.k3_ad}</b></div>
         <div className="kv"><span>Toplam</span><b>{teklifTutari(t)}</b></div>
+        {teklifKuru(t) && <div className="kv"><span>Kur</span><b>{teklifKuru(t)}</b></div>}
         <div className="kv"><span>Geçerlilik</span><b>{fmtDate(t.k3_gecerlilik)}</b></div>
         {t.k3_odemesarti && <div className="kv"><span>Ödeme şartı</span><b>{t.k3_odemesarti}</b></div>}
       </div>
       <h2>Kalemler</h2>
       <div className="table-wrap"><table>
-        <thead><tr><th>Satır</th><th>Parça no</th><th>Miktar</th><th>Birim fiyat</th><th>Sevkiyat termini</th></tr></thead>
-        <tbody>{ks.map(k => <tr key={k.k3_teklifkalemiid}><td>{k.k3_satir}</td><td>{k.k3_musteriparcano}</td><td>{fmtNum(k.k3_miktar)}</td><td>{fmtNum(k.k3_birimfiyat)} {kalemPara(k, t)}</td><td>{fmtDate(k.k3_termin)}</td></tr>)}</tbody>
+        <thead><tr><th>Satır</th><th>Parça no</th><th>Miktar</th><th>Birim fiyat</th><th>Tutar</th><th>Sevkiyat termini</th></tr></thead>
+        <tbody>{ks.map(k => <tr key={k.k3_teklifkalemiid}><td>{k.k3_satir}</td><td>{k.k3_musteriparcano}</td><td>{fmtNum(k.k3_miktar)}</td><td>{fmtNum(k.k3_birimfiyat)} {kalemPara(k, t)}</td><td>{kalemTutari(k, t).metin}{kalemTutari(k, t).ana && <div className="muted small">= {kalemTutari(k, t).ana}</div>}</td><td>{fmtDate(k.k3_termin)}</td></tr>)}</tbody>
       </table></div>
 
       {d === C(0) && <div className="actions">
