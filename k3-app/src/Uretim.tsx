@@ -6,6 +6,7 @@ import { Icon } from './icons';
 import { useNav } from './App';
 import { durumTone } from './IsEmirleri';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
+import { bomAdi, isemriIhtiyaci, type IeIhtiyac } from './bomkural';
 import { blockingHold, checkConsume, consume, finishOp, kkApprove, loadWorkOrder, saveCycle, skipOp, startOp, type ConsumeCheck } from './mfg';
 
 export default function Uretim({ initialId }: { initialId?: string }) {
@@ -227,18 +228,25 @@ function Consume({ ie, op, tk, me, reload }: { ie: Rec; op: Rec; tk: Rec[]; me: 
   const [miktar, setMiktar] = useState('');
   const [dk, setDk] = useState('');
   const [chk, setChk] = useState<ConsumeCheck | null>(null);
+  const [ger, setGer] = useState('');
+  const [liste, setListe] = useState<IeIhtiyac | null>(null);
   const n = (s: string) => Number(s.replace(',', '.'));
-  const check = () => run(async () => { setChk(await checkConsume(lot, n(miktar), n(dk) || 0, byId)); });
+  const check = () => run(async () => { setChk(await checkConsume(ie, op, lot, n(miktar), n(dk) || 0, byId)); });
+  useEffect(() => { if (ie.k3_bomkontrol) isemriIhtiyaci(ie, byId).then(setListe).catch(() => setListe(null)); }, [ie, tk.length, byId]);
   const save = () => run(async () => {
-    const c = await checkConsume(lot, n(miktar), n(dk) || 0, byId); setChk(c);
-    await consume(ie, op, c, n(miktar), n(dk) || 0, me);
-    setLot(''); setMiktar(''); setDk(''); setChk(null); await reload();
+    const c = await checkConsume(ie, op, lot, n(miktar), n(dk) || 0, byId); setChk(c);
+    await consume(ie, op, c, n(miktar), n(dk) || 0, me, ger);
+    setGer(''); setLot(''); setMiktar(''); setDk(''); setChk(null); await reload();
     return `${c.lot.k3_hmlotno} kaydedildi`;
   });
   const birim = chk ? label(BIRIM, chk.malzeme?.k3_birim) : '';
   return (
     <div className="consume">
       <b>Malzeme kullanımı</b>
+      {liste && liste.kopya.length > 0 && <table className="follow small"><thead><tr><th>Malzeme listesi ({bomAdi(liste.bomlar[0])})</th><th>Planlanan</th><th>Kullanılan</th><th>Kalan</th></tr></thead>
+        <tbody>{liste.kopya.map(s => { const mz = byId.get(s.malzeme), k = liste.kullanilan.get(s.id) ?? 0, br = label(BIRIM, mz?.k3_birim); return (
+          <tr key={s.id}><td><b>{mz?.k3_ad}</b><div className="muted small">{mz?.k3_kod}{s.operasyon && s.operasyon !== ref(op, 'k3_operasyon') ? ' · başka operasyon' : ''}{s.alternatif.length ? ` · muadil: ${s.alternatif.map(a => byId.get(a)?.k3_ad).filter(Boolean).join(', ')}` : ''}</div></td>
+            <td>{fmtNum(s.planlanan, 3)} {br}</td><td>{fmtNum(k, 3)}</td><td>{fmtNum(Math.max(0, (s.planlanan ?? 0) - k), 3)}</td></tr>); })}</tbody></table>}
       {tk.length > 0 && <ul className="small">{tk.map(t => <li key={t.k3_tuketimid}>{t.k3_ad.split(' / ')[1]} · {fmtNum(t.k3_miktar)} · out-time toplam {t.k3_outtimetoplam} dk · {t.k3_operator}</li>)}</ul>}
       <div className="grid3">
         <Field label="HM lotu (okut)"><input value={lot} onChange={e => { setLot(e.target.value); setChk(null); }} onBlur={() => lot && miktar && check()} placeholder="HM-2026-…" /></Field>
@@ -250,9 +258,10 @@ function Consume({ ie, op, tk, me, reload }: { ie: Rec; op: Rec; tk: Rec[]; me: 
           <b>{chk.lot.k3_hmlotno}</b> · {chk.malzeme?.k3_ad} · stok {fmtNum(chk.stok)} {birim}{chk.lot.k3_skt ? ` · SKT ${chk.lot.k3_skt}${chk.lot.k3_skt < today() ? ' (geçmiş)' : ''}` : ''}
           {chk.limitDk > 0 && <div className="small">Out-time: {chk.toplamDk} / {chk.limitDk} dk</div>}
           {chk.errors.map(e => <div key={e} className="small">✕ {e}</div>)}
-          {chk.warnings.map(e => <div key={e} className="small">! {e}</div>)}
+          {[...chk.warnings, ...chk.gerekceIster].map(e => <div key={e} className="small">! {e}</div>)}
         </div>
       )}
+      {chk && !chk.errors.length && chk.gerekceIster.length > 0 && <Field label="Gerekçe (zorunlu)"><input value={ger} onChange={e => setGer(e.target.value)} /></Field>}
       <div className="actions">
         <button className="secondary" disabled={busy || !lot} onClick={check}>Kontrol et</button>
         <button className="primary" disabled={busy || !lot || !miktar || (chk?.errors.length ?? 0) > 0} onClick={save}>Lotu kaydet</button>

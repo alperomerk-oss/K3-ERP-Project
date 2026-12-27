@@ -1,5 +1,8 @@
 // Production rules (FR-MFG-001 r06, FR-MFG-001-01 r04 G2, FR-LOG-009/010 out-time and stock movements).
 import { bind, C, create, get, list, nowIso, ref, SET, today, update, type Rec } from './data';
+import { bomuIsEmrineAl, g2MalzemeHatalari, isemriIhtiyaci, yururlukteki } from './bomkural';
+import { tuketimKontrol, type Satir } from './ihtiyac';
+import { loadStok } from './malzemekural';
 import { approvedFai, closeChecks, decided, faiNeed, holdNcrState, openNcr } from './kalite';
 
 export const G2_ITEMS = [
@@ -29,7 +32,7 @@ async function setUrunDurum(isemriId: string, durum: number, onlyFrom?: number[]
 export async function createWorkOrder(p: {
   sk: Rec; sip: Rec; rotaId: string; steps: { adim: Rec; op: Rec; dahil: boolean }[];
   parcaadi: string; tur: number; plabas: string; plabit: string; talimat: string;
-}) {
+}, byId: Map<string, Rec>) {
   const existing = await list(SET.isemri, { filter: `_k3_sipariskalemi_value eq ${p.sk.k3_sipariskalemiid} and k3_durum ne ${C(6)}`, top: 1, select: ['k3_iseno'] });
   if (existing.length) throw new Error(`Bu sipariş kalemi için zaten ${existing[0].k3_iseno} iş emri var.`);
   const ie = await create(SET.isemri, {
@@ -39,7 +42,7 @@ export async function createWorkOrder(p: {
     'k3_rota@odata.bind': bind(SET.rota, p.rotaId),
     k3_revizyon: 0, k3_parcano: p.sk.k3_musteriparcano ?? '', k3_parcarev: p.sk.k3_teknikresimrev ?? '', k3_parcaadi: p.parcaadi,
     k3_planlanan: p.sk.k3_miktar, k3_tur: p.tur, k3_plabas: p.plabas || null, k3_plabit: p.plabit || null,
-    k3_durum: C(0), k3_talimat: p.talimat, k3_g2onay: false, k3_g2kontrol: '{}',
+    k3_durum: C(0), k3_talimat: p.talimat, k3_g2onay: false, k3_g2kontrol: '{}', k3_bomkontrol: true,
   });
   const id = ie.k3_isemriid as string;
   // G3: FAI requirement for this part number / revision (prototypes always)
@@ -53,16 +56,22 @@ export async function createWorkOrder(p: {
   }));
   const us = await list(SET.urun, { filter: `_k3_sipariskalemi_value eq ${p.sk.k3_sipariskalemiid}`, select: ['k3_urunid'] });
   await chunks(us, u => update(SET.urun, u.k3_urunid, { 'k3_isemri@odata.bind': bind(SET.isemri, id), k3_durum: C(0) }));
+  // Yürürlükteki malzeme listesi iş emrine kopyalanır. Olmazsa iş emri yine açılır: ekran "BOM'u iş emrine al" ister, G2 verilmez.
+  try { if (await yururlukteki(ref(p.sip, 'k3_musteri')!, p.sk.k3_musteriparcano, p.sk.k3_teknikresimrev)) await bomuIsEmrineAl(id, byId); } catch { /* k3_bom boş kalır */ }
   return id;
 }
 
 export async function saveG2(ie: Rec, g: G2State) { await update(SET.isemri, ie.k3_isemriid, { k3_g2kontrol: JSON.stringify(g) }); }
 
-export async function approveG2(ie: Rec, g: G2State, who: string) {
+export async function approveG2(ie0: Rec, g: G2State, who: string, byId: Map<string, Rec>) {
+  const ie = await get(SET.isemri, ie0.k3_isemriid);
+  if (ie.k3_g2onay || ie.k3_durum !== C(0)) throw new Error('İş emri taslak değil; G2 yeniden verilemez. Sayfayı yenileyin.');
   const sip = await get(SET.siparis, ref(ie, 'k3_siparis')!, ['k3_g1onay', 'k3_siparisno']);
   if (!sip.k3_g1onay) throw new Error(`Sipariş ${sip.k3_siparisno} için G1 sözleşme onayı verilmemiş. G2 verilemez.`);
   const miss = g2Missing(g);
   if (miss.length) throw new Error(`G2 için eksik kontrol: ${miss.map(m => m.n).join(', ')}. "Tamam" için kanıt, "UD" için gerekçe yazılmalı.`);
+  const mz = await g2MalzemeHatalari(ie, byId);
+  if (mz.length) throw new Error(mz.join(' '));
   await update(SET.isemri, ie.k3_isemriid, { k3_g2kontrol: JSON.stringify(g), k3_g2onay: true, k3_g2zaman: nowIso(), k3_g2onaylayan: who, k3_durum: C(1) });
   await update(SET.siparis, ref(ie, 'k3_siparis')!, { k3_durum: C(2) });
 }
@@ -116,9 +125,10 @@ export async function lotStock(hmlotId: string) {
   return hr.reduce((a, h) => a + (h.k3_miktar ?? 0), 0);
 }
 
-export type ConsumeCheck = { lot: Rec; malzeme?: Rec; stok: number; toplamDk: number; limitDk: number; errors: string[]; warnings: string[] };
+const ACIKLAMA_MAX = 500; // hmhareket.k3_aciklama uzunluğu
+export type ConsumeCheck = { lot: Rec; malzeme?: Rec; stok: number; toplamDk: number; limitDk: number; errors: string[]; warnings: string[]; satir?: Satir; gerekceIster: string[] };
 
-export async function checkConsume(hmlotNo: string, miktar: number, dakika: number, byId: Map<string, Rec>): Promise<ConsumeCheck> {
+export async function checkConsume(ie0: Rec, op: Rec, hmlotNo: string, miktar: number, dakika: number, byId: Map<string, Rec>): Promise<ConsumeCheck> {
   const lots = await list(SET.hmlot, { filter: `k3_hmlotno eq '${hmlotNo.trim().toUpperCase().replace(/'/g, "''")}'`, top: 1 });
   if (!lots.length) throw new Error(`${hmlotNo} bulunamadı.`);
   const lot = lots[0]; const malzeme = byId.get(ref(lot, 'k3_malzeme') ?? '');
@@ -132,21 +142,37 @@ export async function checkConsume(hmlotNo: string, miktar: number, dakika: numb
   if (miktar > stok + 1e-9) errors.push(`Lotta yeterli stok yok (kalan ${stok}).`);
   if (limitDk && toplamDk > limitDk) errors.push(`Out-time aşımı: toplam ${toplamDk} dk > izin verilen ${limitDk} dk. Lot HOLD; NCR açılmalı.`);
   else if (limitDk && toplamDk > limitDk * 0.8) warnings.push(`Out-time limitin %80'ini geçti (${toplamDk} / ${limitDk} dk).`);
-  return { lot, malzeme, stok, toplamDk, limitDk, errors, warnings };
+  const ie = await get(SET.isemri, ie0.k3_isemriid);
+  if (!ie.k3_g2onay || ie.k3_durum !== C(2)) errors.push('İş emri üretimde değil; malzeme kaydedilemez.');
+  let satir: Satir | undefined; const gerekceIster: string[] = [];
+  if (ie.k3_bomkontrol) {
+    const mzId = ref(lot, 'k3_malzeme') ?? '';
+    const [d, st] = await Promise.all([isemriIhtiyaci(ie, byId), loadStok([mzId], byId)]);
+    const l = st.lotlar.find(x => x.id === lot.k3_hmlotid);
+    if (!l) errors.push('Lotun malzemesi okunamadı.');
+    else {
+      const r = tuketimKontrol({ satirlar: d.kopya, kullanilan: d.kullanilan, lot: l, lotlar: st.lotlar, miktar: miktar > 0 ? miktar : 0, operasyon: ref(op, 'k3_operasyon') ?? undefined, bugun: today() });
+      satir = r.satir; errors.push(...r.engel); warnings.push(...r.uyari); gerekceIster.push(...r.gerekceIster);
+    }
+  }
+  return { lot, malzeme, stok, toplamDk, limitDk, errors, warnings, satir, gerekceIster };
 }
 
-export async function consume(ie: Rec, op: Rec, chk: ConsumeCheck, miktar: number, dakika: number, who: string) {
+export async function consume(ie: Rec, op: Rec, chk: ConsumeCheck, miktar: number, dakika: number, who: string, gerekce = '') {
   if (chk.errors.length) throw new Error(chk.errors.join(' '));
+  if (chk.gerekceIster.length && !gerekce.trim()) throw new Error(`${chk.gerekceIster.join(' ')} Kaydetmek için gerekçe yazın.`);
+  const uyari = chk.gerekceIster.length ? `${chk.gerekceIster.join(' ')} Gerekçe: ${gerekce.trim()}` : '';
   const zaman = nowIso();
   const hr = await create(SET.hmhareket, {
     'k3_hmlot@odata.bind': bind(SET.hmlot, chk.lot.k3_hmlotid), k3_tur: C(1), k3_miktar: -miktar, k3_zaman: zaman,
-    'k3_isemri@odata.bind': bind(SET.isemri, ie.k3_isemriid), k3_dakika: Math.max(0, dakika), k3_aciklama: `${ie.k3_iseno} / ${op.k3_ad}`,
+    'k3_isemri@odata.bind': bind(SET.isemri, ie.k3_isemriid), k3_dakika: Math.max(0, dakika), k3_aciklama: `${ie.k3_iseno} / ${op.k3_ad}${uyari ? ` · ${uyari}` : ''}`.slice(0, ACIKLAMA_MAX),
   });
   await update(SET.hmlot, chk.lot.k3_hmlotid, { k3_outtimedakika: chk.toplamDk });
   await create(SET.tuketim, {
     k3_ad: `${ie.k3_iseno} / ${chk.lot.k3_hmlotno}`, 'k3_isemri@odata.bind': bind(SET.isemri, ie.k3_isemriid),
     'k3_hmlot@odata.bind': bind(SET.hmlot, chk.lot.k3_hmlotid), 'k3_hmhareket@odata.bind': bind(SET.hmhareket, hr.k3_hmhareketid),
     'k3_isemriop@odata.bind': bind(SET.isemriop, op.k3_isemriopid), k3_miktar: miktar, k3_outtimetoplam: chk.toplamDk, k3_zaman: zaman, k3_operator: who,
+    ...(uyari ? { k3_uyari: uyari.slice(0, 1000) } : {}), ...(chk.satir ? { 'k3_isemrimalzeme@odata.bind': bind(SET.isemrimalzeme, chk.satir.id) } : {}),
   });
 }
 

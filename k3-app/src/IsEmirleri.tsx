@@ -6,6 +6,8 @@ import { useNav } from './App';
 import { PrintArea } from './Labels';
 import KaliteIe from './KaliteIe';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
+import { bomAdi, bomuIsEmrineAl, isemriIhtiyaci, type IeIhtiyac } from './bomkural';
+import { IhtiyacTablo } from './IhtiyacTablo';
 import { approveG2, closeWorkOrder, createWorkOrder, G2_ITEMS, g2Missing, loadWorkOrder, parseG2, releaseHold, saveG2, urunlerOf, type G2State } from './mfg';
 
 // same-day ranges read "15.12.2026 12:32–13:02"; otherwise both full stamps
@@ -137,7 +139,7 @@ function NewWorkOrder({ onDone }: { onDone: (id?: string) => void }) {
   const save = () => run(async () => {
     if (!f.parcaadi.trim()) throw new Error('Parça adı yazılmalı.');
     if (!rota) throw new Error('Rota seçilmeli.');
-    const id = await createWorkOrder({ ...pick, rotaId: rota, steps, ...f });
+    const id = await createWorkOrder({ ...pick, rotaId: rota, steps, ...f }, byId);
     onDone(id); return 'İş emri açıldı. G2 kontrol listesini doldurun.';
   });
   return (
@@ -185,6 +187,8 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const [res, setRes] = useState<Record<string, number>>({});
   const [not, setNot] = useState('');
   const [print, setPrint] = useState(false);
+  const [mzl, setMzl] = useState<IeIhtiyac | null>(null);
+  const [mzErr, setMzErr] = useState('');
   const load = useCallback(async () => {
     const w = await loadWorkOrder(id);
     const [sip, urun, ist, lots] = await Promise.all([
@@ -193,7 +197,15 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
     ]);
     setD({ ...w, sip, urun, ist: new Map(ist.map(s => [s.k3_istasyonid, s])), lots: new Map(lots.map(l => [l.k3_hmlotid, l])) });
     setG2(parseG2(w.ie.k3_g2kontrol));
-  }, [id]);
+    if (!w.ie.k3_bomkontrol) return;
+    try {
+      const v = await isemriIhtiyaci(w.ie, byId); setMzl(v); setMzErr('');
+      if (!w.ie.k3_g2onay && v.kopya.length) { // kanıt önerisi; "Tamam" kararını kişi verir
+        const lotNo = [...new Set(v.satirlar.flatMap(s => s.lotlar))].join(', ');
+        setG2(g => { const oner = (n: number, k: string) => (k && !g[n]?.k?.trim() ? { [n]: { d: g[n]?.d ?? ('B' as const), k } } : {}); return { ...g, ...oner(4, bomAdi(v.bomlar[0])), ...oner(7, lotNo) }; });
+      }
+    } catch (e) { setMzl(null); setMzErr((e as Error).message); }
+  }, [id, byId]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (!print) return; const t = setTimeout(() => { window.print(); setPrint(false); }, 300); return () => clearTimeout(t); }, [print]);
   if (!d) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
@@ -224,6 +236,18 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
       </div>
       {ie.k3_talimat && <div className="card"><b>İşe özel talimat</b><p style={{ whiteSpace: 'pre-wrap', margin: '6px 0 0' }}>{ie.k3_talimat}</p></div>}
 
+      {/* Malzeme listesi (BOM) ve ihtiyaç */}
+      <section className="card">
+        <h2>Malzeme listesi ve ihtiyaç</h2>
+        {!ie.k3_bomkontrol ? <p className="muted">Bu iş emri BOM kontrolünden önce açıldı.</p> : mzErr ? <p className="warn small">Malzeme ihtiyacı okunamadı: {mzErr}</p> : !mzl ? <p className="muted small">Hesaplanıyor…</p> : <>
+          {mzl.kopya.length ? <p className="small">İş emrine alınan liste: <button className="link" onClick={() => go({ page: 'bom', id: mzl.bomlar[0].k3_bomid })}>{bomAdi(mzl.bomlar[0])}</button></p>
+            : <p className="warn small">{mzl.bomlar.length ? `Malzeme listesi iş emrine alınmamış (yürürlükte: ${bomAdi(mzl.bomlar[0])}).` : 'Yürürlükte BOM yok; G2 verilemez.'}</p>}
+          {mzl.yeniVersiyon && <p className="warn small">{ie.k3_g2onay ? `Yeni versiyon yürürlükte (${bomAdi(mzl.yeniVersiyon)}); G2 verildiği için bu iş emrinin listesi değişmez.` : `Yeni versiyon yürürlükte: ${bomAdi(mzl.yeniVersiyon)}. G2 için listeyi yenileyin.`}</p>}
+          {ie.k3_durum < C(4) && <IhtiyacTablo veri={mzl} onTalep={() => go({ page: 'satinalma', q: `new?isemri=${id}` })} />}
+          {!ie.k3_g2onay && ie.k3_durum === C(0) && (mzl.bomlar.length > 0) && <button className="secondary" disabled={busy} onClick={() => run(async () => { const b = await bomuIsEmrineAl(id, byId); await load(); return `${bomAdi(b)} iş emrine alındı`; })}>BOM'u iş emrine al</button>}
+        </>}
+      </section>
+
       {/* G2 gate */}
       {!ie.k3_g2onay ? (
         <section className="card">
@@ -240,7 +264,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
           </div>
           <div className="actions">
             <button className="secondary" disabled={busy} onClick={() => run(async () => { await saveG2(ie, g2); return 'Kontrol listesi kaydedildi'; })}>Kaydet</button>
-            <button className="primary" disabled={busy || missing.length > 0 || !sip?.k3_g1onay} onClick={() => run(async () => { await approveG2(ie, g2, me); await load(); return 'G2 verildi. İş emri üretime serbest.'; })}>G2 üretime izin ver</button>
+            <button className="primary" disabled={busy || missing.length > 0 || !sip?.k3_g1onay} onClick={() => run(async () => { await approveG2(ie, g2, me, byId); await load(); return 'G2 verildi. İş emri üretime serbest.'; })}>G2 üretime izin ver</button>
             {missing.length > 0 && <span className="muted small">Eksik: {missing.map(x => x.n).join(', ')}</span>}
           </div>
         </section>
@@ -334,12 +358,12 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
       <h2>Bu iş emrinin ürün ID'leri</h2>
       <div className="chips">{urun.map(u => <button key={u.k3_urunid} onClick={() => go({ page: 'iz', q: u.k3_urunkodu })}>{u.k3_urunkodu} · {label(URUN_DURUM, u.k3_durum)}</button>)}</div>
 
-      {print && <PrintArea><Traveler ie={ie} sip={sip} m={m} ops={ops} urun={urun} /></PrintArea>}
+      {print && <PrintArea><Traveler ie={ie} sip={sip} m={m} ops={ops} urun={urun} bom={mzl?.kopya.length ? bomAdi(mzl.bomlar[0]) : ''} /></PrintArea>}
     </div>
   );
 }
 
-function Traveler({ ie, sip, m, ops, urun }: { ie: Rec; sip?: Rec; m?: Rec; ops: Rec[]; urun: Rec[] }) {
+function Traveler({ ie, sip, m, ops, urun, bom }: { ie: Rec; sip?: Rec; m?: Rec; ops: Rec[]; urun: Rec[]; bom: string }) {
   return (
     <div className="traveler">
       <div className="tr-head">
@@ -350,6 +374,7 @@ function Traveler({ ie, sip, m, ops, urun }: { ie: Rec; sip?: Rec; m?: Rec; ops:
         <tr><th>Müşteri</th><td>{m?.k3_kod} {m?.k3_ad}</td><th>Müşteri PO</th><td>{sip?.k3_musteripono}</td><th>K3 sipariş no</th><td>{sip?.k3_siparisno}</td></tr>
         <tr><th>Parça no</th><td>{ie.k3_parcano}</td><th>Parça adı</th><td>{ie.k3_parcaadi}</td><th>Revizyon</th><td>{ie.k3_parcarev}</td></tr>
         <tr><th>Miktar</th><td>{ie.k3_planlanan} adet</td><th>Plan</th><td>{fmtDate(ie.k3_plabas)} – {fmtDate(ie.k3_plabit)}</td><th>Tür</th><td>{label(ISEMRI_TUR, ie.k3_tur)}</td></tr>
+        <tr><th>BOM</th><td colSpan={5}>{bom || '—'}</td></tr>
         <tr><th>Ürün ID</th><td colSpan={5}>{urun.map(u => u.k3_urunkodu).join(', ')}</td></tr>
       </tbody></table>
       {ie.k3_talimat && <p><b>İşe özel talimat:</b> {ie.k3_talimat}</p>}

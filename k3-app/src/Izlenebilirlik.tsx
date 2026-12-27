@@ -70,6 +70,7 @@ async function buildProduction(u: Rec, byId: Map<string, Rec>): Promise<{ steps:
     get(SET.isemri, ieId), list(SET.isemriop, { filter: `_k3_isemri_value eq ${ieId}`, orderBy: ['k3_sira asc'] }),
     list(SET.tuketim, { filter: `_k3_isemri_value eq ${ieId}` }), list(SET.kurcevrimi, { filter: `_k3_isemri_value eq ${ieId}` }), list(SET.istasyon, {}),
   ]);
+  const bom = ref(ie, 'k3_bom') ? await get(SET.bom, ref(ie, 'k3_bom')!, ['k3_bomno', 'k3_versiyon']) : undefined;
   const istAd = new Map(ist.map(s => [s.k3_istasyonid, `${s.k3_kod} ${s.k3_ad}`]));
   const [fqcs, ncrs, fai] = await Promise.all([
     list(SET.muayene, { filter: `_k3_isemri_value eq ${ieId}`, orderBy: ['createdon desc'] }),
@@ -91,7 +92,7 @@ async function buildProduction(u: Rec, byId: Map<string, Rec>): Promise<{ steps:
     ch.length ? { n: 5, title: STEP_TITLES[5], no: [...new Set(ch.map(c => c.sa.k3_sano))].join(', '), rows: ch.map(c => [c.h.k3_hmlotno, `${c.sa.k3_sano} · ${c.t?.k3_ad ?? ''} · PO eşleşme ${label(ESLESME, c.sa.k3_eslesme)}`] as [string, string]) } : none(5, 'İş emrinde henüz malzeme kullanımı yok'),
     ch.length ? { n: 6, title: STEP_TITLES[6], no: [...new Set(ch.map(c => c.mk.k3_iqcno))].join(', '), rows: ch.map(c => [c.h.k3_hmlotno, `${c.mk.k3_iqcno} · irsaliye ${c.mk.k3_irsaliyeno ?? ''} · ${label(KALEM_KARAR, c.mkk.k3_karar)}`] as [string, string]) } : none(6, 'İş emrinde henüz malzeme kullanımı yok'),
     ch.length ? { n: 7, title: STEP_TITLES[7], no: ch.map(c => c.h.k3_hmlotno).join(', '), rows: ch.map(c => [c.h.k3_hmlotno, `${c.mz?.k3_ad ?? ''} · üretici lotu ${c.h.k3_ureticilotu} · SKT ${fmtDate(c.h.k3_skt)} · out-time ${c.h.k3_outtimedakika ?? 0} dk`] as [string, string]) } : none(7, 'İş emrinde henüz malzeme kullanımı yok'),
-    { n: 8, title: STEP_TITLES[8], no: ie.k3_iseno, who: ie.k3_g2onaylayan, when: ie.k3_g2zaman, rows: [['Durum', label(ISEMRI_DURUM, ie.k3_durum)], ['Parça', `${ie.k3_parcano} ${ie.k3_parcarev ?? ''} ${ie.k3_parcaadi ?? ''}`], ['G2 üretime izin', ie.k3_g2onay ? 'Verildi' : 'Bekliyor'], ['Tamamlanan adım', `${done.length} / ${applicable.length}`], ['Kür çevrimleri', cy.map(c => `${c.k3_cyno} ${label(CEVRIM_SONUC, c.k3_sonuc)}`).join(', ') || '—']] },
+    { n: 8, title: STEP_TITLES[8], no: ie.k3_iseno, who: ie.k3_g2onaylayan, when: ie.k3_g2zaman, rows: [['Durum', label(ISEMRI_DURUM, ie.k3_durum)], ['Parça', `${ie.k3_parcano} ${ie.k3_parcarev ?? ''} ${ie.k3_parcaadi ?? ''}`], ['BOM', bom ? `${bom.k3_bomno} v${bom.k3_versiyon}` : '—'], ['G2 üretime izin', ie.k3_g2onay ? 'Verildi' : 'Bekliyor'], ['Tamamlanan adım', `${done.length} / ${applicable.length}`], ['Kür çevrimleri', cy.map(c => `${c.k3_cyno} ${label(CEVRIM_SONUC, c.k3_sonuc)}`).join(', ') || '—']] },
     ie.k3_durum >= C(4) ? { n: 9, title: STEP_TITLES[9], no: u.k3_urunkodu, when: ie.k3_kapanis, rows: [['Ürün durumu', label(URUN_DURUM, u.k3_durum)], ['İş emri sonucu', `${ie.k3_kabul} kabul · ${ie.k3_red} ret · ${ie.k3_hurda} hurda / ${ie.k3_uretilen}`]] } : none(9, `Üretim sürüyor (ürün durumu: ${label(URUN_DURUM, u.k3_durum)})`),
     fqc || fin?.k3_kkonay ? { n: 10, title: STEP_TITLES[10], no: fqc?.k3_muayeneno, who: fqc?.k3_muayeneci ?? fin?.k3_kkonaylayan, when: fqc?.k3_bitis ?? fin?.k3_kkzaman, rows: [
       ['Final muayene (FQC)', fqc ? `${fqc.k3_muayeneno} · bu ürün: ${fqcRes} · ${myOlc.length} ölçüm` : 'Kayıt yok'],
