@@ -14,7 +14,7 @@ Bugün iki iş emri aynı stoğa güvenip üretim izni alabiliyor. Testte 30 m²
 - siparişin partilere bölünmesi ve her partinin izlenmesi;
 - planlamacının makine çakışmasını haftalık planda ve hafta içinde görmesi.
 
-**Dayanak:** QP-MFG-001 (haftalık kapasite değerlendirmesi, termin geriye planlanır, G1–G5), QP-MFG-003 (iz zinciri, ürün ID), QP-PUR-002 §6 (minimum stok talebi tetikler), QP-LOG-001 §8 (FIFO).
+**Dayanak:** QP-MFG-001 (haftalık kapasite değerlendirmesi, termin geriye planlanır, G1–G5), QP-MFG-003 (iz zinciri, ürün ID), QP-PUR-002 §6 (minimum stok talebi tetikler), QP-LOG-001 §8 (FIFO), QP-QMS-008 (raf ömürlüde FEFO), QP-MFG-002 r05 (ortak kür çevrimi), QP-SAL-001 r08 ve FR-SAL-001-01 r03 (sipariş kabulü). Kullanılan revizyonların bir kısmı belgelerde "Onay bekliyor" durumundadır.
 
 ## 2. Kullanıcının verdiği kararlar
 
@@ -42,7 +42,7 @@ Bugün iki iş emri aynı stoğa güvenip üretim izni alabiliyor. Testte 30 m²
 | Lotu siparişe kilitleme | Dahil değil | Uygun durumdaki her lot kullanılabilir |
 | Personel ve kalıp kapasitesi | Dahil değil | Bu çakışmayı planlamacı izler |
 | Otomatik çizelgeleme | Dahil değil | Sistem uyarır, planı kişi yapar |
-| Bir kür çevriminde birden çok iş emri | Dahil değil | Ortak çevrim her iş emrine ayrı yazılır |
+| Bir kür çevriminde birden çok iş emri | Dahil | Prosedür şartı (QP-MFG-002). Çevrime giren bütün iş emirleri ve ürünler seçilmelidir |
 | Uyarıların e-postayla gitmesi | Dahil değil | Uyarı ancak uygulama açılınca görülür |
 
 ## 4. Yaklaşımlar
@@ -56,8 +56,9 @@ Bugün iki iş emri aynı stoğa güvenip üretim izni alabiliyor. Testte 30 m²
 ## 5. Kurallar
 
 ### 5.1 G1: sipariş kabulü
-- G1 kontrol listesi, onaylayan ve zaman kaydedilir. Bugün yalnız evet/hayır tutuluyor.
-- G1'de her sipariş kalemi için **planlanan üretim başlangıcı** girilir. Terminden sonra olamaz.
+- G1 kontrol listesi FR-SAL-001-01 r03'ün 17 maddesidir (Evet, Hayır, Şartlı). Onaylayan ve zaman kaydedilir. Bugün yalnız evet/hayır tutuluyor.
+- Onaylayan sipariş türüne göre değişir (QP-SAL-001 §7.2): tekrar siparişte operasyon; yeni parça numarasında operasyon, kalite ve üretim; yeni müşteri veya ürün tipinde üst yönetim.
+- G1'de her sipariş kalemi için **planlanan üretim başlangıcı** girilir. Terminden sonra olamaz. Tarih değişirse ilk plan saklanır, güncel tarih ayrı gösterilir (QP-MFG-001 §3.3).
 - Siparişe bağlı satın alma talebi G1'den önce açılamaz. Siparişsiz talep etkilenmez.
 - Eski siparişlerde liste boş kalır; G1'i verilmiş kabul edilir. Başlangıç tarihi yoksa termin kullanılır ve ekranda "tarih girilmedi" yazar.
 
@@ -65,7 +66,7 @@ Bugün iki iş emri aynı stoğa güvenip üretim izni alabiliyor. Testte 30 m²
 İhtiyaç sahibi (iş) iki türdür: iş emri açılmış parti ve sipariş kaleminin henüz iş emrine bağlanmamış adedi.
 
 1. G2'li partilerin ayrılan miktarı önce düşülür. Kalan **serbest stoktur**.
-2. Diğer işler planlanan başlangıca göre sıralanır; eşitlikte termin, sonra sipariş no.
+2. Diğer işler planlanan başlangıca göre sıralanır; eşitlikte öncelik (P1–P4), termin, sonra sipariş no.
 3. Her iş, sırası gelince malzeme alır. Lot yalnız SKT'si işin planlanan bitişinden önce dolmuyorsa sayılır. Önce SKT'si en yakın uygun lot kullanılır. Bitiş tarihi yoksa başlangıç esas alınır.
 4. Stok yetmezse yoldaki malzemeye bakılır:
 
@@ -93,13 +94,15 @@ Bu hesap kaydedilmez; her açılışta yeniden yapılır. Böylece eski sonuç e
 - Lot karantinaya alınır, SKT'si geçer veya fire yazılırsa ayrılan toplam uygun stoğu aşabilir. Bu durumda son ayrılan partiden başlanarak "ayrılan malzeme karşılıksız" uyarısı çıkar.
 
 ### 5.5 Acil sipariş
-- Acil iş, başlangıç tarihi öne alındığı için sırada öne geçer. Ayrı bir "acil" önceliği yoktur; iş emrindeki Acil türü yalnız etikettir.
+- Acil iş, başlangıç tarihi öne alındığı için sırada öne geçer. İş emrindeki Acil türü yalnız etikettir.
+- Prosedürdeki öncelik ayrıca gösterilir (QP-MFG-001 §3): P1 hat duruşu riski, P2 teslimi beş iş günü içinde, P3 normal, P4 Ar-Ge. Öncelik tek başına stoğu taşımaz; başlangıç tarihleri eşitse sırayı belirler.
 - G1 verilmeden veya tarih değiştirilmeden önce etki listesi gösterilir: hangi iş, ne kadar eksiğe düşüyor, ne zaman başlayacaktı.
 - Eksiğe düşen işler için talep önerisi oluşur. Tedarik yetişmiyorsa sistem bunu çözemez; işi kaydırma veya acili geri çekme kararı planlamacınındır.
 - G2'si verilmiş işin malzemesi korunur. Aktarma yalnız **üretimi başlamamış** partiden yapılır: gerekçe ve onay istenir, kaynak partinin G2'si geri alınır, iki iş emrinin geçmişine kim/ne zaman/neden yazılır.
 
 ### 5.6 Parti
 - Bir sipariş kalemine birden çok iş emri açılabilir. Her iş emri bir partidir ve parti no alır.
+- **Ortak kür çevrimi:** bir çevrime birden çok iş emri ve ürün bağlanabilir. Ölçümler ana iş emrinde bir kez girilir, diğer iş emirleri aynı CY numarasını gösterir. Çevrim uygunsuzsa bağlı bütün iş emirleri ve ürünler listelenir.
 - Partilerin planlanan adet toplamı sipariş adedini aşamaz. İptal edilen parti sayılmaz.
 - Ürün ID'leri değişmez. Partiye, bağlanmamış en küçük numaralardan başlanarak atanır; planlamacı aralığı değiştirebilir.
 - Mevcut iş emri yalnız üretimi başlamadıysa bölünür. G2 verilmişse önce geri alınır ve ayırma serbest kalır.
@@ -144,9 +147,10 @@ Müşteriye verilen belgelerde yalnız kullanım bilgisi yer alır; ayırma iç 
 | Tablo | Eklenen |
 |---|---|
 | `ayirma` (yeni) | `isemri` (zorunlu), `isemrimalzeme`, `malzeme` (zorunlu), `hmlot` (**boş kalır, vizyon için**), `miktar`, `kullanilan`, `durum` (Aktif, Kullanıldı, Serbest bırakıldı, Aktarıldı), `neden`, `yapan`, `zaman` |
+| `cevrimurun` (yeni) | `kurcevrimi` (zorunlu), `isemri` (zorunlu), `isemriop`, `urun` |
 | `istasyonkapasite` (yeni) | `istasyon`, `hafta` (pazartesi tarihi), `saat`, `neden` |
 | `siparis` | `g1kontrol` (memo), `g1onaylayan`, `g1zaman` |
-| `sipariskalemi` | `planbas` (tarih) |
+| `sipariskalemi` | `planbas`, `ilkplanbas` (tarih), `oncelik` (P1–P4) |
 | `isemri` | `partino`, `g2kaliteonaylayan`, `g2kalitezaman` |
 | `isemriop` | `planistasyon`, `plangun`, `plandk` |
 | `rotaadimi` | `hazirlikdk`, `parcadk`, `cevrimdk`, `cevrimadet` |
@@ -170,7 +174,7 @@ Kural dosyaları: `planlama.ts` (saf hesap: dağıtım, öneri, doluluk; Dataver
 
 ## 8. Uygulama sırası
 
-1. **Parti:** diğer hesapların birimi partidir.
+1. **Parti ve ortak kür çevrimi:** diğer hesapların birimi partidir.
 2. **G1, ihtiyaç dağıtımı, G2'de ayırma, acil etkisi ve aktarma.**
 3. **Talep önerisi, malzeme planı, kalanı kapat.**
 4. **Makine doluluğu ve haftalık plan.** Süreler müşteriden gelmeden canlı sonuç vermez.
@@ -190,6 +194,7 @@ Her aşama ayrı planlanır, geliştirme uygulamasında yayınlanır ve TEST ver
 | 10 adet × 2,75; stok 20; parti 6 + 4 | Parti 1 16,5 ayırır; parti 2 3,5 alır, 7,5 eksik |
 | Partiler 6 + 5, sipariş 10 | Kaydedilmez |
 | Üretimi başlamış partiden aktarma | Engellenir |
+| İki iş emri aynı çevrimde, çevrim reddedildi | İki iş emrinin ürünleri de listelenir |
 | Makine 40 saat, plan 50 saat | %125, kırmızı uyarı |
 
 ## 10. Açık sorular ve o zamana kadarki varsayım
@@ -198,8 +203,20 @@ Her aşama ayrı planlanır, geliştirme uygulamasında yayınlanır ve TEST ver
 |---|---|
 | Müşteri ayırma bilgisini görmek ister mi? | Hayır, iç kayıt |
 | Aktarmayı kim onaylar? | Operasyon rolü; rol bazlı yetki gelene kadar kaydı yapan kişi |
-| G1 kontrol maddeleri | FR-MFG-001-01'in sipariş maddeleri; uygulamadan önce formdan okunup onaya sunulur |
-| Parça parça sevk edilebilir mi? | Evet; sevkiyat bugün de ürün bazında çalışıyor |
-| Ortak kür çevrimi var mı? | Yok sayılır |
-| Süreler ve çalışma saatleri | Girilene kadar doluluk hesaplanmaz |
-| Önce gelen mi, SKT'si yakın lot mu? | Raf ömürlüde SKT'si yakın, diğerinde önce gelen. QP-LOG-001 FIFO dediği için kalite teyidi gerekir |
+| Süreler ve çalışma saatleri | Girilene kadar doluluk hesaplanmaz. Belgelerde yalnız "1 vardiya" yazıyor |
+| Onaylayanın yedeği | Tanımlanana kadar iş bekler. Belgelerde yalnız ürün serbest bırakma için yedek var (QP-QUA-005) |
+| Önce gelen mi, SKT'si yakın lot mu? | Raf ömürlüde SKT'si yakın, diğerinde önce gelen. QP-QMS-008 FEFO, QP-LOG-001 FIFO dediği için kalite teyidi gerekir |
+
+### Belgelerde cevabı bulunanlar
+
+| Konu | Cevap | Kaynak |
+|---|---|---|
+| Müşterinin verdiği malzeme | Kapsamda: %100 muayene, müşteri CoC'si, rette müşteriye bildirim | QP-QUA-001 |
+| Lotun hangi sipariş için alındığı | Talepte müşteri siparişi ve ürün/iş emri bağlantısı yazılır | QP-PUR-002 r05 |
+| Haftalık plan | Operasyonlar Sorumlusu yönetir; Pazartesi toplantısı | QP-MFG-001, QP-QMS-007 |
+| Gecikme | Sorumlu, termin ve toparlanma planı; ilk plan silinmez | QP-MFG-001 §3.3 |
+| Parçalı teslimat | Müşteri isterse iş emri ve faturalama buna göre planlanır | QP-SAL-002 |
+| Kalıp ve yetkinlik | Üç kalıp; yetkinlik matrisi | FR-QUA-001-01 r04, FR-HR-002 r03 |
+| G1 onayı | Satış/operasyon, sipariş türüne göre ek onay | QP-PRJ-001, QP-SAL-001 §7.2 |
+| G2 onayı | Kaynakları operasyon, teknik uygunluğu kalite | QP-MFG-001 §3.4, FR-MFG-001-01 r04 |
+| P3 CAPA süresi | 30 gün. Uygulamada varsayılan 45 gün; düzeltilecek | FR-QMS-002 |
