@@ -17,6 +17,7 @@ export const SET = {
   sevkiyat: 'k3_sevkiyats', coc: 'k3_cocs', sevkkalemi: 'k3_sevkkalemis', girisbelge: 'k3_girisbelges',
   musterikisi: 'k3_musterikisis',
   onaymatrisi: 'k3_onaymatrisis', teklifgonderim: 'k3_teklifgonderims', sat: 'k3_sats', satkalemi: 'k3_satkalemis',
+  bom: 'k3_boms', bomkalemi: 'k3_bomkalemis', isemrimalzeme: 'k3_isemrimalzemes',
 } as const;
 type SetName = (typeof SET)[keyof typeof SET];
 
@@ -30,6 +31,17 @@ function unwrap<T>(r: { success: boolean; data: T; error?: unknown }, what: stri
 
 export async function list(set: SetName, o: { select?: string[]; filter?: string; orderBy?: string[]; top?: number } = {}): Promise<Rec[]> {
   return unwrap(await client.retrieveMultipleRecordsAsync<Rec>(set, { maxPageSize: 500, ...o }), `${set} okunamadı`) ?? [];
+}
+/** `list` ile aynı, ama tüm sayfaları okur (stok toplamı gibi eksik kayıt kabul etmeyen yerler için). */
+export async function listAll(set: SetName, o: { select?: string[]; filter?: string; orderBy?: string[]; maxPageSize?: number } = {}): Promise<Rec[]> {
+  const out: Rec[] = [];
+  let skipToken: string | undefined;
+  do {
+    const r = await client.retrieveMultipleRecordsAsync<Rec>(set, { maxPageSize: 500, ...o, ...(skipToken ? { skipToken } : {}) });
+    out.push(...(unwrap(r, `${set} okunamadı`) ?? []));
+    skipToken = r.skipToken;
+  } while (skipToken);
+  return out;
 }
 export async function get(set: SetName, id: string, select?: string[]): Promise<Rec> {
   return unwrap(await client.retrieveRecordAsync<Rec>(set, id, select ? { select } : undefined), `${set} okunamadı`);
@@ -136,7 +148,9 @@ export const MUSTERI_DURUM = ['Taslak', 'Üst yönetim onayı bekliyor', 'Onayl�
 export const SEKTOR = ['Savunma', 'Havacılık', 'Sanayi', 'Diğer'];
 export const INCOTERMS = ['EXW', 'FCA', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP', 'FAS', 'FOB', 'CFR', 'CIF'];
 /** Onay matrisi, teklif gönderimi, SAT (schema10.js; QP-PUR-002 §6–§8) */
-export const BELGE_TIPI = ['Teklif', 'Satın alma talebi (SAT)', 'Satın alma siparişi (SA)', 'Müşteri', 'İş emri'];
+export const BELGE_TIPI = ['Teklif', 'Satın alma talebi (SAT)', 'Satın alma siparişi (SA)', 'Müşteri', 'İş emri', 'Malzeme listesi (BOM)'];
+/** Parça BOM'u (schema12.js; QP-MFG-004 §7) */
+export const BOM_DURUM = ['Taslak', 'Onay bekliyor', 'Yürürlükte', 'Arşiv', 'İptal'];
 export const ONAY_KOSUL = ['Her zaman', 'Tutar eşiği (TL) üstü', 'Yeni müşteri / OTL dışı tedarikçi', 'Kritik / güvenlik kritik malzeme', 'Acil alım'];
 export const GONDERIM_KANAL = ['E-posta istemcisi (Outlook taslağı)', 'Outlook bağlantısı (otomatik)', 'Başka kanal (elle)'];
 export const SAT_DURUM = ['Taslak', 'Onay bekliyor', 'Onaylandı', 'Reddedildi', "Kısmen SA'ya dönüştü", "SA'ya dönüştü", 'İptal'];

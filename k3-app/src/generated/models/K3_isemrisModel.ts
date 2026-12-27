@@ -32,11 +32,16 @@ export type K3_isemrisstatuscode = keyof typeof K3_isemrisstatuscode;
 
 export interface K3_isemrisBase {
   importsequencenumber?: number;
+  "k3_bom@odata.bind"?: string;
+  k3_bomkontrol?: boolean;
   k3_durum?: K3_isemrisk3_durum;
+  "k3_fai@odata.bind"?: string;
+  k3_faigerekli?: boolean;
   k3_g2kontrol?: string;
   k3_g2onay?: boolean;
   k3_g2onaylayan?: string;
   k3_g2zaman?: string;
+  "k3_holdncr@odata.bind"?: string;
   k3_hurda?: number;
   k3_isemriid: string;
   k3_iseno?: string;
@@ -73,8 +78,13 @@ export interface K3_isemris extends K3_isemrisBase {
   createdon?: string;
   createdonbehalfbyname?: string;
   createdonbehalfbyyominame: string;
+  k3_bomkontrolname?: string;
+  k3_bomname?: string;
   k3_durumname?: string;
+  k3_faigerekliname?: string;
+  k3_fainame?: string;
   k3_g2onayname?: string;
+  k3_holdncrname?: string;
   k3_musteriname?: string;
   k3_rotaname?: string;
   k3_sipariskaleminame?: string;
@@ -95,6 +105,12 @@ export interface K3_isemris extends K3_isemrisBase {
   _createdby_value?: string;
   createdonbehalfby?: object;
   _createdonbehalfby_value?: string;
+  k3_bom?: object;
+  _k3_bom_value?: string;
+  k3_fai?: object;
+  _k3_fai_value?: string;
+  k3_holdncr?: object;
+  _k3_holdncr_value?: string;
   k3_musteri?: object;
   _k3_musteri_value?: string;
   k3_rota?: object;

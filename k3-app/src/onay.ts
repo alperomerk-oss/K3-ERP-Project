@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { getContext } from '@microsoft/power-apps/app';
 import { C, list, ONAY_KOSUL, SET, type Rec } from './data';
 
-export const BT = { teklif: C(0), sat: C(1), sa: C(2), musteri: C(3), isemri: C(4) };
+export const BT = { teklif: C(0), sat: C(1), sa: C(2), musteri: C(3), isemri: C(4), bom: C(5) };
 export const KOSUL = { herzaman: C(0), tutar: C(1), yeni: C(2), kritik: C(3), acil: C(4) };
 
 export type Aday = { ad: string; eposta: string };
@@ -126,6 +126,7 @@ export const DEFAULT_RULES: Rec[] = [
   { k3_ad: 'SA > 100.000 TL — Üst Yönetim', k3_belgetipi: BT.sa, k3_seviye: 4, k3_rol: 'Üst Yönetim', k3_kosul: KOSUL.tutar, k3_esik: 100000, k3_notlar: 'QP-PUR-002 §8' },
   { k3_ad: 'SA OTL dışı tedarikçi — Üst Yönetim', k3_belgetipi: BT.sa, k3_seviye: 4, k3_rol: 'Üst Yönetim', k3_kosul: KOSUL.yeni, k3_notlar: 'QP-PUR-002 §8 + QP-PUR-001' },
   { k3_ad: 'SAT — talep onayı', k3_belgetipi: BT.sat, k3_seviye: 1, k3_rol: 'Operasyonlar Sorumlusu', k3_kosul: KOSUL.herzaman, k3_notlar: 'QP-PUR-002 §6' },
+  { k3_ad: 'BOM — Kalite Müdürü', k3_belgetipi: BT.bom, k3_seviye: 1, k3_rol: 'Kalite Müdürü', k3_kosul: KOSUL.herzaman, k3_notlar: 'QP-MFG-004 §7 (rol teyit edilecek)' },
   { k3_ad: 'Teklif — iç onay', k3_belgetipi: BT.teklif, k3_seviye: 1, k3_rol: 'Teklif onaylayıcı', k3_kosul: KOSUL.herzaman, k3_notlar: 'Teklif müşteriye gönderilmeden önce' },
   { k3_ad: 'Teklif yeni müşteri — Üst Yönetim', k3_belgetipi: BT.teklif, k3_seviye: 2, k3_rol: 'Üst Yönetim', k3_kosul: KOSUL.yeni, k3_notlar: 'QP-SAL-001 §7.2' },
 ];

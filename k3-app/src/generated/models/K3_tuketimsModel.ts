@@ -19,11 +19,13 @@ export interface K3_tuketimsBase {
   "k3_hmhareket@odata.bind"?: string;
   "k3_hmlot@odata.bind": string;
   "k3_isemri@odata.bind": string;
+  "k3_isemrimalzeme@odata.bind"?: string;
   "k3_isemriop@odata.bind"?: string;
   k3_miktar?: number;
   k3_operator?: string;
   k3_outtimetoplam?: number;
   k3_tuketimid: string;
+  k3_uyari?: string;
   k3_zaman?: string;
   overriddencreatedon?: string;
   ownerid: string;
@@ -42,6 +44,7 @@ export interface K3_tuketims extends K3_tuketimsBase {
   createdonbehalfbyyominame: string;
   k3_hmhareketname?: string;
   k3_hmlotname?: string;
+  k3_isemrimalzemename?: string;
   k3_isemriname?: string;
   k3_isemriopname?: string;
   modifiedbyname?: string;
@@ -65,6 +68,8 @@ export interface K3_tuketims extends K3_tuketimsBase {
   _k3_hmlot_value?: string;
   k3_isemri?: object;
   _k3_isemri_value?: string;
+  k3_isemrimalzeme?: object;
+  _k3_isemrimalzeme_value?: string;
   k3_isemriop?: object;
   _k3_isemriop_value?: string;
   modifiedby?: object;

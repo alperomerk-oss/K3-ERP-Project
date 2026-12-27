@@ -79,6 +79,53 @@
           "x-ms-dataverse-type": "IntegerType",
           "x-ms-schema-name": "ImportSequenceNumber"
         },
+        "k3_bom": {
+          "type": "string",
+          "title": "Kullanılan BOM",
+          "x-ms-dataverse-attribute": "k3_bom",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "k3_bom"
+        },
+        "k3_bomkontrol": {
+          "type": "string",
+          "title": "BOM / malzeme kontrolü uygulanır",
+          "x-ms-dataverse-attribute": "k3_bomkontrol",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "k3_bomkontrol",
+          "enum": [
+            "Hayır",
+            "Evet"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "2dab2594-e501-f211-b015-00224872469a",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "BOM / malzeme kontrolü uygulanır",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "k3_bomkontrolname": {
+          "type": "string",
+          "title": "k3_bomkontrolname",
+          "x-ms-dataverse-attribute": "k3_bomkontrolname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "k3_bomkontrolName",
+          "x-ms-read-only": true
+        },
+        "k3_bomname": {
+          "type": "string",
+          "title": "k3_bomname",
+          "x-ms-dataverse-attribute": "k3_bomname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_bomName",
+          "x-ms-read-only": true,
+          "maxLength": 20
+        },
         "k3_durum": {
           "type": "string",
           "title": "Durum",
@@ -124,6 +171,53 @@
           "x-ms-dataverse-type": "VirtualType",
           "x-ms-schema-name": "k3_durumName",
           "x-ms-read-only": true
+        },
+        "k3_fai": {
+          "type": "string",
+          "title": "FAI",
+          "x-ms-dataverse-attribute": "k3_fai",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "k3_fai"
+        },
+        "k3_faigerekli": {
+          "type": "string",
+          "title": "FAI gerekli (G3)",
+          "x-ms-dataverse-attribute": "k3_faigerekli",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "k3_faigerekli",
+          "enum": [
+            "Hayır",
+            "Evet"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "adc19396-75f8-f111-a2ce-e4fade0ef69f",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "FAI gerekli (G3)",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "k3_faigerekliname": {
+          "type": "string",
+          "title": "k3_faigerekliname",
+          "x-ms-dataverse-attribute": "k3_faigerekliname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "k3_faigerekliName",
+          "x-ms-read-only": true
+        },
+        "k3_fainame": {
+          "type": "string",
+          "title": "k3_fainame",
+          "x-ms-dataverse-attribute": "k3_fainame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_faiName",
+          "x-ms-read-only": true,
+          "maxLength": 30
         },
         "k3_g2kontrol": {
           "type": "string",
@@ -178,6 +272,22 @@
           "x-ms-dataverse-attribute": "k3_g2zaman",
           "x-ms-dataverse-type": "DateTimeType",
           "x-ms-schema-name": "k3_g2zaman"
+        },
+        "k3_holdncr": {
+          "type": "string",
+          "title": "HOLD NCR",
+          "x-ms-dataverse-attribute": "k3_holdncr",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "k3_holdncr"
+        },
+        "k3_holdncrname": {
+          "type": "string",
+          "title": "k3_holdncrname",
+          "x-ms-dataverse-attribute": "k3_holdncrname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_holdncrName",
+          "x-ms-read-only": true,
+          "maxLength": 30
         },
         "k3_hurda": {
           "type": "string",

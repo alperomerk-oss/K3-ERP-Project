@@ -130,6 +130,22 @@
           "x-ms-schema-name": "k3_isemri",
           "required": true
         },
+        "k3_isemrimalzeme": {
+          "type": "string",
+          "title": "İş emri malzeme satırı",
+          "x-ms-dataverse-attribute": "k3_isemrimalzeme",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "k3_isemrimalzeme"
+        },
+        "k3_isemrimalzemename": {
+          "type": "string",
+          "title": "k3_isemrimalzemename",
+          "x-ms-dataverse-attribute": "k3_isemrimalzemename",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_isemrimalzemeName",
+          "x-ms-read-only": true,
+          "maxLength": 850
+        },
         "k3_isemriname": {
           "type": "string",
           "title": "k3_isemriname",
@@ -186,6 +202,14 @@
           "x-ms-dataverse-primary-id": true,
           "required": true,
           "x-ms-keyType": "primary"
+        },
+        "k3_uyari": {
+          "type": "string",
+          "title": "Aşım / FIFO gerekçesi",
+          "x-ms-dataverse-attribute": "k3_uyari",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_uyari",
+          "maxLength": 1000
         },
         "k3_zaman": {
           "type": "string",

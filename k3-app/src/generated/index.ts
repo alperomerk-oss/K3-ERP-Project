@@ -5,12 +5,15 @@
 
 // Models
 export * as CommonModels from './models/CommonModels';
+export * as K3_bomkalemisModel from './models/K3_bomkalemisModel';
+export * as K3_bomsModel from './models/K3_bomsModel';
 export * as K3_capasModel from './models/K3_capasModel';
 export * as K3_cocsModel from './models/K3_cocsModel';
 export * as K3_faisModel from './models/K3_faisModel';
 export * as K3_girisbelgesModel from './models/K3_girisbelgesModel';
 export * as K3_hmhareketsModel from './models/K3_hmhareketsModel';
 export * as K3_hmlotsModel from './models/K3_hmlotsModel';
+export * as K3_isemrimalzemesModel from './models/K3_isemrimalzemesModel';
 export * as K3_isemriopsModel from './models/K3_isemriopsModel';
 export * as K3_isemrisModel from './models/K3_isemrisModel';
 export * as K3_istasyonsModel from './models/K3_istasyonsModel';
@@ -47,12 +50,15 @@ export * as K3_urunsModel from './models/K3_urunsModel';
 export * as Outlook_comModel from './models/Outlook_comModel';
 
 // Services
+export * from './services/K3_bomkalemisService';
+export * from './services/K3_bomsService';
 export * from './services/K3_capasService';
 export * from './services/K3_cocsService';
 export * from './services/K3_faisService';
 export * from './services/K3_girisbelgesService';
 export * from './services/K3_hmhareketsService';
 export * from './services/K3_hmlotsService';
+export * from './services/K3_isemrimalzemesService';
 export * from './services/K3_isemriopsService';
 export * from './services/K3_isemrisService';
 export * from './services/K3_istasyonsService';

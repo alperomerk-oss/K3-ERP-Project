@@ -34,9 +34,12 @@ export interface K3_malzemesBase {
   k3_ad: string;
   k3_birim: K3_malzemesk3_birim;
   k3_depolamasarti?: K3_malzemesk3_depolamasarti;
+  k3_gecmis?: string;
   k3_kod?: string;
   k3_malzemeid: string;
+  k3_minstok?: number;
   k3_outtimelimitsaat?: number;
+  k3_pasif?: boolean;
   k3_rafomruzorunlu?: boolean;
   k3_sartname?: string;
   k3_uretici?: string;
@@ -58,6 +61,7 @@ export interface K3_malzemes extends K3_malzemesBase {
   createdonbehalfbyyominame: string;
   k3_birimname?: string;
   k3_depolamasartiname?: string;
+  k3_pasifname?: string;
   k3_rafomruzorunluname?: string;
   modifiedbyname?: string;
   modifiedbyyominame: string;

@@ -89,6 +89,20 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "k3_boms": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "k3_bomid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "k3_bomkalemis": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "k3_bomkalemiid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "k3_musterikisis": {
     "tableId": "",
     "version": "",
@@ -268,6 +282,13 @@ export const dataSourcesInfo = {
     "tableId": "",
     "version": "",
     "primaryKey": "k3_isemriid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
+  "k3_isemrimalzemes": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "k3_isemrimalzemeid",
     "dataSourceType": "Dataverse",
     "apis": {}
   },

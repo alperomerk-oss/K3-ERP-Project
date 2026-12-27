@@ -148,6 +148,18 @@
         "giri_belgeleri": {
           "entitySetName": "k3_girisbelges",
           "logicalName": "k3_girisbelge"
+        },
+        "malzemelisteleri_bom_": {
+          "entitySetName": "k3_boms",
+          "logicalName": "k3_bom"
+        },
+        "malzemelistesisat_rlar_": {
+          "entitySetName": "k3_bomkalemis",
+          "logicalName": "k3_bomkalemi"
+        },
+        "__emrimalzemeleri": {
+          "entitySetName": "k3_isemrimalzemes",
+          "logicalName": "k3_isemrimalzeme"
         }
       },
       "environmentVariableName": ""

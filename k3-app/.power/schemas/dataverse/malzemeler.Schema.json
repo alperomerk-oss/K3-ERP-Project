@@ -169,6 +169,14 @@
           "x-ms-schema-name": "k3_depolamasartiName",
           "x-ms-read-only": true
         },
+        "k3_gecmis": {
+          "type": "string",
+          "title": "Geçmiş",
+          "x-ms-dataverse-attribute": "k3_gecmis",
+          "x-ms-dataverse-type": "MemoType",
+          "x-ms-schema-name": "k3_gecmis",
+          "maxLength": 100000
+        },
         "k3_kod": {
           "type": "string",
           "title": "Malzeme kodu",
@@ -188,12 +196,50 @@
           "required": true,
           "x-ms-keyType": "primary"
         },
+        "k3_minstok": {
+          "type": "string",
+          "title": "Minimum stok",
+          "x-ms-dataverse-attribute": "k3_minstok",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "k3_minstok"
+        },
         "k3_outtimelimitsaat": {
           "type": "string",
           "title": "Out-time limiti (saat)",
           "x-ms-dataverse-attribute": "k3_outtimelimitsaat",
           "x-ms-dataverse-type": "DecimalType",
           "x-ms-schema-name": "k3_outtimelimitsaat"
+        },
+        "k3_pasif": {
+          "type": "string",
+          "title": "Pasif",
+          "x-ms-dataverse-attribute": "k3_pasif",
+          "x-ms-dataverse-type": "BooleanType",
+          "x-ms-schema-name": "k3_pasif",
+          "enum": [
+            "Hayır",
+            "Evet"
+          ],
+          "x-ms-enum-values": [
+            0,
+            1
+          ],
+          "Color": [
+            null,
+            null
+          ],
+          "x-ms-optionsetmetadataid": "ec02107b-e501-f211-b015-00224872469a",
+          "x-ms-isGlobal": false,
+          "x-ms-optionsetdisplayname": "Pasif",
+          "x-ms-optionSetType": "Boolean"
+        },
+        "k3_pasifname": {
+          "type": "string",
+          "title": "k3_pasifname",
+          "x-ms-dataverse-attribute": "k3_pasifname",
+          "x-ms-dataverse-type": "VirtualType",
+          "x-ms-schema-name": "k3_pasifName",
+          "x-ms-read-only": true
         },
         "k3_rafomruzorunlu": {
           "type": "string",
