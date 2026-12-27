@@ -160,6 +160,26 @@
         "__emrimalzemeleri": {
           "entitySetName": "k3_isemrimalzemes",
           "logicalName": "k3_isemrimalzeme"
+        },
+        "m__teriileti_imki_ileri": {
+          "entitySetName": "k3_musterikisis",
+          "logicalName": "k3_musterikisi"
+        },
+        "onaymatrisi": {
+          "entitySetName": "k3_onaymatrisis",
+          "logicalName": "k3_onaymatrisi"
+        },
+        "teklifg_nderimleri": {
+          "entitySetName": "k3_teklifgonderims",
+          "logicalName": "k3_teklifgonderim"
+        },
+        "sat_nalmatalepleri": {
+          "entitySetName": "k3_sats",
+          "logicalName": "k3_sat"
+        },
+        "sat_nalmatalebikalemleri": {
+          "entitySetName": "k3_satkalemis",
+          "logicalName": "k3_satkalemi"
         }
       },
       "environmentVariableName": ""
