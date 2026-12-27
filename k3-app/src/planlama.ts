@@ -1,5 +1,6 @@
-// Parti ve kür çevrimi kuralları: saf fonksiyonlar, Dataverse ve import yok. Testler: test/planlama.test.ts
-// Tasarım: docs/superpowers/specs/2026-12-27-planlama-ayirma-parti-design.md §5.6
+// Parti, kür çevrimi, ihtiyaç dağıtımı ve ayırma kuralları: saf fonksiyonlar, Dataverse yok. Testler: test/planlama.test.ts, test/dagitim.test.ts
+// Tasarım: docs/superpowers/specs/2026-12-27-planlama-ayirma-parti-design.md §5.2–5.6
+import { akislar, uygunLot, yuvarla, type Gerek, type Lot } from './ihtiyac.ts';
 
 /** Bir sipariş kalemine açılmış iş emri. `durum`: ISEMRI_DURUM sırası (0 Taslak … 4 Üretim tamamlandı, 5 Kapandı, 6 İptal). */
 export type Parti = { id: string; no: number; adet: number; durum: number };
@@ -58,3 +59,91 @@ export function kurDisi(urunler: { id: string; kod: string; hurda: boolean }[], 
 
 /** İş emri kaydından parti. Numarası olmayan eski iş emri 1 sayılır: o dönemde kaleme tek iş emri açılırdı. */
 export const partiOf = (ie: Record<string, unknown>): Parti => ({ id: String(ie.k3_isemriid ?? ''), no: Number(ie.k3_partino ?? 1), adet: Number(ie.k3_planlanan ?? 0), durum: Number(ie.k3_durum ?? 313000000) - 313000000 });
+
+// ================================================================ ihtiyacın işlere dağıtılması (§5.2)
+/** `satir`: iş emri malzeme satırı (iş emrine BOM alınmışsa). */
+export type IsGerek = Gerek & { satir?: string };
+/** İhtiyaç sahibi: iş emri açılmış parti veya sipariş kaleminin iş emri açılmamış adedi. `oncelik`: 0–3 = P1–P4. */
+export type Is = { id: string; ad: string; bas: string; bit?: string; oncelik: number; termin?: string; sipno: string; gerek: IsGerek[]; ayrilan?: Ayrilan[]; ayirmaZaman?: string };
+export type Ayrilan = { satir?: string; malzeme: string; miktar: number };
+/** Stokta olmayan miktarın kaynağı. saHazir: tedarikçiye gönderilmemiş SA · onayli: SA'ya dönmemiş talep · taslak: hazırlanan talep. */
+export type Yol = { malzeme: string; miktar: number; tur: 'kabul' | 'sa' | 'saHazir' | 'onayli' | 'taslak'; tarih?: string; no?: string };
+export type YolNotu = Yol & { kapsar: boolean };
+/** `yolda`: başlangıca yetişen miktar · `alinacak`: eksiğin, hiçbir talep veya siparişte olmayan kısmı. */
+export type DagSatir = IsGerek & { ayrilan: number; stok: number; stokAkis: Map<string, number>; yolda: number; eksik: number; alinacak: number; notlar: YolNotu[] };
+export type IsSonuc = { satirlar: DagSatir[]; karsiliksiz: { malzeme: string; miktar: number }[] };
+
+const buyuk = (a: string, b: string) => (a > b ? a : b);
+const topla = (m: Map<string, number>) => yuvarla([...m.values()].reduce((a, n) => a + n, 0));
+const sira = (a: Is, b: Is) => a.bas.localeCompare(b.bas) || a.oncelik - b.oncelik || (a.termin ?? '9').localeCompare(b.termin ?? '9') || a.sipno.localeCompare(b.sipno) || a.ad.localeCompare(b.ad);
+
+/**
+ * Stoğu ve yoldaki miktarı işlere sırayla dağıtır; hiçbir miktar iki işe sayılmaz. Önce ayrılmış miktarlar (ayırma sırasıyla), sonra başlangıç tarihine göre diğer ihtiyaç.
+ * Lot, SKT'si işin planlanan bitişinden (yoksa başlangıcından) önce doluyorsa o iş için sayılmaz; uygun lotlardan SKT'si yakın olan önce kullanılır.
+ * `one`: bu iş sıranın başına alınır (G2 kontrolü).
+ */
+export function dagitim(p: { isler: Is[]; lotlar: Lot[]; yol: Yol[]; bugun: string; one?: string }): Map<string, IsSonuc> {
+  const fefo = (a: Lot, b: Lot) => (a.skt ?? '9').localeCompare(b.skt ?? '9') || a.kabul.localeCompare(b.kabul);
+  const stok = p.lotlar.filter(l => uygunLot(l, p.bugun)).map(l => ({ ...l })).sort(fefo);
+  const bekleyen = p.lotlar.filter(l => l.durum === 'bekle' && l.stok > 0).map(l => ({ ...l })).sort(fefo);
+  const yol = p.yol.filter(y => y.miktar > 0).map(y => ({ ...y })).sort((a, b) => (a.tarih ?? '9').localeCompare(b.tarih ?? '9'));
+  const gun = (i: Is) => buyuk(p.bugun, buyuk(i.bas, i.bit ?? ''));
+  const tarihli = (ls: Lot[], i: Is) => ls.filter(l => l.stok > 0 && (!l.skt || l.skt >= gun(i)));
+  const havuz = (xs: { malzeme: string; miktar: number }[]) => { const m = new Map<string, number>(); xs.forEach(x => m.set(x.malzeme, yuvarla((m.get(x.malzeme) ?? 0) + x.miktar))); return m; };
+  const lotHavuz = (ls: Lot[]) => havuz(ls.map(l => ({ malzeme: l.malzeme, miktar: l.stok })));
+  const lottan = (ls: Lot[], mz: string, n: number) => { let k = n; for (const l of ls) { if (k <= 0) break; if (l.malzeme !== mz) continue; const v = Math.min(k, l.stok); l.stok = yuvarla(l.stok - v); k = yuvarla(k - v); } return yuvarla(n - k); };
+
+  const r = new Map<string, IsSonuc>(p.isler.map(i => [i.id, { karsiliksiz: [], satirlar: i.gerek.map(g => ({ ...g, ayrilan: 0, stok: 0, stokAkis: new Map(), yolda: 0, eksik: 0, alinacak: 0, notlar: [] })) }]));
+  for (const i of p.isler.filter(x => x.ayrilan?.length).sort((a, b) => (a.ayirmaZaman ?? '').localeCompare(b.ayirmaZaman ?? '') || sira(a, b))) {
+    const s = r.get(i.id)!;
+    for (const a of i.ayrilan!) {
+      const n = lottan(tarihli(stok, i), a.malzeme, a.miktar), g = s.satirlar.find(x => (a.satir ? x.satir === a.satir : x.malzeme === a.malzeme || x.alternatif.includes(a.malzeme)));
+      if (g) g.ayrilan = yuvarla(g.ayrilan + n);
+      if (n < a.miktar) s.karsiliksiz.push({ malzeme: a.malzeme, miktar: yuvarla(a.miktar - n) });
+    }
+  }
+  for (const i of [...p.isler].sort((a, b) => Number(b.id === p.one) - Number(a.id === p.one) || sira(a, b))) {
+    const xs = r.get(i.id)!.satirlar, acik = () => xs.map(x => Math.max(0, yuvarla(x.miktar - x.ayrilan - x.stok - x.yolda)));
+    const uygun = tarihli(stok, i);
+    akislar(xs, acik(), lotHavuz(uygun)).forEach((akis, n) => { akis.forEach((v, mz) => lottan(uygun, mz, v)); xs[n].stokAkis = akis; xs[n].stok = topla(akis); });
+
+    const gelen = tarihli(bekleyen, i), zamaninda = yol.filter(y => y.tur === 'sa' && y.tarih && y.tarih <= i.bas);
+    const h = lotHavuz(gelen); havuz(zamaninda).forEach((v, mz) => h.set(mz, yuvarla((h.get(mz) ?? 0) + v)));
+    const yoldan = (ys: Yol[], mz: string, n: number, kapsar: boolean, not: YolNotu[]) => { let k = n; for (const y of ys) { if (k <= 0) break; if (y.malzeme !== mz || y.miktar <= 0) continue; const v = Math.min(k, y.miktar); y.miktar = yuvarla(y.miktar - v); k = yuvarla(k - v); not.push({ ...y, miktar: v, kapsar }); } };
+    akislar(xs, acik(), h).forEach((akis, n) => {
+      akis.forEach((v, mz) => { const l = lottan(gelen, mz, v); if (l) xs[n].notlar.push({ malzeme: mz, miktar: l, tur: 'kabul', kapsar: true }); yoldan(zamaninda, mz, yuvarla(v - l), true, xs[n].notlar); });
+      xs[n].yolda = topla(akis);
+    });
+    const eksik = acik(), kalanYol = yol.filter(y => y.miktar > 0);
+    akislar(xs, eksik, havuz(kalanYol)).forEach((akis, n) => { akis.forEach((v, mz) => yoldan(kalanYol, mz, v, false, xs[n].notlar)); xs[n].eksik = eksik[n]; xs[n].alinacak = yuvarla(eksik[n] - topla(akis)); });
+  }
+  return r;
+}
+
+export type Etki = { is: Is; malzeme: string; once: number; sonra: number };
+/** İki dağıtım arasında eksiği artan işler (sıra düzeninde). */
+export function etki(once: Map<string, IsSonuc>, sonra: Map<string, IsSonuc>, isler: Is[]): Etki[] {
+  const eksik = (m: Map<string, IsSonuc>, id: string) => { const t = new Map<string, number>(); m.get(id)?.satirlar.forEach(s => t.set(s.malzeme, yuvarla((t.get(s.malzeme) ?? 0) + s.eksik))); return t; };
+  return [...isler].sort(sira).flatMap(i => { const a = eksik(once, i.id); return [...eksik(sonra, i.id)].filter(([mz, n]) => n > (a.get(mz) ?? 0)).map(([malzeme, n]) => ({ is: i, malzeme, once: a.get(malzeme) ?? 0, sonra: n })); });
+}
+
+// ================================================================ ayırma (§5.3–5.5)
+/** Ayrılanın kullanılmamış kısmı. Satırda ayrılandan başka malzeme (ya da fazlası) kullanıldıysa satırın diğer ayırmasından düşülür. */
+export function kalanAyirma(ayrilan: Ayrilan[], tuketim: Ayrilan[]): Ayrilan[] {
+  const k = ayrilan.map(a => ({ ...a })), kul = tuketim.map(t => ({ ...t }));
+  for (const ayni of [true, false]) for (const t of kul) for (const a of k) {
+    if (a.satir !== t.satir || (ayni && a.malzeme !== t.malzeme)) continue;
+    const v = Math.min(a.miktar, t.miktar); a.miktar = yuvarla(a.miktar - v); t.miktar = yuvarla(t.miktar - v);
+  }
+  return k;
+}
+/** Kendi ayırmasından fazlası yalnız serbest stoktan kullanılır. `diger`: başka partilere ayrılmış kalan miktar. */
+export function tuketimSiniri(p: { miktar: number; kendi: number; diger: number; stok: number }): string | null {
+  const enCok = yuvarla(p.kendi + Math.max(0, p.stok - p.diger - p.kendi));
+  return p.miktar <= enCok ? null : `Bu malzemenin kalan stoğu başka iş emirlerine ayrılmış; bu iş emrinde en çok ${enCok.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} kullanılabilir.`;
+}
+export function aktarmaHatasi(p: { durum: number; g2: boolean; baslayan: boolean; tuketim: boolean; gerekce: string }): string | null {
+  if (!p.g2) return 'Kaynak iş emrinin G2 onayı yok; ayrılmış malzemesi de yok.';
+  if (p.durum !== 1 || p.baslayan || p.tuketim) return 'Kaynak iş emrinin üretimi başlamış; malzemesi aktarılamaz.';
+  return p.gerekce.trim() ? null : 'Aktarma için gerekçe yazılmalı.';
+}

@@ -63,11 +63,11 @@ export function kullanimDus(satirlar: Satir[], adet: number, kullanilan: Map<str
 export const uygunLot = (l: Lot, bugun: string) => l.durum === 'kabul' && l.stok > 0 && (!l.skt || l.skt >= bugun) && !(l.limitDk > 0 && l.outDk >= l.limitDk);
 
 /**
- * Havuzu ihtiyaçlara dağıtır: hiçbir miktar iki kez sayılmaz ve toplam karşılanan en yüksektir.
+ * Havuzu ihtiyaçlara dağıtır ve her ihtiyaca hangi malzemeden ne kadar verildiğini döndürür: hiçbir miktar iki kez sayılmaz ve toplam karşılanan en yüksektir.
  * Muadiller kesişince önceki ihtiyaca verilen miktar başka malzemeye kaydırılabilir (artırma yolu); önceki ihtiyacın karşılanan toplamı azalmaz.
- * Hesap binde bir tam sayılarla yapılır. `artan`: ana malzemeden artan stok ilk satırında görünsün.
+ * Hesap binde bir tam sayılarla yapılır.
  */
-function dagit(g: Gerek[], miktar: number[], havuz0: Map<string, number>, artan: boolean): number[] {
+export function akislar(g: Gerek[], miktar: number[], havuz0: Map<string, number>): Map<string, number>[] {
   const bin = (n: number) => Math.round(n * 1000);
   const havuz = new Map([...havuz0].map(([k, v]) => [k, bin(v)]));
   const akis = g.map(() => new Map<string, number>());
@@ -94,10 +94,14 @@ function dagit(g: Gerek[], miktar: number[], havuz0: Map<string, number>, artan:
   const acik = miktar.map(bin);
   g.forEach((x, i) => { const v = Math.min(acik[i], havuz.get(x.malzeme) ?? 0); if (v > 0) { acik[i] -= v; havuz.set(x.malzeme, havuz.get(x.malzeme)! - v); akis[i].set(x.malzeme, v); } });
   g.forEach((_, i) => { while (acik[i] > 0) { const v = yol(i, acik[i], new Set()); if (!v) break; acik[i] -= v; } });
-  return g.map((x, i) => {
-    const ek = artan && g.findIndex(y => y.malzeme === x.malzeme) === i ? havuz.get(x.malzeme) ?? 0 : 0;
-    return (bin(miktar[i]) - acik[i] + ek) / 1000;
-  });
+  return akis.map(m => new Map([...m].filter(([, n]) => n > 0).map(([mz, n]) => [mz, n / 1000])));
+}
+/** Her ihtiyacın karşılanan miktarı. `artan`: ana malzemeden artan stok ilk satırında görünsün. */
+function dagit(g: Gerek[], miktar: number[], havuz: Map<string, number>, artan: boolean): number[] {
+  const akis = akislar(g, miktar, havuz);
+  const kullanilan = (mz: string) => akis.reduce((a, m) => a + (m.get(mz) ?? 0), 0);
+  return g.map((x, i) => yuvarla([...akis[i].values()].reduce((a, n) => a + n, 0)
+    + (artan && g.findIndex(y => y.malzeme === x.malzeme) === i ? (havuz.get(x.malzeme) ?? 0) - kullanilan(x.malzeme) : 0)));
 }
 
 export function ihtiyacHesapla(g: Gerek[], lotlar: Lot[], gelecek: Map<string, number>, bugun: string): IhtiyacSatiri[] {
