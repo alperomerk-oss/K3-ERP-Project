@@ -96,6 +96,21 @@
           "x-ms-dataverse-type": "DecimalType",
           "x-ms-schema-name": "k3_birimfiyat"
         },
+        "k3_kapamanedeni": {
+          "type": "string",
+          "title": "Kapatma nedeni",
+          "x-ms-dataverse-attribute": "k3_kapamanedeni",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_kapamanedeni",
+          "maxLength": 500
+        },
+        "k3_kapananmiktar": {
+          "type": "string",
+          "title": "Kapatılan (gelmeyecek) miktar",
+          "x-ms-dataverse-attribute": "k3_kapananmiktar",
+          "x-ms-dataverse-type": "DecimalType",
+          "x-ms-schema-name": "k3_kapananmiktar"
+        },
         "k3_malzeme": {
           "type": "string",
           "title": "Malzeme",
@@ -119,6 +134,14 @@
           "x-ms-dataverse-attribute": "k3_miktar",
           "x-ms-dataverse-type": "DecimalType",
           "x-ms-schema-name": "k3_miktar"
+        },
+        "k3_sartname": {
+          "type": "string",
+          "title": "Şartname / rev.",
+          "x-ms-dataverse-attribute": "k3_sartname",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_sartname",
+          "maxLength": 150
         },
         "k3_satinalma": {
           "type": "string",
@@ -153,6 +176,22 @@
           "x-ms-dataverse-attribute": "k3_satir",
           "x-ms-dataverse-type": "IntegerType",
           "x-ms-schema-name": "k3_satir"
+        },
+        "k3_satkalemi": {
+          "type": "string",
+          "title": "SAT kalemi",
+          "x-ms-dataverse-attribute": "k3_satkalemi",
+          "x-ms-dataverse-type": "LookupType",
+          "x-ms-schema-name": "k3_satkalemi"
+        },
+        "k3_satkaleminame": {
+          "type": "string",
+          "title": "k3_satkaleminame",
+          "x-ms-dataverse-attribute": "k3_satkaleminame",
+          "x-ms-dataverse-type": "StringType",
+          "x-ms-schema-name": "k3_satkalemiName",
+          "x-ms-read-only": true,
+          "maxLength": 850
         },
         "k3_termin": {
           "type": "string",

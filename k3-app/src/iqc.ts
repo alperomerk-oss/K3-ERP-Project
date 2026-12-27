@@ -3,7 +3,7 @@
 // Sonuç: ret → NCR (FR-QMS-002-F01); kabul / şartlı kabul → CoC (FR-QMS-013 alanları); kimyasal → SDS/MSDS + CoA.
 // Kabul edilen lot, gerekli belgeler doğrulanana kadar "Beklemede" kalır ve üretimde kullanılamaz (FR-QMS-007 notu).
 import { bind, BIRIM, C, create, DEPO, fmtNum, get, label, list, nowIso, ref, SET, today, update, uploadFile, type Rec } from './data';
-import { sayi, sayiOku } from './ihtiyac';
+import { saKalan, sayi, sayiOku, yuvarla } from './ihtiyac';
 import { openNcr } from './kalite';
 
 const stamp = (who: string) => `${new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} · ${who}`;
@@ -204,9 +204,9 @@ export async function saveReceipt(p: ReceiptIn, who: string): Promise<string> {
   const ks = await list(SET.satinalmakalemi, { filter: `_k3_satinalma_value eq ${sa.k3_satinalmaid}` });
   let complete = true;
   for (const k of ks) {
-    const t = (k.k3_teslimalinan ?? 0) + (recv.get(k.k3_satinalmakalemiid) ?? 0);
+    const t = yuvarla((k.k3_teslimalinan ?? 0) + (recv.get(k.k3_satinalmakalemiid) ?? 0));
     if (recv.has(k.k3_satinalmakalemiid)) await update(SET.satinalmakalemi, k.k3_satinalmakalemiid, { k3_teslimalinan: t });
-    if (t < (k.k3_miktar ?? 0)) complete = false;
+    if (saKalan({ ...k, k3_teslimalinan: t }) > 0) complete = false;
   }
   await update(SET.satinalma, sa.k3_satinalmaid, { k3_durum: complete ? C(4) : C(3) });
   const dupTxt = dup.length ? ` UYARI: aynı tedarikçi etiketi (takip anahtarı) daha önce alındı: ${dup.map(x => `${x.k3_hmlotno} (${x.k3_takipkey})`).join(', ')}.` : '';

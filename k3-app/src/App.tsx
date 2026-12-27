@@ -22,10 +22,11 @@ import Sevkiyat from './Sevkiyat';
 import Musteri from './Musteri';
 import SatinAlma from './SatinAlma';
 import OnayMatrisi from './OnayMatrisi';
+import MalzemePlani from './MalzemePlani';
 import Malzemeler from './Malzemeler';
 import Bom from './Bom';
 
-export type PageId = 'home' | 'teklif' | 'siparis' | 'malkabul' | 'lot' | 'iz' | 'rapor' | 'isemri' | 'uretim' | 'ncr' | 'fqc' | 'fai' | 'capa' | 'scar' | 'sevk' | 'musteri' | 'satinalma' | 'onaymatrisi' | 'malzeme' | 'bom';
+export type PageId = 'home' | 'teklif' | 'siparis' | 'malkabul' | 'lot' | 'iz' | 'rapor' | 'isemri' | 'uretim' | 'ncr' | 'fqc' | 'fai' | 'capa' | 'scar' | 'sevk' | 'musteri' | 'satinalma' | 'onaymatrisi' | 'malzeme' | 'bom' | 'plan';
 export type Route = { page: PageId; id?: string; q?: string };
 const NavCtx = createContext<(r: Route) => void>(() => {});
 export const useNav = () => useContext(NavCtx);
@@ -34,7 +35,7 @@ type Item = { id: PageId | string; label: string; icon: string; soon?: boolean }
 export const MENU: { title?: string; items: Item[] }[] = [
   { items: [{ id: 'home', label: 'Ana sayfa', icon: 'home' }] },
   { title: 'Satış', items: [{ id: 'teklif', label: 'Teklifler', icon: 'teklif' }, { id: 'siparis', label: 'Siparişler', icon: 'siparis' }] },
-  { title: 'Tedarik ve depo', items: [{ id: 'satinalma', label: 'Satın alma (SAT / SA)', icon: 'siparis' }, { id: 'malkabul', label: 'Mal kabul', icon: 'malkabul' }, { id: 'lot', label: 'Hammadde lotları', icon: 'lot' }] },
+  { title: 'Tedarik ve depo', items: [{ id: 'plan', label: 'Malzeme planı', icon: 'rapor' }, { id: 'satinalma', label: 'Satın alma (SAT / SA)', icon: 'siparis' }, { id: 'malkabul', label: 'Mal kabul', icon: 'malkabul' }, { id: 'lot', label: 'Hammadde lotları', icon: 'lot' }] },
   { title: 'Üretim', items: [{ id: 'bom', label: 'Malzeme listeleri (BOM)', icon: 'teklif' }, { id: 'isemri', label: 'İş emirleri', icon: 'uretim' }, { id: 'uretim', label: 'Operatör ekranı', icon: 'operator' }] },
   { title: 'Kalite', items: [{ id: 'ncr', label: 'Uygunsuzluk (NCR)', icon: 'kalite' }, { id: 'fqc', label: 'Final muayene (FQC)', icon: 'fqc' }, { id: 'fai', label: 'İlk parça (FAI)', icon: 'fai' }, { id: 'capa', label: 'CAPA / 8D', icon: 'capa' }, { id: 'scar', label: 'Tedarikçi SCAR', icon: 'scar' }] },
   { title: 'Lojistik', items: [{ id: 'sevk', label: 'Sevkiyat ve CoC', icon: 'sevk' }] },
@@ -52,6 +53,7 @@ function Page({ route }: { route: Route }) {
     case 'satinalma': return <SatinAlma initialId={route.id} q={route.q} />;
     case 'onaymatrisi': return <OnayMatrisi />;
     case 'malzeme': return <Malzemeler initialId={route.id} />;
+    case 'plan': return <MalzemePlani initialId={route.id} />;
     case 'bom': return <Bom initialId={route.id} q={route.q} />;
     case 'siparis': return <Siparisler />;
     case 'malkabul': return <MalKabul initialId={route.id} />;

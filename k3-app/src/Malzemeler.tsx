@@ -1,11 +1,12 @@
 // Malzeme kartları (ana veri): liste, kart, stok ve minimum stok takibi. Kurallar malzemekural.ts.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { BIRIM, BOM_DURUM, C, DEPO, fmtDate, fmtDateTime, fmtNum, get, label, list, SET, today, type Rec } from './data';
 import { Badge, Choice, Field, useAction, useMasters, useMe, YesNo, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
-import { ihtiyacHesapla, uygunLot, type Lot } from './ihtiyac';
-import { emptyMalzeme, HAREKET_MALZEME, loadStok, malzemeKullanimi, minimumDurumu, saveMalzeme, setPasif, toMalzemeForm, type MalzemeForm, type Stok } from './malzemekural';
+import { ihtiyacHesapla, uygunLot, yuvarla, type Lot } from './ihtiyac';
+import { planOku, type PlanSatir } from './isler';
+import { emptyMalzeme, HAREKET_MALZEME, loadStok, malzemeKullanimi, saveMalzeme, setPasif, toMalzemeForm, type MalzemeForm, type Stok } from './malzemekural';
 
 type View = { v: 'list' } | { v: 'edit'; id?: string } | { v: 'kart'; id: string };
 const KDURUM: Record<Lot['durum'], string> = { kabul: 'Kabul', bekle: 'Beklemede', diger: 'Kullanılamaz' };
@@ -23,20 +24,19 @@ const ozet = (id: string, s: Stok) => ihtiyacHesapla([{ malzeme: id, alternatif:
 function Liste({ go }: { go: (v: View) => void }) {
   const { malzeme, byId } = useMasters();
   const nav = useNav();
-  const [stok, setStok] = useState<Stok | null>(null);
+  const [oz, setOz] = useState<Map<string, PlanSatir> | null>(null);
   const [st, setSt] = useState<number | string | null>(null);
   const [err, setErr] = useState('');
-  useEffect(() => { loadStok(malzeme.map(m => m.k3_malzemeid), byId).then(setStok).catch(e => setErr((e as Error).message)); }, [malzeme, byId]);
-  const oz = useMemo(() => new Map(stok ? malzeme.map(m => [m.k3_malzemeid, ozet(m.k3_malzemeid, stok)]) : []), [stok, malzeme]);
-  const kul = (r: Rec) => oz.get(r.k3_malzemeid)?.kullanilabilir ?? 0;
-  const minD = useMemo(() => new Map((stok ? minimumDurumu(malzeme, stok) : []).map(x => [x.id, x])), [stok, malzeme]);
-  const alt = (r: Rec) => minD.has(r.k3_malzemeid);
+  useEffect(() => { planOku(malzeme, byId).then(p => setOz(new Map(p.satirlar.map(s => [s.malzeme, s])))).catch(e => setErr((e as Error).message)); }, [malzeme, byId]);
+  const kul = (r: Rec) => oz?.get(r.k3_malzemeid)?.stok ?? 0;
+  const gel = (r: Rec) => { const s = oz?.get(r.k3_malzemeid); return s ? yuvarla(s.yolda + s.talepte) : 0; };
+  const alt = (r: Rec) => !!oz?.get(r.k3_malzemeid)?.minAlti;
   const durum = (r: Rec) => (r.k3_pasif ? 'Pasif' : alt(r) ? 'Minimum altı' : 'Aktif');
   const tone = (d: string) => (d === 'Pasif' ? 'grey' as const : d === 'Aktif' ? 'green' as const : 'red' as const);
   const follow: FollowRow[] = malzeme.filter(alt).map(r => {
-    const g = oz.get(r.k3_malzemeid)?.gelecek ?? 0;
-    return { key: r.k3_malzemeid, title: r.k3_ad, sub: r.k3_kod, mid: `${fmtNum(kul(r), 3)} / ${fmtNum(r.k3_minstok, 3)} ${label(BIRIM, r.k3_birim)}`, midSub: g ? `${fmtNum(g, 3)} yolda / kabulde` : 'Açık talep yok',
-      badge: { text: minD.get(r.k3_malzemeid)?.talepGerek ? 'Talep aç' : 'Minimum altı', tone: 'red' }, onClick: () => (minD.get(r.k3_malzemeid)?.talepGerek ? nav({ page: 'satinalma', q: `new?malzeme=${r.k3_malzemeid}` }) : go({ v: 'kart', id: r.k3_malzemeid })) };
+    const g = gel(r), s = oz!.get(r.k3_malzemeid)!, talep = s.oneri > 0 && !r.k3_pasif;
+    return { key: r.k3_malzemeid, title: r.k3_ad, sub: r.k3_kod, mid: `${fmtNum(s.minKalan, 3)} / ${fmtNum(r.k3_minstok, 3)} ${label(BIRIM, r.k3_birim)}`, midSub: g ? `${fmtNum(g, 3)} yolda / kabulde` : 'Açık talep yok',
+      badge: { text: talep ? 'Talep aç' : 'Minimum altı', tone: 'red' }, onClick: () => (talep ? nav({ page: 'satinalma', q: `new?plan=${r.k3_malzemeid}` }) : go({ v: 'kart', id: r.k3_malzemeid })) };
   });
   const cols: Col<Rec>[] = [
     { key: 'ad', title: 'Malzeme', value: r => `${r.k3_ad} ${r.k3_kod}`, filter: 'text', hideMobileLabel: true, render: r => <><b>{r.k3_ad}</b><div className="muted small">{r.k3_kod}</div></> },
@@ -51,15 +51,15 @@ function Liste({ go }: { go: (v: View) => void }) {
       <div className="page-head"><div><h1>Malzemeler</h1><p className="muted small">Malzeme kartları · stok yalnız kabul edilmiş ve kullanılabilir lotlardan hesaplanır</p></div>
         <button className="primary" onClick={() => go({ v: 'edit' })}>+ Yeni malzeme</button></div>
       {err && <div className="card err">{err}</div>}
-      {!stok && !err && <div className="loading">Yükleniyor…</div>}
-      {stok && <>
+      {!oz && !err && <div className="loading">Yükleniyor…</div>}
+      {oz && <>
         <SummaryCards items={[
           { label: 'Aktif malzeme', value: String(malzeme.filter(m => !m.k3_pasif).length), sub: `${malzeme.length} kart`, tone: 'blue', onClick: () => setSt(null) },
           { label: 'Minimum altı', value: String(malzeme.filter(alt).length), sub: 'Satın alma talebi gerekebilir', tone: malzeme.some(alt) ? 'red' : 'green', onClick: () => setSt('Minimum altı') },
-          { label: 'Yolda / kabulde', value: String(malzeme.filter(m => (oz.get(m.k3_malzemeid)?.gelecek ?? 0) > 0).length), sub: 'Açık talep, sipariş veya bekleyen lot', tone: 'purple' },
+          { label: 'Yolda / kabulde', value: String(malzeme.filter(m => gel(m) > 0).length), sub: 'Açık talep, sipariş veya bekleyen lot', tone: 'purple' },
         ]} />
         <div className="dash2">
-          <FollowUp rows={follow} head={['Malzeme', 'Stok / minimum']} empty="Minimum stoğun altında malzeme yok." />
+          <FollowUp rows={follow} head={['Malzeme', 'İşlerden kalan stok / minimum']} empty="Minimum stoğun altında malzeme yok." />
           <StatusSplit rows={['Aktif', 'Minimum altı', 'Pasif'].map(t => ({ key: t, label: t, tone: tone(t), count: malzeme.filter(m => durum(m) === t).length }))} active={st} onPick={setSt} />
         </div>
         <DataGrid rows={malzeme} cols={cols} rowKey={r => r.k3_malzemeid} onRow={r => go({ v: 'kart', id: r.k3_malzemeid })} file="malzemeler" search="Ad, kod, üretici ara…" pre={r => !st || durum(r) === st} />
@@ -97,7 +97,7 @@ function Edit({ id, onDone }: { id?: string; onDone: (id?: string) => void }) {
         <Field label="Raf ömrü takibi"><YesNo value={f.rafomru} onChange={v => set({ rafomru: v })} yes="Var" no="Yok" /></Field>
         <div className="grid2">
           <Field label="Out-time limiti (saat)" hint="Boş: sınır yok"><input inputMode="decimal" value={f.outtime} onChange={e => set({ outtime: e.target.value })} /></Field>
-          <Field label="Minimum stok" hint="Kullanılabilir stok bunun altına düşerse ana sayfada uyarı çıkar. Boş: takip edilmez"><input inputMode="decimal" value={f.minstok} onChange={e => set({ minstok: e.target.value })} /></Field>
+          <Field label="Minimum stok" hint="Sıradaki işlerden sonra kalan stok bunun altına düşerse uyarı ve talep önerisi çıkar. Boş: takip edilmez"><input inputMode="decimal" value={f.minstok} onChange={e => set({ minstok: e.target.value })} /></Field>
         </div>
       </section>
       <div className="actions"><button className="primary" disabled={busy} onClick={save}>Kaydet</button></div>
@@ -124,7 +124,7 @@ function Kart({ id, go }: { id: string; go: (v: View) => void }) {
     <div className="page wide">
       <div className="page-head"><button className="back" onClick={() => go({ v: 'list' })}>‹ Malzemeler</button>
         <div className="actions"><button className="secondary" onClick={() => go({ v: 'edit', id })}>Düzenle</button>
-          <button className="secondary" onClick={() => nav({ page: 'satinalma', q: `new?malzeme=${id}` })}>Talep aç</button></div></div>
+          <button className="secondary" onClick={() => nav({ page: 'satinalma', q: `new?plan=${id}` })}>Talep aç</button></div></div>
       <div className="card">
         <div className="row-main"><h1 style={{ margin: 0 }}>{m.k3_ad}</h1><Badge text={m.k3_pasif ? 'Pasif' : 'Aktif'} tone={m.k3_pasif ? 'grey' : 'green'} /></div>
         <div className="row-sub"><span>{m.k3_kod}</span><span>{[m.k3_uretici, m.k3_ureticiurunkodu].filter(Boolean).join(' · ')}</span><span>{m.k3_sartname}</span><span>{label(DEPO, m.k3_depolamasarti)}</span></div>

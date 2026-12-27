@@ -18,7 +18,8 @@ export const K3_satsk3_kaynak = {
   313000002: 'Stokseviyesi',
   313000003: 'Ekipman_kalibrasyon',
   313000004: 'Proje_geli_tirme',
-  313000005: 'Di_er'
+  313000005: 'Di_er',
+  313000006: 'Malzemeplan_'
 } as const;
 export type K3_satsk3_kaynak = keyof typeof K3_satsk3_kaynak;
 export const K3_satsstatecode = {

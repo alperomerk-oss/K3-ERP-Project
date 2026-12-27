@@ -1,5 +1,6 @@
 // KPI data: loads the (small) transactional tables once and derives the K3-SUR-001 indicators available today.
 import { C, list, ref, SET, today, type Rec } from './data';
+import { saKalan } from './ihtiyac';
 
 export type Snapshot = {
   teklif: Rec[]; siparis: Rec[]; sk: Rec[]; urun: Rec[]; sa: Rec[]; sak: Rec[]; mk: Rec[]; mkk: Rec[]; hm: Rec[]; ie: Rec[]; ops: Rec[]; ncr: Rec[]; fqc: Rec[]; fai: Rec[]; capa: Rec[]; scar: Rec[]; sevk: Rec[]; sevkk: Rec[];
@@ -12,7 +13,7 @@ export async function loadSnapshot(): Promise<Snapshot> {
     list(SET.sipariskalemi, { select: ['k3_sipariskalemiid', '_k3_siparis_value', 'k3_lot', 'k3_miktar', 'k3_termin', 'k3_musteriparcano'] }),
     list(SET.urun, { select: ['k3_urunid', 'k3_urunkodu', 'k3_durum', '_k3_sipariskalemi_value', '_k3_musteri_value'] }),
     list(SET.satinalma, { select: ['k3_satinalmaid', 'k3_sano', 'k3_durum', 'k3_eslesme', '_k3_tedarikci_value'] }),
-    list(SET.satinalmakalemi, { select: ['k3_satinalmakalemiid', '_k3_satinalma_value', 'k3_miktar', 'k3_teslimalinan', 'k3_termin'] }),
+    list(SET.satinalmakalemi, { select: ['k3_satinalmakalemiid', '_k3_satinalma_value', 'k3_miktar', 'k3_teslimalinan', 'k3_kapananmiktar', 'k3_termin'] }),
     list(SET.malkabul, { select: ['k3_malkabulid', 'k3_iqcno', '_k3_satinalma_value', '_k3_tedarikci_value', 'k3_kabulzamani'] }),
     list(SET.malkabulkalemi, { select: ['k3_malkabulkalemiid', '_k3_malkabul_value', 'k3_karar', 'createdon'] }),
     list(SET.hmlot, { select: ['k3_hmlotid', 'k3_hmlotno', 'k3_kalitedurumu', 'k3_skt', 'k3_outtimedakika', '_k3_malkabulkalemi_value', '_k3_malzeme_value'] }),
@@ -38,7 +39,7 @@ export function kpis(s: Snapshot) {
   const acikSiparis = s.siparis.filter(x => ![C(4), C(5)].includes(x.k3_durum));
   const g1Bekleyen = acikSiparis.filter(x => !x.k3_g1onay).length;
   const aktifSa = new Set(s.sa.filter(x => x.k3_durum !== C(5)).map(x => x.k3_satinalmaid));
-  const bekleyenSak = s.sak.filter(k => aktifSa.has(ref(k, 'k3_satinalma')) && (k.k3_teslimalinan ?? 0) < (k.k3_miktar ?? 0)).length;
+  const bekleyenSak = s.sak.filter(k => aktifSa.has(ref(k, 'k3_satinalma')) && saKalan(k) > 0).length;
   const eslesmeKontrol = s.sa.filter(x => x.k3_eslesme === C(1) || x.k3_eslesme === C(2));
   const lotRet = s.mkk.filter(k => k.k3_karar === C(3)).length;
   const karantina = s.hm.filter(h => h.k3_kalitedurumu === C(2)).length;

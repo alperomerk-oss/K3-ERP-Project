@@ -8,7 +8,7 @@ import { Icon } from './icons';
 import { useNav } from './App';
 import { Badge, Choice, Field, YesNo, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { LotLabelView, PrintArea, type LotLabel } from './Labels';
-import { sayiYaz, yuvarla } from './ihtiyac';
+import { saKalan, sayiYaz } from './ihtiyac';
 import { DocPrint, Fr007Print } from './IqcPrint';
 import {
   attachDoc, DOC_ACCEPT, DOC_MAX_MB, docAd, fileError, BELGE_ROWS, coldOk, decideDoc, docErrors, docNcr, docsOf, FORMS, frozen, GBD, GHS, lineBlockers, lineErrors, loadReceipt, lotOf, num, overall, parseJson,
@@ -36,7 +36,7 @@ function PickPo({ onPick, onOpen }: { onPick: (sa: Rec) => void; onOpen: (id: st
   useEffect(() => {
     Promise.all([
       list(SET.satinalma, { orderBy: ['k3_sano desc'], top: 500 }),
-      list(SET.satinalmakalemi, { select: ['_k3_satinalma_value', '_k3_malzeme_value', 'k3_miktar', 'k3_teslimalinan', 'k3_termin'] }),
+      list(SET.satinalmakalemi, { select: ['_k3_satinalma_value', '_k3_malzeme_value', 'k3_miktar', 'k3_teslimalinan', 'k3_kapananmiktar', 'k3_termin'] }),
       list(SET.malkabul, { orderBy: ['createdon desc'], top: 500 }),
     ]).then(([a, b, c]) => { setSas(a); setSak(b); setMks(c); }).catch(e => setErr(e.message));
   }, []);
@@ -45,7 +45,7 @@ function PickPo({ onPick, onOpen }: { onPick: (sa: Rec) => void; onOpen: (id: st
   const ted = (r: Rec) => byId.get(ref(r, 'k3_tedarikci') ?? '')?.k3_ad ?? '';
   const info = useMemo(() => new Map(all.map(r => {
     const ks = sak.filter(k => ref(k, 'k3_satinalma') === r.k3_satinalmaid);
-    const kalan = ks.filter(k => (k.k3_teslimalinan ?? 0) < (k.k3_miktar ?? 0));
+    const kalan = ks.filter(k => saKalan(k) > 0);
     return [r.k3_satinalmaid, { ks, kalan, termin: kalan.map(k => k.k3_termin).filter(Boolean).sort()[0] as string | undefined,
       mz: [...new Set(ks.map(k => byId.get(ref(k, 'k3_malzeme') ?? '')?.k3_ad).filter(Boolean))].join(', ') }];
   })), [all, sak, byId]);
@@ -151,8 +151,8 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
   const [now] = useState(() => new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }));
   useEffect(() => {
     list(SET.satinalmakalemi, { filter: `_k3_satinalma_value eq ${sa.k3_satinalmaid}`, orderBy: ['k3_satir asc'] }).then(ks =>
-      setRows(ks.filter(k => (k.k3_teslimalinan ?? 0) < (k.k3_miktar ?? 0)).map(k => {
-        const kalan = sayiYaz(yuvarla((k.k3_miktar ?? 0) - (k.k3_teslimalinan ?? 0)));
+      setRows(ks.filter(k => saKalan(k) > 0).map(k => {
+        const kalan = sayiYaz(saKalan(k));
         return { key: ++seq, sak: k, include: true, ureticilotu: '', seri: '', etMusno: '', etMalzno: '', etMalzad: '', miktar: kalan, irsaliyemiktar: kalan, skt: '', sicaklik: '', aciklama: '', kimyasal: false };
       })));
   }, [sa]);
@@ -236,7 +236,7 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
       {rows && !rows.length && <div className="card">Bu siparişte teslim bekleyen kalem yok.</div>}
       {rows?.map((r, idx) => {
         const mz = byId.get(ref(r.sak, 'k3_malzeme') ?? '');
-        const kalan = (r.sak.k3_miktar ?? 0) - (r.sak.k3_teslimalinan ?? 0);
+        const kalan = saKalan(r.sak);
         const over = rows.filter(x => x.include && x.sak === r.sak).reduce((a, x) => a + num(x.miktar), 0) > kalan;
         const errs = tried && r.include ? lineErrors(r, mz, bk) : [];
         const birim = label(BIRIM, mz?.k3_birim);

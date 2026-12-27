@@ -1,7 +1,7 @@
 // Malzeme kartı kuralları ve stok / gelecek miktar okuma. QP-MFG-004 §7 (parça/malzeme bilgisi), QP-LOG-001 §8 (kullanılabilir lot).
 // Ekran: Malzemeler.tsx. Hesap: ihtiyac.ts.
-import { C, create, KALITE, list, listAll, ref, SET, today, update, type Rec } from './data';
-import { minimumAltinda, sayiOku, sayiYaz, ucHane, yuvarla, type Lot, type MinDurum } from './ihtiyac';
+import { C, create, KALITE, list, listAll, ref, SET, update, type Rec } from './data';
+import { saKalan, sayiOku, sayiYaz, ucHane, yuvarla, type Lot } from './ihtiyac';
 import { log } from './onay';
 import type { Yol } from './planlama';
 
@@ -32,7 +32,7 @@ export async function loadStok(malzemeIds: string[], byId: Map<string, Rec>): Pr
   const [hm, hr, sak, satk] = await Promise.all([
     listByIds(SET.hmlot, '_k3_malzeme_value', malzemeIds, { select: ['k3_hmlotid', 'k3_hmlotno', '_k3_malzeme_value', 'k3_kalitedurumu', 'k3_skt', 'k3_outtimedakika', 'k3_kabulzamani', 'createdon'] }),
     listByIds(SET.hmhareket, HAREKET_MALZEME, malzemeIds, { select: ['_k3_hmlot_value', 'k3_miktar'] }),
-    listByIds(SET.satinalmakalemi, '_k3_malzeme_value', malzemeIds, { select: ['_k3_satinalma_value', '_k3_malzeme_value', 'k3_miktar', 'k3_teslimalinan', 'k3_termin'] }),
+    listByIds(SET.satinalmakalemi, '_k3_malzeme_value', malzemeIds, { select: ['_k3_satinalma_value', '_k3_malzeme_value', 'k3_miktar', 'k3_teslimalinan', 'k3_kapananmiktar', 'k3_termin'] }),
     listByIds(SET.satkalemi, '_k3_malzeme_value', malzemeIds, { select: ['_k3_sat_value', '_k3_malzeme_value', 'k3_miktar', 'k3_saedilen'] }),
   ]);
   const [sa, sat] = await Promise.all([
@@ -45,7 +45,7 @@ export async function loadStok(malzemeIds: string[], byId: Map<string, Rec>): Pr
   const acikSa = new Map(sa.filter(s => ![C(4), C(5)].includes(s.k3_durum)).map(s => [s.k3_satinalmaid, s]));   // Tamamlandı, İptal dışında
   const acikSat = new Map(sat.filter(s => [C(0), C(1), C(2), C(4)].includes(s.k3_durum)).map(s => [s.k3_satid, s])); // Taslak, Onay bekliyor, Onaylandı, Kısmen dönüştü
   sak.forEach(k => { const s = acikSa.get(ref(k, 'k3_satinalma')!); // Taslak, Onay bekliyor ve Onaylandı: tedarikçiye henüz gönderilmedi
-    if (s) ekle(k, (k.k3_miktar ?? 0) - (k.k3_teslimalinan ?? 0), { tur: [C(1), C(2), C(3)].includes(s.k3_durum) ? 'sa' : 'saHazir', tarih: k.k3_termin ?? undefined, no: s.k3_sano }); });
+    if (s) ekle(k, saKalan(k), { tur: [C(1), C(2), C(3)].includes(s.k3_durum) ? 'sa' : 'saHazir', tarih: k.k3_termin ?? undefined, no: s.k3_sano }); });
   satk.forEach(k => { const s = acikSat.get(ref(k, 'k3_sat')!); if (s) ekle(k, (k.k3_miktar ?? 0) - (k.k3_saedilen ?? 0), { tur: [C(2), C(4)].includes(s.k3_durum) ? 'onayli' : 'taslak', no: s.k3_satno }); });
   const lotlar = hm.map((h): Lot => {
     const mz = ref(h, 'k3_malzeme')!;
@@ -53,13 +53,6 @@ export async function loadStok(malzemeIds: string[], byId: Map<string, Rec>): Pr
       limitDk: Math.round((byId.get(mz)?.k3_outtimelimitsaat ?? 0) * 60), kabul: h.k3_kabulzamani ?? h.createdon ?? '', stok: yuvarla(stok.get(h.k3_hmlotid) ?? 0) };
   });
   return { lotlar, gelecek, yol };
-}
-
-export const minimumDurumu = (malzeme: Rec[], s: Stok): MinDurum[] => minimumAltinda(malzeme.map(m => ({ id: m.k3_malzemeid, min: m.k3_minstok, pasif: !!m.k3_pasif })), s.lotlar, s.gelecek, today());
-/** Ana sayfa uyarısı: yalnız minimum stoğu yazılmış malzemelerin stoğu okunur. */
-export async function minimumUyarilari(malzeme: Rec[], byId: Map<string, Rec>): Promise<MinDurum[]> {
-  const takip = malzeme.filter(m => !m.k3_pasif && (m.k3_minstok ?? 0) > 0);
-  return minimumDurumu(takip, await loadStok(takip.map(m => m.k3_malzemeid), byId));
 }
 
 // ---------------------------------------------------------------- kart

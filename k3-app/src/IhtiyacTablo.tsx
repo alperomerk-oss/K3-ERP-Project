@@ -5,7 +5,7 @@ import { useNav } from './App';
 import type { Ihtiyac } from './isler';
 import type { YolNotu } from './planlama';
 
-const yolMetni = (n: YolNotu, bas?: string) => n.tur === 'kabul' ? 'Kabul bekliyor' : n.tur === 'sa' ? (n.kapsar ? `Yolda, ${fmtDate(n.tarih)}` : n.tarih ? `Geç geliyor, ${fmtDate(n.tarih)}${bas ? ` (başlangıç ${fmtDate(bas)})` : ''}` : 'Yolda, geliş tarihi yok')
+export const yolMetni = (n: YolNotu, bas?: string) => n.tur === 'kabul' ? 'Kabul bekliyor' : n.tur === 'sa' ? (n.kapsar ? `Yolda, ${fmtDate(n.tarih)}` : n.tarih ? `Geç geliyor, ${fmtDate(n.tarih)}${bas ? ` (başlangıç ${fmtDate(bas)})` : ''}` : 'Yolda, geliş tarihi yok')
   : n.tur === 'saHazir' ? 'Sipariş tedarikçiye gönderilmedi' : n.tur === 'onayli' ? 'Talepte, siparişe dönmedi' : 'Talep hazırlanıyor';
 
 export function IhtiyacTablo({ veri, onTalep }: { veri: Ihtiyac; onTalep?: () => void }) {

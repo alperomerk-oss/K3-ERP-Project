@@ -208,7 +208,8 @@
             "Stok seviyesi",
             "Ekipman / kalibrasyon",
             "Proje / geliştirme",
-            "Diğer"
+            "Diğer",
+            "Malzeme planı"
           ],
           "x-ms-enum-values": [
             313000000,
@@ -216,9 +217,11 @@
             313000002,
             313000003,
             313000004,
-            313000005
+            313000005,
+            313000006
           ],
           "Color": [
+            null,
             null,
             null,
             null,

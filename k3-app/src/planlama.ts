@@ -63,8 +63,8 @@ export const partiOf = (ie: Record<string, unknown>): Parti => ({ id: String(ie.
 // ================================================================ ihtiyacın işlere dağıtılması (§5.2)
 /** `satir`: iş emri malzeme satırı (iş emrine BOM alınmışsa). */
 export type IsGerek = Gerek & { satir?: string };
-/** İhtiyaç sahibi: iş emri açılmış parti veya sipariş kaleminin iş emri açılmamış adedi. `oncelik`: 0–3 = P1–P4. */
-export type Is = { id: string; ad: string; bas: string; bit?: string; oncelik: number; termin?: string; sipno: string; gerek: IsGerek[]; ayrilan?: Ayrilan[]; ayirmaZaman?: string };
+/** İhtiyaç sahibi: iş emri açılmış parti veya sipariş kaleminin iş emri açılmamış adedi. `min`: minimum stok; en son sırada, bugünkü lot tarihiyle hesaplanır. `oncelik`: 0–3 = P1–P4. */
+export type Is = { id: string; ad: string; bas: string; bit?: string; oncelik: number; termin?: string; sipno: string; gerek: IsGerek[]; ayrilan?: Ayrilan[]; ayirmaZaman?: string; min?: boolean };
 export type Ayrilan = { satir?: string; malzeme: string; miktar: number };
 /** Stokta olmayan miktarın kaynağı. saHazir: tedarikçiye gönderilmemiş SA · onayli: SA'ya dönmemiş talep · taslak: hazırlanan talep. */
 export type Yol = { malzeme: string; miktar: number; tur: 'kabul' | 'sa' | 'saHazir' | 'onayli' | 'taslak'; tarih?: string; no?: string };
@@ -75,7 +75,7 @@ export type IsSonuc = { satirlar: DagSatir[]; karsiliksiz: { malzeme: string; mi
 
 const buyuk = (a: string, b: string) => (a > b ? a : b);
 const topla = (m: Map<string, number>) => yuvarla([...m.values()].reduce((a, n) => a + n, 0));
-const sira = (a: Is, b: Is) => a.bas.localeCompare(b.bas) || a.oncelik - b.oncelik || (a.termin ?? '9').localeCompare(b.termin ?? '9') || a.sipno.localeCompare(b.sipno) || a.ad.localeCompare(b.ad);
+const sira = (a: Is, b: Is) => Number(!!a.min) - Number(!!b.min) || a.bas.localeCompare(b.bas) || a.oncelik - b.oncelik || (a.termin ?? '9').localeCompare(b.termin ?? '9') || a.sipno.localeCompare(b.sipno) || a.ad.localeCompare(b.ad);
 
 /**
  * Stoğu ve yoldaki miktarı işlere sırayla dağıtır; hiçbir miktar iki işe sayılmaz. Önce ayrılmış miktarlar (ayırma sırasıyla), sonra başlangıç tarihine göre diğer ihtiyaç.
@@ -87,7 +87,7 @@ export function dagitim(p: { isler: Is[]; lotlar: Lot[]; yol: Yol[]; bugun: stri
   const stok = p.lotlar.filter(l => uygunLot(l, p.bugun)).map(l => ({ ...l })).sort(fefo);
   const bekleyen = p.lotlar.filter(l => l.durum === 'bekle' && l.stok > 0).map(l => ({ ...l })).sort(fefo);
   const yol = p.yol.filter(y => y.miktar > 0).map(y => ({ ...y })).sort((a, b) => (a.tarih ?? '9').localeCompare(b.tarih ?? '9'));
-  const gun = (i: Is) => buyuk(p.bugun, buyuk(i.bas, i.bit ?? ''));
+  const gun = (i: Is) => i.min ? p.bugun : buyuk(p.bugun, buyuk(i.bas, i.bit ?? ''));
   const tarihli = (ls: Lot[], i: Is) => ls.filter(l => l.stok > 0 && (!l.skt || l.skt >= gun(i)));
   const havuz = (xs: { malzeme: string; miktar: number }[]) => { const m = new Map<string, number>(); xs.forEach(x => m.set(x.malzeme, yuvarla((m.get(x.malzeme) ?? 0) + x.miktar))); return m; };
   const lotHavuz = (ls: Lot[]) => havuz(ls.map(l => ({ malzeme: l.malzeme, miktar: l.stok })));
@@ -125,6 +125,37 @@ export type Etki = { is: Is; malzeme: string; once: number; sonra: number };
 export function etki(once: Map<string, IsSonuc>, sonra: Map<string, IsSonuc>, isler: Is[]): Etki[] {
   const eksik = (m: Map<string, IsSonuc>, id: string) => { const t = new Map<string, number>(); m.get(id)?.satirlar.forEach(s => t.set(s.malzeme, yuvarla((t.get(s.malzeme) ?? 0) + s.eksik))); return t; };
   return [...isler].sort(sira).flatMap(i => { const a = eksik(once, i.id); return [...eksik(sonra, i.id)].filter(([mz, n]) => n > (a.get(mz) ?? 0)).map(([malzeme, n]) => ({ is: i, malzeme, once: a.get(malzeme) ?? 0, sonra: n })); });
+}
+
+// ================================================================ malzeme planı ve talep önerisi (§5.7)
+const SONSUZ = '9999-12-31';
+/**
+ * `yolda`: kabul bekleyen lot ve tedarikçiye gönderilmiş SA · `talepte`: talepler ve gönderilmemiş SA · `oneri`: hiçbir talepte veya siparişte olmayan eksik, minimum stok dahil.
+ * `tarih`: ihtiyaç tarihi, bilinmiyorsa boş · `minKalan`: işlerden sonra minimuma kalan stok · `gec`: başlangıca yetişmeyen SA. İşler sıra düzenindedir; son satır minimum stok olabilir.
+ */
+export type PlanSatir = { malzeme: string; pasif: boolean; ihtiyac: number; stok: number; ayrilan: number; serbest: number; yolda: number; talepte: number; eksik: number; oneri: number; min: number; minKalan: number; minAlti: boolean;
+  tarih?: string; ilkEksik?: string; kritik: boolean; gec: YolNotu[]; isler: { is: Is; satir: DagSatir }[] };
+export type Karsiliksiz = { is: Is; malzeme: string; miktar: number };
+/** Malzeme başına durum. Minimum stok, sıranın sonundaki bir iş gibi dağıtılır; bu yüzden öneri işlerin eksiğiyle aynı hesaptan çıkar. */
+export function malzemePlani<T extends Is>(p: { isler: T[]; lotlar: Lot[]; yol: Yol[]; kartlar: { id: string; min?: number; pasif?: boolean }[]; bugun: string }): { satirlar: PlanSatir[]; karsiliksiz: Karsiliksiz[] } {
+  const minler = p.kartlar.filter(k => !k.pasif && (k.min ?? 0) > 0).map((k): Is => ({ id: `min:${k.id}`, ad: 'Minimum stok', bas: SONSUZ, oncelik: 3, sipno: '', min: true, gerek: [{ malzeme: k.id, alternatif: [], miktar: k.min!, kritik: false }] }));
+  const isler = [...p.isler, ...minler].sort(sira), r = dagitim({ isler, lotlar: p.lotlar, yol: p.yol, bugun: p.bugun });
+  const karsiliksiz = p.isler.flatMap(is => r.get(is.id)!.karsiliksiz.map(k => ({ is, ...k })));
+  const top = (xs: number[]) => yuvarla(xs.reduce((a, n) => a + n, 0));
+  const satirlar = p.kartlar.map((k): PlanSatir => {
+    const hepsi = isler.flatMap(i => r.get(i.id)!.satirlar.filter(s => s.malzeme === k.id && s.miktar > 0).map(satir => ({ is: i, satir })));
+    const gercek = hepsi.filter(x => !x.is.min), m = hepsi.find(x => x.is.min)?.satir, min = m?.miktar ?? 0;
+    const lotlar = p.lotlar.filter(l => l.malzeme === k.id), yol = p.yol.filter(y => y.malzeme === k.id && y.miktar > 0);
+    const stok = top(lotlar.filter(l => uygunLot(l, p.bugun)).map(l => l.stok));
+    const ayrilan = yuvarla(top(p.isler.flatMap(i => (i.ayrilan ?? []).filter(a => a.malzeme === k.id).map(a => a.miktar))) - top(karsiliksiz.filter(x => x.malzeme === k.id).map(x => x.miktar)));
+    const alan = gercek.filter(x => x.satir.alinacak > 0).map(x => x.is.bas).sort()[0] ?? (m?.alinacak ? p.bugun : undefined);
+    return { malzeme: k.id, pasif: !!k.pasif, ihtiyac: top(gercek.map(x => x.satir.miktar)), stok, ayrilan, serbest: yuvarla(stok - ayrilan),
+      yolda: top([...lotlar.filter(l => l.durum === 'bekle' && l.stok > 0).map(l => l.stok), ...yol.filter(y => y.tur === 'sa').map(y => y.miktar)]), talepte: top(yol.filter(y => y.tur !== 'sa').map(y => y.miktar)),
+      eksik: top(gercek.map(x => x.satir.eksik)), oneri: top(hepsi.map(x => x.satir.alinacak)), min, minKalan: m?.stok ?? 0, minAlti: min > 0 && m!.stok < min,
+      tarih: !alan || alan === SONSUZ ? undefined : buyuk(alan, p.bugun), ilkEksik: gercek.filter(x => x.satir.eksik > 0 && x.is.bas !== SONSUZ).map(x => x.is.bas).sort()[0], kritik: gercek.some(x => x.satir.kritik),
+      gec: gercek.flatMap(x => x.satir.notlar.filter(n => n.tur === 'sa' && !n.kapsar)), isler: hepsi };
+  }).filter(s => s.ihtiyac || s.min || s.stok || s.yolda || s.talepte);
+  return { satirlar, karsiliksiz };
 }
 
 // ================================================================ ayırma (§5.3–5.5)

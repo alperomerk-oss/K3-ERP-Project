@@ -17,11 +17,15 @@ export interface K3_satinalmakalemisBase {
   importsequencenumber?: number;
   k3_ad: string;
   k3_birimfiyat?: number;
+  k3_kapamanedeni?: string;
+  k3_kapananmiktar?: number;
   "k3_malzeme@odata.bind": string;
   k3_miktar?: number;
+  k3_sartname?: string;
   "k3_satinalma@odata.bind": string;
   k3_satinalmakalemiid: string;
   k3_satir?: number;
+  "k3_satkalemi@odata.bind"?: string;
   k3_termin?: string;
   k3_teslimalinan?: number;
   overriddencreatedon?: string;
@@ -41,6 +45,7 @@ export interface K3_satinalmakalemis extends K3_satinalmakalemisBase {
   createdonbehalfbyyominame: string;
   k3_malzemename?: string;
   k3_satinalmaname?: string;
+  k3_satkaleminame?: string;
   modifiedbyname?: string;
   modifiedbyyominame: string;
   modifiedon?: string;
@@ -60,6 +65,8 @@ export interface K3_satinalmakalemis extends K3_satinalmakalemisBase {
   _k3_malzeme_value?: string;
   k3_satinalma?: object;
   _k3_satinalma_value?: string;
+  k3_satkalemi?: object;
+  _k3_satkalemi_value?: string;
   modifiedby?: object;
   _modifiedby_value?: string;
   modifiedonbehalfby?: object;

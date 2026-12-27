@@ -8,23 +8,22 @@ import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow
 import { notifyApprovers } from './bildirim';
 import { appLink, chainText, check, current, mailto, nextMails, openMail, parseChain, splitMails, useUser, type Adim } from './onay';
 import {
-  approveSa, approveSat, cancelSa, cancelSat, checkSaReady, createSaFromLines, eksikSatirlari, emptySat, flowFor, flowText, FLOW_ROWS, loadSa, loadSat, markSent, newLine, num, openSatLines,
+  approveSa, approveSat, cancelSa, cancelSat, checkSaReady, createSaFromLines, eksikSatirlari, emptySat, flowFor, flowText, FLOW_ROWS, loadSa, loadSat, markSent, kalaniKapat, newLine, num, oneriTalebi, openSatLines,
   PD, remaining, returnSa, returnSat, saMailBody, saTotal, saveSa, saveSat, SD, submitSa, submitSat, toSaHead, toSaLines, toSatForm, type SaHead, type SaLineEdit, type SatForm, type SatLine,
 } from './satinalmakural';
-import { isemriIhtiyaci, siparisIhtiyaci } from './isler';
-import { ihtiyacHesapla, sayiOku, sayiYaz } from './ihtiyac';
-import { loadStok } from './malzemekural';
+import { isemriIhtiyaci, planOku, siparisIhtiyaci } from './isler';
+import { saKalan, sayiOku, sayiYaz } from './ihtiyac';
 
 const satTone = (v?: number): Tone => (v === SD.onayli ? 'green' : v === SD.onayda ? 'amber' : v === SD.ret || v === SD.iptal ? 'red' : v === SD.kismi ? 'blue' : v === SD.tam ? 'green' : 'grey');
 const saTone = (v?: number): Tone => (v === PD.tamam ? 'green' : v === PD.iptal ? 'red' : v === PD.onayda ? 'amber' : v === PD.onayli ? 'blue' : v === PD.gonderildi ? 'amber' : v === PD.taslak ? 'grey' : 'blue');
-/** Yeni talebin başka ekrandan gelen başlangıcı: sipariş/iş emri eksikleri veya minimum stok. */
-type Dolu = { siparis?: string; ihtiyac?: boolean; isemri?: string; malzeme?: string };
+/** Yeni talebin başka ekrandan gelen başlangıcı: sipariş/iş emri eksikleri veya malzeme planı önerisi (malzeme kimlikleri). */
+type Dolu = { siparis?: string; ihtiyac?: boolean; isemri?: string; plan?: string[] };
 type View = { v: 'list'; tab: 'sat' | 'sa' } | { v: 'satEdit'; id?: string; dolu?: Dolu } | { v: 'sat'; id: string } | { v: 'saNew' } | { v: 'sa'; id: string };
 
 export default function SatinAlma({ initialId, q }: { initialId?: string; q?: string }) {
   const p = new URLSearchParams(q?.split('?')[1] ?? '');
   const [view, setView] = useState<View>(initialId ? (q?.startsWith('sa') ? { v: 'sa', id: initialId } : { v: 'sat', id: initialId })
-    : q?.startsWith('new') ? { v: 'satEdit', dolu: { siparis: p.get('siparis') ?? undefined, ihtiyac: p.get('ihtiyac') === '1', isemri: p.get('isemri') ?? undefined, malzeme: p.get('malzeme') ?? undefined } } : { v: 'list', tab: q?.startsWith('sa') ? 'sa' : 'sat' });
+    : q?.startsWith('new') ? { v: 'satEdit', dolu: { siparis: p.get('siparis') ?? undefined, ihtiyac: p.get('ihtiyac') === '1', isemri: p.get('isemri') ?? undefined, plan: p.get('plan')?.split(',') } } : { v: 'list', tab: q?.startsWith('sa') ? 'sa' : 'sat' });
   switch (view.v) {
     case 'satEdit': return <SatEdit id={view.id} dolu={view.dolu} onDone={id => setView(id ? { v: 'sat', id } : { v: 'list', tab: 'sat' })} />;
     case 'sat': return <SatDetail id={view.id} go={setView} />;
@@ -138,14 +137,15 @@ function SatEdit({ id, dolu, onDone }: { id?: string; dolu?: Dolu; onDone: (id?:
   const [sipKs, setSipKs] = useState<Rec[]>([]);
   const [ies, setIes] = useState<Rec[]>([]);
   const [bilgi, setBilgi] = useState('');
+  const oneri = useRef(new Map<string, number>()); // form açılırken önerilen miktarlar
   const basladi = useRef(false);
   useEffect(() => { list(SET.isemri, { select: ['k3_isemriid', 'k3_iseno', 'k3_parcano', 'k3_parcaadi', 'k3_durum'], filter: `k3_durum lt ${C(4)}`, orderBy: ['createdon desc'], top: 300 }).then(setIes).catch(() => setIes([])); }, []);
   useEffect(() => { list(SET.siparis, { select: ['k3_siparisid', 'k3_siparisno', 'k3_musteripono', 'k3_durum', 'k3_g1onay', '_k3_musteri_value'], orderBy: ['createdon desc'], top: 300 }).then(setSips).catch(() => setSips([])); }, []);
   useEffect(() => {
     if (id) loadSat(id).then(({ s, ks }) => { setRec(s); setF(toSatForm(s, ks)); });
     else if (u.name && !basladi.current) { basladi.current = true;
-      doldur(dolu, u.name, byId).then(r => { setF(r.f); setBilgi(r.bilgi); }).catch(e => { setF(emptySat(u.name)); setBilgi(`Eksikler hesaplanamadı: ${(e as Error).message}`); }); }
-  }, [id, u.name, dolu, byId]);
+      doldur(dolu, u.name, malzeme, byId).then(r => { setF(r.f); setBilgi(r.bilgi); oneri.current = r.oneri ?? oneri.current; }).catch(e => { setF(emptySat(u.name)); setBilgi(`Eksikler hesaplanamadı: ${(e as Error).message}`); }); }
+  }, [id, u.name, dolu, malzeme, byId]);
   useEffect(() => {
     if (!f?.siparis) { setSipKs([]); return; }
     list(SET.sipariskalemi, { select: ['k3_sipariskalemiid', 'k3_k3satir', 'k3_musteriparcano', 'k3_miktar'], filter: `_k3_siparis_value eq ${f.siparis}`, orderBy: ['k3_k3satir asc'] }).then(setSipKs).catch(() => setSipKs([]));
@@ -155,6 +155,12 @@ function SatEdit({ id, dolu, onDone }: { id?: string; dolu?: Dolu; onDone: (id?:
   const setLine = (i: number, p: Partial<SatLine>) => setF({ ...f, lines: f.lines.map((l, k) => (k === i ? { ...l, ...p } : l)) });
   const otl = tedarikci.filter(t => f.acil || t.k3_onaydurumu === C(0));
   const save = () => run(async () => {
+    if (oneri.current.size) { // form açıkken başkası aynı eksik için talep açmış olabilir
+      const eski = oneri.current, simdi = new Map((await planOku(malzeme, byId)).satirlar.map(s => [s.malzeme, s.oneri]));
+      const dusen = f.lines.filter(l => (simdi.get(l.malzeme) ?? 0) < (eski.get(l.malzeme) ?? 0));
+      oneri.current = new Map([...eski.keys()].map(k => [k, simdi.get(k) ?? 0]));
+      if (dusen.length) throw new Error(`Öneri değişti, talep kaydedilmedi: ${dusen.map(l => `${byId.get(l.malzeme)?.k3_ad} ${fmtNum(eski.get(l.malzeme), 3)} → ${fmtNum(simdi.get(l.malzeme) ?? 0, 3)}`).join(', ')}. Başka bir talep açılmış veya malzeme gelmiş olabilir. Miktarı kontrol edip yeniden kaydedin.`);
+    }
     const r = await saveSat(rec, f, removed, byId, u.name);
     onDone(r.id);
     return `${r.no} kaydedildi${r.warn.length ? ' — ' + r.warn.join(' ') : ''}`;
@@ -226,7 +232,7 @@ function SatEdit({ id, dolu, onDone }: { id?: string; dolu?: Dolu; onDone: (id?:
 }
 
 /** Yeni talebin ilk hali: kaynak ve eksik malzemeler doldurulur. */
-async function doldur(d: Dolu | undefined, who: string, byId: Map<string, Rec>): Promise<{ f: SatForm; bilgi: string }> {
+async function doldur(d: Dolu | undefined, who: string, malzeme: Rec[], byId: Map<string, Rec>): Promise<{ f: SatForm; bilgi: string; oneri?: Map<string, number> }> {
   const f = emptySat(who);
   const ile = (lines: SatLine[]) => (lines.length ? { lines } : {});
   const metin = (n: number, bomsuz = 0) => [n ? `${n} eksik malzeme eklendi; miktar ve şartları kontrol edin.` : 'Eksik malzeme yok.', bomsuz ? `${bomsuz} kalemin BOM'u olmadığı için ihtiyacı hesaplanamadı.` : ''].filter(Boolean).join(' ');
@@ -239,11 +245,10 @@ async function doldur(d: Dolu | undefined, who: string, byId: Map<string, Rec>):
     const v = await siparisIhtiyaci(d.siparis, byId), ls = eksikSatirlari(v.satirlar, v.tarih, byId);
     return { f: { ...f, kaynak: C(0), siparis: d.siparis, gerekce: 'Sipariş malzeme ihtiyacı', ...ile(ls) }, bilgi: metin(ls.length, v.bomsuz.length) };
   }
-  if (d?.malzeme) {
-    const m = byId.get(d.malzeme), s = await loadStok([d.malzeme], byId);
-    const r = ihtiyacHesapla([{ malzeme: d.malzeme, alternatif: [], miktar: m?.k3_minstok ?? 0, kritik: false }], s.lotlar, s.gelecek, today());
-    const ls = eksikSatirlari(r, undefined, byId).map(l => ({ ...l, ihtiyac: '' }));
-    return { f: { ...f, kaynak: C(2), gerekce: 'Minimum stok seviyesi', lines: ls.length ? ls : [{ ...newLine(), malzeme: d.malzeme, tanim: m?.k3_ad ?? '', sartname: m?.k3_sartname ?? '', birimi: m?.k3_birim ?? undefined, flow: flowFor(m) }] }, bilgi: ls.length ? '' : 'Stok minimumun altında değil; miktarı siz yazın.' };
+  if (d?.plan?.length) {
+    const sec = (await planOku(malzeme, byId)).satirlar.filter(x => d.plan!.includes(x.malzeme) && x.oneri > 0);
+    if (sec.length) return { f: { ...f, ...oneriTalebi(sec, byId) }, bilgi: `${sec.length} malzeme öneriyle geldi. Miktarı, ihtiyaç tarihini ve şartları kontrol edin; tedarikçinin en az sipariş miktarı hesaba katılmaz.`, oneri: new Map(sec.map(x => [x.malzeme, x.oneri])) };
+    return { f: { ...f, kaynak: C(2), lines: d.plan.map((id, i) => { const m = byId.get(id); return { ...newLine(), satir: (i + 1) * 10, malzeme: id, tanim: m?.k3_ad ?? '', sartname: m?.k3_sartname ?? '', birimi: m?.k3_birim ?? undefined, flow: flowFor(m) }; }) }, bilgi: 'Bu malzeme için öneri yok; miktarı siz yazın.' };
   }
   return { f, bilgi: '' };
 }
@@ -458,7 +463,7 @@ function SaDetail({ id, go }: { id: string; go: (v: View) => void }) {
           <tbody>{ks.map((k, i) => { const mz = byId.get(ref(k, 'k3_malzeme') ?? ''); const l = ls[i]; return (
             <tr key={k.k3_satinalmakalemiid}>
               <td><b>{k.k3_satir} · {mz?.k3_kod}</b><div className="muted small">{mz?.k3_ad}</div></td>
-              <td>{edit ? <input inputMode="decimal" style={{ maxWidth: 90 }} value={l.miktar} onChange={e => setLine(i, { miktar: e.target.value })} /> : fmtNum(k.k3_miktar, 3)} <span className="muted small">{label(BIRIM, mz?.k3_birim)}</span>{!edit && (k.k3_teslimalinan ?? 0) > 0 && <div className="muted small">{fmtNum(k.k3_teslimalinan)} teslim alındı</div>}</td>
+              <td>{edit ? <input inputMode="decimal" style={{ maxWidth: 90 }} value={l.miktar} onChange={e => setLine(i, { miktar: e.target.value })} /> : fmtNum(k.k3_miktar, 3)} <span className="muted small">{label(BIRIM, mz?.k3_birim)}</span>{!edit && (k.k3_teslimalinan ?? 0) > 0 && <div className="muted small">{fmtNum(k.k3_teslimalinan, 3)} teslim alındı</div>}{(k.k3_kapananmiktar ?? 0) > 0 && <div className="muted small">{fmtNum(k.k3_kapananmiktar, 3)} kapatıldı: {k.k3_kapamanedeni}</div>}</td>
               <td>{edit ? <input inputMode="decimal" style={{ maxWidth: 110 }} value={l.birimfiyat} onChange={e => setLine(i, { birimfiyat: e.target.value })} /> : fmtNum(k.k3_birimfiyat)}</td>
               <td>{edit ? <input type="date" value={l.termin} onChange={e => setLine(i, { termin: e.target.value })} /> : fmtDate(k.k3_termin)}</td>
               <td>{edit ? <input value={l.sartname} onChange={e => setLine(i, { sartname: e.target.value })} /> : k.k3_sartname}</td>
@@ -474,6 +479,8 @@ function SaDetail({ id, go }: { id: string; go: (v: View) => void }) {
           ? <Field key={r} label={r}><textarea rows={2} value={h.flow[i]} onChange={e => setH({ ...h, flow: h.flow.map((x, k) => (k === i ? e.target.value : x)) })} /></Field>
           : h.flow[i] ? <div key={r} className="kv"><span>{r}</span><b className="pre">{h.flow[i]}</b></div> : null)}
       </section>
+
+      {[PD.gonderildi, PD.teyit, PD.kismi, PD.tamam, PD.iptal].includes(d) && <Kalan ks={ks} acik={![PD.tamam, PD.iptal].includes(d)} byId={byId} busy={busy} onKapat={(k, neden, geri) => act(() => kalaniKapat(id, k, neden, u.name, geri), geri ? 'Miktar yeniden bekleniyor' : 'Kalan miktar kapatıldı')} />}
 
       {edit && <div className="actions">
         <button className="primary" disabled={busy || !dirty} onClick={() => act(() => saveSa(sa, ks, h, ls, u.name), 'SA kaydedildi')}>Kaydet</button>
@@ -496,6 +503,23 @@ function SaDetail({ id, go }: { id: string; go: (v: View) => void }) {
       {sa.k3_gecmis && <details className="card"><summary>Geçmiş</summary><p className="small pre">{sa.k3_gecmis}</p></details>}
       {print && <PrintArea><SaPrint sa={sa} ks={ks} ted={ted} byId={byId} /></PrintArea>}
     </div>
+  );
+}
+
+/** Gönderilmiş SA'da gelmeyecek miktarı kapatma. */
+function Kalan({ ks, acik, byId, busy, onKapat }: { ks: Rec[]; acik: boolean; byId: Map<string, Rec>; busy: boolean; onKapat: (kalemId: string, neden: string, geri: boolean) => void }) {
+  const [neden, setNeden] = useState('');
+  const xs = ks.filter(k => (acik && saKalan(k) > 0) || (k.k3_kapananmiktar ?? 0) > 0);
+  if (!xs.length) return null;
+  return (
+    <details className="card"><summary>Teslim edilmeyen miktar</summary>
+      <p className="muted small">Tedarikçi kalanı göndermeyecekse kapatın. Miktar "yolda" görünmez, eksik yeniden malzeme planına girer. Uygulama tedarikçiye bilgi vermez; iptali tedarikçiye ayrıca yazın.</p>
+      <Field label="Gerekçe *"><input value={neden} onChange={e => setNeden(e.target.value)} /></Field>
+      <table className="follow"><tbody>{xs.map(k => { const m = byId.get(ref(k, 'k3_malzeme') ?? ''), b = label(BIRIM, m?.k3_birim), kalan = saKalan(k), kap = k.k3_kapananmiktar ?? 0, is = (geri: boolean) => { onKapat(k.k3_satinalmakalemiid, neden, geri); }; return (
+        <tr key={k.k3_satinalmakalemiid}><td><b>{k.k3_satir} · {m?.k3_ad}</b><div className="muted small">Sipariş {fmtNum(k.k3_miktar, 3)}, gelen {fmtNum(k.k3_teslimalinan ?? 0, 3)}{kap ? `, kapatılan ${fmtNum(kap, 3)}` : ''} {b}</div></td>
+          <td>{acik && kalan > 0 && <button className="secondary" disabled={busy || !neden.trim()} onClick={() => is(false)}>Kalanı kapat ({fmtNum(kalan, 3)} {b})</button>}
+            {kap > 0 && <button className="link" disabled={busy || !neden.trim()} onClick={() => is(true)}>Kapatmayı geri al</button>}</td></tr>); })}</tbody></table>
+    </details>
   );
 }
 

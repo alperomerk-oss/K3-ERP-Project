@@ -121,14 +121,14 @@ export function ihtiyacHesapla(g: Gerek[], lotlar: Lot[], gelecek: Map<string, n
   }));
 }
 
-export type MinDurum = { id: string; min: number; kullanilabilir: number; gelecek: number; talepGerek: boolean };
-/** Kullanılabilir stoğu kartındaki minimumun altına düşen aktif malzemeler. `talepGerek`: yoldaki miktar da minimuma yetmiyor. */
-export function minimumAltinda(kartlar: { id: string; min?: number; pasif?: boolean }[], lotlar: Lot[], gelecek: Map<string, number>, bugun: string): MinDurum[] {
-  return kartlar.filter(k => !k.pasif && (k.min ?? 0) > 0).map((k): MinDurum => {
-    const [o] = ihtiyacHesapla([{ malzeme: k.id, alternatif: [], miktar: 0, kritik: false }], lotlar.filter(l => l.malzeme === k.id), gelecek, bugun), min = k.min!;
-    return { id: k.id, min, kullanilabilir: o.kullanilabilir, gelecek: o.gelecek, talepGerek: yuvarla(o.kullanilabilir + o.gelecek) < min };
-  }).filter(x => x.kullanilabilir < x.min);
-}
+type SaSatiri = { k3_miktar?: number; k3_teslimalinan?: number; k3_kapananmiktar?: number };
+/** SA satırında hâlâ beklenen miktar: teslim alınan ve "Kalanı kapat" ile kapatılan düşülür. */
+export const saKalan = (k: SaSatiri) => Math.max(0, yuvarla((k.k3_miktar ?? 0) - (k.k3_teslimalinan ?? 0) - (k.k3_kapananmiktar ?? 0)));
+/** Gönderilmiş SA'nın teslim durumu. Hiç mal gelmeden tamamı kapatılan SA iptal sayılır. */
+export const saDurumu = (ks: SaSatiri[]): 'tamam' | 'iptal' | 'kismi' | 'acik' => {
+  const geldi = ks.some(k => (k.k3_teslimalinan ?? 0) > 0);
+  return ks.some(k => saKalan(k) > 0) ? (geldi ? 'kismi' : 'acik') : geldi ? 'tamam' : 'iptal';
+};
 
 /** BOM onaya gitmeden önceki kontroller. `birim`: malzeme id → birim kodu. */
 export function bomHatalari(s: Satir[], birim: Map<string, number>): string[] {

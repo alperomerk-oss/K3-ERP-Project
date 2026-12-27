@@ -3,7 +3,8 @@
 // Mal kabul yalnız Gönderildi / Teyit alındı / Kısmi teslim SA'yı teslim alır: onaysız SA teslim alınamaz.
 import { bind, C, create, fmtDate, fmtNum, get, label, list, nowIso, PARA, ref, SET, today, update, BIRIM, type Rec } from './data';
 import { g1Sart } from './g1kural';
-import { sayi, sayiOku, sayiYaz, ucHane, yuvarla } from './ihtiyac';
+import { saDurumu, saKalan, sayi, sayiOku, sayiYaz, ucHane, yuvarla } from './ihtiyac';
+import type { PlanSatir } from './isler';
 import { approveStep, buildChain, BT, done, loadRules, log, MAIL_RE, parseChain, type Kullanici } from './onay';
 
 export const SD = { taslak: C(0), onayda: C(1), onayli: C(2), ret: C(3), kismi: C(4), tam: C(5), iptal: C(6) };
@@ -91,6 +92,15 @@ export function eksikSatirlari(satirlar0: { malzeme: string; eksik: number; alin
   satirlar.filter(s => s.eksik > 0).forEach(s => { const x = m0.get(s.malzeme); m0.set(s.malzeme, { malzeme: s.malzeme, eksik: yuvarla((x?.eksik ?? 0) + s.eksik), kritik: s.kritik || !!x?.kritik }); });
   return [...m0.values()].map((s, i) => { const m = byId.get(s.malzeme);
     return { ...newLine(), satir: (i + 1) * 10, malzeme: s.malzeme, tanim: m?.k3_ad ?? '', sartname: m?.k3_sartname ?? '', miktar: sayiYaz(s.eksik), birimi: m?.k3_birim ?? undefined, ihtiyac: t, kritik: s.kritik, flow: flowFor(m) }; });
+}
+/** Malzeme planındaki öneriden talep: kaynak, gerekçe ve satırlar. Bütün ihtiyaç tek siparişinse sipariş (ve tek satırınınsa kalem) bağlanır; değilse döküm gerekçeye yazılır (QP-PUR-002: talepte sipariş/iş emri bağlantısı). */
+export function oneriTalebi(sec: PlanSatir[], byId: Map<string, Rec>): Pick<SatForm, 'kaynak' | 'siparis' | 'gerekce' | 'lines'> {
+  const alan = sec.map(s => s.isler.filter(x => x.satir.alinacak > 0)), hepsi = alan.flat().map(x => x.is);
+  const sips = [...new Set(hepsi.map(i => i.siparis))], tek = !hepsi.some(i => i.min) && sips.length === 1 ? sips[0] : undefined;
+  return { kaynak: tek ? C(0) : hepsi.every(i => i.min) ? C(2) : C(6), siparis: tek ?? '',
+    gerekce: ['Malzeme planı önerisi.', ...sec.map((s, i) => { const m = byId.get(s.malzeme); return `${m?.k3_ad} (${label(BIRIM, m?.k3_birim)}): ${alan[i].map(x => `${x.is.ad} ${fmtNum(x.satir.alinacak, 3)}`).join('; ')}.`; })].join('\n'),
+    lines: sec.flatMap((s, i) => eksikSatirlari([{ malzeme: s.malzeme, eksik: s.oneri, kritik: s.kritik }], s.tarih, byId).map(l => { const k = [...new Set(alan[i].map(x => x.is.kalem))];
+      return { ...l, satir: (i + 1) * 10, ihtiyac: s.tarih ?? '', sipariskalemi: tek && k.length === 1 ? k[0] ?? '' : '' }; })) };
 }
 export async function saveSat(existing: Rec | undefined, f: SatForm, removed: string[], byId: Map<string, Rec>, who: string): Promise<{ id: string; no: string; warn: string[] }> {
   const warn = checkSat(f, byId);
@@ -329,6 +339,19 @@ export async function cancelSa(sa: Rec, ks: Rec[], note: string, who: string) {
   }
   await update(SET.satinalma, sa.k3_satinalmaid, { k3_durum: PD.iptal, k3_gecmis: log(sa, who, `İptal edildi: ${note.trim()}`) });
   for (const id of sats) await refreshSatStatus(id, who, `${sa.k3_sano} iptal edildi; miktar talebe geri döndü.`);
+}
+/** Gönderilmiş SA'da artık gelmeyecek miktarı kapatır: miktar yoldan düşer, eksik yeniden öneriye girer. `geri`: kapatmayı kaldırır. */
+export async function kalaniKapat(saId: string, kalemId: string, neden: string, who: string, geri = false): Promise<void> {
+  const { sa, ks } = await loadSa(saId), k = ks.find(x => x.k3_satinalmakalemiid === kalemId);
+  if (!k) throw new Error('SA satırı bulunamadı; sayfayı yenileyin.');
+  const kapali = k.k3_kapananmiktar ?? 0, kalan = saKalan(k);
+  if (!neden.trim()) throw new Error('Gerekçe zorunlu.');
+  if (geri ? !(kapali > 0) : !(kalan > 0)) throw new Error(geri ? 'Bu satırda kapatılmış miktar yok; sayfayı yenileyin.' : 'Bu satırda bekleyen miktar yok; sayfayı yenileyin.');
+  if (!geri && ![PD.gonderildi, PD.teyit, PD.kismi].includes(sa.k3_durum)) throw new Error('Yalnız tedarikçiye gönderilmiş SA\'da kalan miktar kapatılır. Gönderilmemiş SA\'yı iptal edin.');
+  const yeni = geri ? 0 : yuvarla(kapali + kalan), d = saDurumu(ks.map(x => (x === k ? { ...x, k3_kapananmiktar: yeni } : x)));
+  await update(SET.satinalmakalemi, kalemId, { k3_kapananmiktar: yeni, k3_kapamanedeni: geri ? null : neden.trim().slice(0, 500) });
+  await update(SET.satinalma, saId, { k3_durum: { tamam: PD.tamam, iptal: PD.iptal, kismi: PD.kismi, acik: sa.k3_eslesme === C(1) ? PD.teyit : PD.gonderildi }[d],
+    k3_gecmis: log(sa, who, `Satır ${k.k3_satir}: ${geri ? `kapatılan ${fmtNum(kapali, 3)} yeniden bekleniyor` : `gelmeyecek ${fmtNum(kalan, 3)} kapatıldı`}. ${neden.trim()}`) });
 }
 export function saMailBody(sa: Rec, ks: Rec[], byId: Map<string, Rec>, who: string): string {
   const para = label(PARA, sa.k3_parabirimi);

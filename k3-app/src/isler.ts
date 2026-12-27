@@ -4,12 +4,12 @@ import { BIRIM, C, fmtNum, get, label, listAll, ref, SET, today, type Rec } from
 import { BD, bomBul, kopyaSatirlari, toSatir, URETIMI_BITTI, yururlukteki, type BomSatir } from './bomkural';
 import { gerekler, kullanimDus, uygunLot, yuvarla, type Gerek, type Lot, type Satir } from './ihtiyac';
 import { listByIds, loadStok } from './malzemekural';
-import { acikAdet, dagitim, etki, kalanAyirma, partiOf, type Ayrilan, type DagSatir, type Etki, type Is, type IsSonuc, type Yol, type YolNotu } from './planlama';
+import { acikAdet, dagitim, etki, kalanAyirma, malzemePlani, partiOf, type Karsiliksiz, type PlanSatir as PlanHam, type Ayrilan, type DagSatir, type Etki, type Is, type IsSonuc, type Yol, type YolNotu } from './planlama';
 
 export const AYR = { aktif: C(0), kullanildi: C(1), serbest: C(2), aktarildi: C(3) };
 const NORMAL = 2; // önceliği yazılmamış kalem P3 sayılır
 const TARIHSIZ = '9999-12-31';
-export type IsKaydi = Is & { siparis?: string; tarihYok: boolean };
+export type IsKaydi = Is & { siparis?: string; kalem?: string; tarihYok: boolean };
 export type AcikIsler = { isler: IsKaydi[]; lotlar: Lot[]; yol: Yol[]; bomsuz: (Rec & { _siparis: string })[]; bomlar: { siparis: string; bom: Rec }[] };
 export const kalemIsi = (skId: string) => `sk:${skId}`;
 
@@ -47,8 +47,8 @@ export async function aktifAyirmalar({ taslak, sadece }: { taslak?: boolean; sad
   }));
 }
 
-/** G1'i verilmiş açık siparişlerin işleri. `siparis`: G1'i verilmemiş olsa da hesaba katılacak sipariş ("G1 verilirse"). */
-export async function isleriOku(byId: Map<string, Rec>, o: { siparis?: string; taslakAyirma?: boolean } = {}): Promise<AcikIsler> {
+/** G1'i verilmiş açık siparişlerin işleri. `siparis`: G1'i verilmemiş olsa da hesaba katılacak sipariş ("G1 verilirse"). `malzeme`: işlerde geçmese de stoğu okunacak malzemeler. */
+export async function isleriOku(byId: Map<string, Rec>, o: { siparis?: string; taslakAyirma?: boolean; malzeme?: string[] } = {}): Promise<AcikIsler> {
   const [sips, sks, ies, boms, ayir] = await Promise.all([
     listAll(SET.siparis, { filter: `k3_durum ne ${C(4)} and k3_durum ne ${C(5)}`, select: ['k3_siparisid', 'k3_siparisno', 'k3_g1onay', '_k3_musteri_value'] }),
     listAll(SET.sipariskalemi, { select: ['k3_sipariskalemiid', '_k3_siparis_value', 'k3_k3satir', 'k3_musteriparcano', 'k3_teknikresimrev', 'k3_miktar', 'k3_termin', 'k3_planbas', 'k3_oncelik'] }),
@@ -68,7 +68,7 @@ export async function isleriOku(byId: Map<string, Rec>, o: { siparis?: string; t
   const isler: IsKaydi[] = [], bomsuz: AcikIsler['bomsuz'] = [], bomlar: AcikIsler['bomlar'] = [];
   const ekle = (id: string, ad: string, gerek: Is['gerek'], k?: Rec, ie?: Rec) => {
     const s = k ? ref(k, 'k3_siparis')! : ref(ie ?? {}, 'k3_siparis') ?? undefined, girilen = ie?.k3_plabas ?? k?.k3_planbas, a = ayir.get(id);
-    isler.push({ id, ad, siparis: s, bas: girilen ?? k?.k3_termin ?? TARIHSIZ, tarihYok: !girilen, bit: ie?.k3_plabit ?? undefined, oncelik: k?.k3_oncelik != null ? k.k3_oncelik - C(0) : NORMAL, termin: k?.k3_termin ?? undefined,
+    isler.push({ id, ad, siparis: s, kalem: k?.k3_sipariskalemiid, bas: girilen ?? k?.k3_termin ?? TARIHSIZ, tarihYok: !girilen, bit: ie?.k3_plabit ?? undefined, oncelik: k?.k3_oncelik != null ? k.k3_oncelik - C(0) : NORMAL, termin: k?.k3_termin ?? undefined,
       sipno: (s && sip.get(s)?.k3_siparisno) || '', gerek, ...(a ? { ayrilan: a.ayrilan, ayirmaZaman: a.zaman } : {}) });
   };
   for (const { ie, bom } of partiler) {
@@ -86,7 +86,7 @@ export async function isleriOku(byId: Map<string, Rec>, o: { siparis?: string; t
     ekle(kalemIsi(k.k3_sipariskalemiid), `Sipariş ${s.k3_siparisno} satır ${k.k3_k3satir} (iş emri açılmamış ${kalan} adet)`, gerekler([{ adet: kalan, satirlar: bomSatir(bom) }]), k);
   }
   const mz = isler.flatMap(i => [...i.gerek.flatMap(g => [g.malzeme, ...g.alternatif]), ...(i.ayrilan ?? []).map(a => a.malzeme)]);
-  const { lotlar, yol } = await loadStok([...new Set(mz)], byId);
+  const { lotlar, yol } = await loadStok([...new Set([...mz, ...(o.malzeme ?? [])])], byId);
   return { isler, lotlar, yol, bomsuz, bomlar };
 }
 const hesap = (d: AcikIsler, isler: Is[] = d.isler, one?: string) => dagitim({ isler, lotlar: d.lotlar, yol: d.yol, bugun: today(), one });
@@ -161,10 +161,13 @@ export async function planEtkisi(byId: Map<string, Rec>, p: { siparis?: string; 
   const once = d.isler.filter(i => !bu(i)), sonra = d.isler.map(i => { const y = p.yeni[i.id]; return y ? { ...i, bas: y.bas || i.bas, bit: 'bit' in y ? y.bit || undefined : i.bit, oncelik: y.oncelik ?? i.oncelik } : i; });
   return etki(hesap(d, once), hesap(d, sonra), once);
 }
-export type Karsiliksiz = { is: Is; malzeme: string; miktar: number };
-/** Ayrıldığı hâlde uygun stoğu kalmamış miktarlar (lot karantinada, süresi geçmiş veya fire yazılmış). */
-export async function karsiliksizlar(byId: Map<string, Rec>): Promise<Karsiliksiz[]> {
-  if (!(await aktifAyirmalar()).size) return [];
-  const d = await isleriOku(byId), r = hesap(d);
-  return d.isler.flatMap(is => r.get(is.id)!.karsiliksiz.map(k => ({ is, ...k })));
+
+// ================================================================ malzeme planı (§5.7)
+export type PlanSatir = Omit<PlanHam, 'isler'> & { isler: { is: Is & Partial<IsKaydi>; satir: DagSatir }[] };
+/** `karsiliksiz`: ayrıldığı hâlde uygun stoğu kalmamış miktarlar (lot karantinada, süresi geçmiş veya fire yazılmış). */
+export type Plan = { satirlar: PlanSatir[]; bomsuz: AcikIsler['bomsuz']; karsiliksiz: Karsiliksiz[] };
+/** Bütün malzemelerin durumu ve talep önerisi. */
+export async function planOku(malzeme: Rec[], byId: Map<string, Rec>): Promise<Plan> {
+  const d = await isleriOku(byId, { malzeme: malzeme.map(m => m.k3_malzemeid) });
+  return { ...malzemePlani({ isler: d.isler, lotlar: d.lotlar, yol: d.yol, bugun: today(), kartlar: malzeme.map(m => ({ id: m.k3_malzemeid, min: m.k3_minstok ?? undefined, pasif: !!m.k3_pasif })) }), bomsuz: d.bomsuz };
 }

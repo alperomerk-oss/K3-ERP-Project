@@ -3,13 +3,12 @@ import { MENU, useNav, type PageId } from './App';
 import { Icon } from './icons';
 import { StatTile } from './charts';
 import { kpis, loadSnapshot } from './kpi';
-import { BIRIM, fmtNum, label } from './data';
-import { karsiliksizlar, type Karsiliksiz } from './isler';
-import { minimumUyarilari } from './malzemekural';
+import { BIRIM, fmtDate, fmtNum, label } from './data';
+import { planOku, type Plan } from './isler';
 import { Badge, useMasters } from './ui';
-import type { MinDurum } from './ihtiyac';
 
 const DESC: Record<string, string> = {
+  plan: 'Açık işlerin malzeme eksiği, minimum stok ve talep önerisi',
   teklif: 'RFQ, teklif, revizyon ve kabul', siparis: 'Müşteri siparişleri, lotlar, ürün ID ve G1',
   malkabul: 'PO eşleşme, giriş kontrolü, HM lotu ve etiket', lot: 'Lot durumu, karantina, SKT, hareketler',
   iz: 'Ürün ID veya lottan zincirin tamamı', rapor: 'KPI\'lar, grafikler ve trendler',
@@ -22,12 +21,10 @@ export default function Home() {
   const [k, setK] = useState<ReturnType<typeof kpis> | null>(null);
   useEffect(() => { loadSnapshot().then(s => setK(kpis(s))).catch(() => setK(null)); }, []);
   const { malzeme, byId } = useMasters();
-  const [min, setMin] = useState<MinDurum[] | null>(null);
-  const [minErr, setMinErr] = useState('');
-  useEffect(() => { minimumUyarilari(malzeme, byId).then(x => { setMin(x); setMinErr(''); }).catch(e => setMinErr((e as Error).message)); }, [malzeme, byId]);
-  const [kar, setKar] = useState<Karsiliksiz[]>([]);
-  const [karErr, setKarErr] = useState('');
-  useEffect(() => { karsiliksizlar(byId).then(x => { setKar(x); setKarErr(''); }).catch(e => setKarErr((e as Error).message)); }, [byId]);
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [planErr, setPlanErr] = useState('');
+  useEffect(() => { planOku(malzeme, byId).then(x => { setPlan(x); setPlanErr(''); }).catch(e => setPlanErr((e as Error).message)); }, [malzeme, byId]);
+  const kar = plan?.karsiliksiz ?? [], uyari = (plan?.satirlar ?? []).filter(s => s.oneri > 0 || s.gec.length || s.minAlti).sort((a, b) => (a.ilkEksik ?? '9').localeCompare(b.ilkEksik ?? '9'));
   const f = (v: number | null | undefined, d = 0) => (v == null ? '—' : v.toLocaleString('tr-TR', { maximumFractionDigits: d }));
   const count: Record<string, string> = k ? {
     teklif: `${k.acikTeklif} açık`, siparis: `${k.acikSiparis} açık`, malkabul: `${k.bekleyenSak} kalem bekliyor`,
@@ -48,18 +45,19 @@ export default function Home() {
         <StatTile label="Karantinadaki lot" value={f(k?.karantina)} sub={k ? `${k.hmSayisi} HM lotu` : undefined} onClick={() => go({ page: 'lot' })} />
         <StatTile label="İz zinciri eksiksizliği" value={f(k?.izZinciri, 1)} unit="%" target="%100" onClick={() => go({ page: 'rapor' })} />
       </div>
-      {minErr && <div className="card err">Minimum stok kontrolü yapılamadı: {minErr}</div>}
-      {karErr && <div className="card err">Ayrılan malzeme kontrolü yapılamadı: {karErr}</div>}
+      {planErr && <div className="card err">Malzeme kontrolü yapılamadı: {planErr}</div>}
       {!!kar.length && <section className="card err"><h2>Ayrılan malzeme karşılıksız · {kar.length} kayıt</h2>
         <p className="muted small">Bu iş emirlerine ayrılan malzemenin uygun stoğu kalmadı: lot karantinaya alınmış, süresi iş bitmeden doluyor veya fire yazılmış olabilir.</p>
         <table className="follow"><thead><tr><th>İş emri</th><th>Malzeme</th><th>Karşılıksız miktar</th></tr></thead><tbody>{kar.map(x => { const m = byId.get(x.malzeme); return (
           <tr key={x.is.id + x.malzeme}><td><button className="link" onClick={() => go({ page: 'isemri', id: x.is.id })}>{x.is.ad}</button></td><td>{m?.k3_ad}<div className="muted small">{m?.k3_kod}</div></td><td><Badge text={`${fmtNum(x.miktar, 3)} ${label(BIRIM, m?.k3_birim)}`} tone="red" /></td></tr>); })}</tbody></table>
       </section>}
-      {!!min?.length && <section className="card"><h2>Minimum stok uyarısı · {min.length} malzeme</h2>
-        <table className="follow"><thead><tr><th>Malzeme</th><th>Kullanılabilir / minimum</th><th></th></tr></thead><tbody>{min.map(x => { const m = byId.get(x.id), b = label(BIRIM, m?.k3_birim); return (
-          <tr key={x.id}><td><button className="link" onClick={() => go({ page: 'malzeme', id: x.id })}>{m?.k3_ad}</button><div className="muted small">{m?.k3_kod}</div></td>
-            <td>{fmtNum(x.kullanilabilir, 3)} / {fmtNum(x.min, 3)} {b}<div className="muted small">{x.gelecek ? `${fmtNum(x.gelecek, 3)} ${b} yolda / kabulde` : 'Açık talep yok'}</div></td>
-            <td>{x.talepGerek ? <button className="secondary" onClick={() => go({ page: 'satinalma', q: `new?malzeme=${x.id}` })}>Talep aç</button> : <Badge text="Yolda" tone="amber" />}</td></tr>); })}</tbody></table>
+      {!!uyari.length && <section className="card"><div className="row-main"><h2>Malzeme uyarısı · {uyari.length} malzeme</h2><button className="link" onClick={() => go({ page: 'plan' })}>Malzeme planı →</button></div>
+        <table className="follow"><thead><tr><th>Malzeme</th><th>Neden</th><th></th></tr></thead><tbody>{uyari.slice(0, 8).map(s => { const m = byId.get(s.malzeme), b = label(BIRIM, m?.k3_birim); return (
+          <tr key={s.malzeme}><td><button className="link" onClick={() => go({ page: 'plan', id: s.malzeme })}>{m?.k3_ad}</button><div className="muted small">{m?.k3_kod}</div></td>
+            <td>{[s.eksik > 0 && `Eksik ${fmtNum(s.eksik, 3)} ${b}${s.ilkEksik ? `, başlangıç ${fmtDate(s.ilkEksik)}` : ''}`, s.minAlti && `Minimum stok: işlerden kalan ${fmtNum(s.minKalan, 3)} / ${fmtNum(s.min, 3)} ${b}`].filter(Boolean).join(' · ')}
+              {s.gec.map((g, n) => <div key={n} className="warn small">{fmtNum(g.miktar, 3)} {b} {g.tarih ? `geç geliyor: ${fmtDate(g.tarih)}` : 'için geliş tarihi yok'} · {g.no}</div>)}</td>
+            <td>{s.oneri > 0 && !s.pasif ? <button className="secondary" onClick={() => go({ page: 'satinalma', q: `new?plan=${s.malzeme}` })}>{fmtNum(s.oneri, 3)} {b} talep aç</button> : <Badge text={s.pasif ? 'Pasif malzeme' : s.gec.length ? 'Geç geliyor' : s.yolda ? 'Yolda' : 'Talep açılmış'} tone="amber" />}</td></tr>); })}</tbody></table>
+        {uyari.length > 8 && <p className="muted small">{uyari.length - 8} malzeme daha malzeme planında.</p>}
       </section>}
       {MENU.slice(1).map(g => (
         <section key={g.title} className="tile-group">

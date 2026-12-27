@@ -161,7 +161,7 @@ export const BOM_DURUM = ['Taslak', 'Onay bekliyor', 'Yürürlükte', 'Arşiv', 
 export const ONAY_KOSUL = ['Her zaman', 'Tutar eşiği (TL) üstü', 'Yeni müşteri / OTL dışı tedarikçi', 'Kritik / güvenlik kritik malzeme', 'Acil alım'];
 export const GONDERIM_KANAL = ['E-posta istemcisi (Outlook taslağı)', 'Outlook bağlantısı (otomatik)', 'Başka kanal (elle)'];
 export const SAT_DURUM = ['Taslak', 'Onay bekliyor', 'Onaylandı', 'Reddedildi', "Kısmen SA'ya dönüştü", "SA'ya dönüştü", 'İptal'];
-export const SAT_KAYNAK = ['Müşteri siparişi', 'İş emri', 'Stok seviyesi', 'Ekipman / kalibrasyon', 'Proje / geliştirme', 'Diğer'];
+export const SAT_KAYNAK = ['Müşteri siparişi', 'İş emri', 'Stok seviyesi', 'Ekipman / kalibrasyon', 'Proje / geliştirme', 'Diğer', 'Malzeme planı'];
 /** SA durumları form sırasında (6 = Onay bekliyor, 7 = Onaylandı sonradan eklendi). */
 export const SA_DURUM_SIRA = [0, 6, 7, 1, 2, 3, 4, 5].map(C);
 export const label = (arr: string[], v?: number) => (v == null ? '' : arr[v - 313000000] ?? '');

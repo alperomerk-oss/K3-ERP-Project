@@ -30,7 +30,7 @@ h3 { font-size: 1rem; margin: 0 0 10px; display: flex; gap: 8px; align-items: ce
 .kv { display: flex; gap: 10px; padding: 5px 0; align-items: baseline; } .kv span { color: var(--muted); min-width: 120px; font-size: .9rem; } .kv b { font-weight: 600; overflow-wrap: anywhere; }
 
 button.primary, button.secondary { min-height: 48px; padding: 0 18px; border-radius: 10px; border: 0; cursor: pointer; font-weight: 600; }
-button.primary { background: var(--accent); color: #fff; } button.primary:disabled { background: #9db3c9; }
+button.primary { background: var(--accent); color: #fff; } button.primary:disabled { background: #9db3c9; } button.secondary:disabled, button.link:disabled { opacity: .45; cursor: default; }
 button.secondary { background: #e3edf8; color: var(--accent); } button.wide { width: 100%; }
 button.back { background: none; border: 0; color: var(--accent); font-size: 1rem; padding: 10px 4px; cursor: pointer; min-height: 44px; }
 button.link { background: none; border: 0; color: var(--accent); padding: 10px 4px; cursor: pointer; min-height: 44px; } button.link.danger { color: var(--red); }
