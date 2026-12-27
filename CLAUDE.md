@@ -1,6 +1,12 @@
 # K3 İzlenebilirlik — devir notu (Claude ve geliştiriciler için)
 
-Bu dosya, projeye yeni katılan bir geliştiricinin ya da onun Claude oturumunun kaldığı yerden devam edebilmesi için yazıldı. Claude Code bu dosyayı proje klasöründe otomatik okur. Durum: **2026-12-21**, yayındaki sürüm **v=30**.
+Bu dosya, projeye yeni katılan bir geliştiricinin ya da onun Claude oturumunun kaldığı yerden devam edebilmesi için yazıldı. Claude Code bu dosyayı proje klasöründe otomatik okur. Durum: **2026-12-27**.
+
+**Kısa durum (önce bunu okuyun):**
+- Güncel geliştirme dalı **`feature/musteri-sat-teklif-onay`** (`main`'in içeriğini kapsar, `main`'e henüz birleştirilmedi). Müşteri, satın alma, onay, BOM, G1, ayırma, parti ve malzeme planı yalnız bu dalda ve geliştirme uygulamasında; asıl uygulamada yok.
+- Asıl uygulamanın belgelenen son sürümü **v=30**. İki uygulama aynı veritabanını kullanır (bkz. §6).
+- Sıradaki büyük iş: planlama **aşama 4, makine doluluğu ve haftalık plan** (tasarım: `docs/superpowers/specs/2026-12-27-planlama-ayirma-parti-design.md` §5.9). Süreler ve çalışma saatleri müşteriden bekleniyor.
+- Yeni bilgisayarda çalışmaya başlıyorsanız §2'deki kurulum adımlarını izleyin.
 
 Ekranların kullanımı ve iş akışı diyagramı için ayrıca geliştirici dokümanı var (`docs/`, Word/PDF). Ayrıca müşteriye gönderilen ekran özeti `docs/K3_ERP_Sistemi_Ekran_Ozeti.pdf`.
 
@@ -28,12 +34,30 @@ K3 Kompozit için AS9100 uyumlu bir **izlenebilirlik uygulaması**. Bir müşter
 
 **Yeni geliştiricinin erişimi:** Ortam sahibi sizi ortama **System Customizer** (veya System Administrator) rolüyle eklemeli. Sonra kendi hesabınızla `pac auth create --environment 24b1797e-445c-e579-9691-d2adba04bffe` çalıştırın. Ortam ayarlarında "code apps" açık olmalı (zaten açık).
 
+### Yeni bilgisayarda kurulum
+
+1. **Node.js 22.18 veya üstü** kurun. Daha eski 22.x'te `npm test` `ERR_UNKNOWN_FILE_EXTENSION` verir (22.16'da görüldü). Sürüm yükseltilemiyorsa: `node --experimental-strip-types --test test/*.test.ts` (Bash).
+2. Depoyu klonlayın ve `git checkout feature/musteri-sat-teklif-onay` yapın.
+3. `k3-app` ve `tools` klasörlerinin ikisinde de `npm install` çalıştırın.
+4. Power Platform CLI'ı (pac) kurun, `pac auth create --environment …` ile oturum açın, `pac auth list` ile doğru ortamı kontrol edin.
+5. **`k3-app/power.config.json`'ı geliştirme uygulamasına çevirin.** Git'teki sürüm ASIL uygulamayı gösterir; klonlayıp hemen `pac code push` yapmak canlı uygulamanın üstüne yazar. Yerelde `appId` = `e9df6a06-9d51-46da-b569-7f46a60d9f2f`, `appDisplayName` = `K3 Izlenebilirlik (Gelistirme)` yapın, `connectionReferences`'a Outlook bağlantısını ekleyin, sonra dosyayı git'ten gizleyin:
+   ```bash
+   git update-index --skip-worktree k3-app/power.config.json
+   git ls-files -v k3-app/power.config.json   # başında S olmalı
+   ```
+   Uzaktan `power.config.json` değişikliği gelince `git pull` durur: yerel kopyayı yedekleyin, `--no-skip-worktree` + `git checkout -- k3-app/power.config.json` yapıp çekin, sonra bu adımı yeniden uygulayın. Yeni gelen `databaseReferences` satırlarını kaybetmeyin.
+6. Kontrol: `npm test` (73 test geçmeli) ve `npx tsc -b` (hatasız olmalı). `npm run lint` bugün 50 hata veriyor; yayın koşulu değildir.
+
+**Git'e girmeyen, elle taşınacak dosyalar:** `CLAUDE.local.md` (kişisel not), `K3_QMS_Guncel/` (QMS belgeleri), yerel `k3-app/power.config.json`. Token önbelleklerini taşımayın; yeni bilgisayarda yeniden oturum açın.
+
 ## 3. Klasör yapısı
 
 ```
-Power Apps lisans sorunu/
+k3erp/                  ← depo kökü
 ├─ CLAUDE.md            ← bu dosya
-├─ docs/                ← geliştirici dokümanı ve ekran görüntüleri
+├─ docs/                ← geliştirici dokümanı ve ekran görüntüleri (v=25 dönemi, yeni modüller yok)
+│  └─ superpowers/      ← BOM ve planlama tasarımları (specs/) ile uygulama planları (plans/)
+├─ K3_QMS_Guncel/       ← QMS belgeleri (yalnız yerel, git'te yok)
 ├─ k3-analiz.html       ← ilk analiz sayfası (11 adımlı izlenebilirlik zinciri)
 ├─ k3-app/              ← uygulama (React/Vite code app)
 │  ├─ power.config.json ← app ID, ortam, veri kaynakları (pac yönetir, elle düzenleme)
@@ -58,6 +82,12 @@ Kural: **ekran dosyası** (`X.tsx`) yalnız arayüzdür; iş kuralları ayrı **
 | `mfg.ts` | İş emri ve üretim: G2 kontrol listesi, `approveG2`, operasyon başlat/bitir/atla, KK onayı, lot tüketimi (`checkConsume`/`consume`), kür çevrimi, HOLD, `closeWorkOrder` |
 | `kalite.ts` | NCR (MRB, müşteri onayı, kapanış), FQC (kontrol listesi, sonuç, KK ve sevk onayı), FAI (AS9102 Form 1-2-3, G3), `closeChecks` (iş emri kapanış engelleri) |
 | `capaflow.ts` | CAPA/8D (ekip, geçici aksiyon, kök neden, plan onayı, aksiyonlar, etkinlik, kapanış) ve SCAR. Adı `capa.ts` değil: Windows büyük/küçük harf ayırmaz, `Capa.tsx` ile çakışır |
+| `iqc.ts`, `IqcPrint.tsx` | Mal kabul kuralları (FR-QMS-007 r01): girdi muayenesi, giriş belgeleri ve tedarikçi dosyası yükleme, `trackKey`; form baskıları. `MalKabul.tsx` yalnız Gönderildi / Teyit alındı / Kısmi teslim durumundaki SA'yı teslim alır |
+| `onay.ts` | **Ortak onay katmanı:** `k3_onaymatrisi` kurallarından onay zinciri (`buildChain`), yetki kontrolü (`check`), `approveStep`, geçmiş satırı (`log`), derin link (`appLink`), e-posta taslağı (`mailto`), `useUser`, `DEFAULT_RULES`. Yeni bir belgeye onay eklerken bunu kullanın |
+| `bildirim.ts` | Otomatik onay e-postası: `notifyApprovers` (teklif, SAT, SA, BOM), `sendMail` (Outlook bağlantısı). Hata iş akışını durdurmaz; ekranda e-posta taslağı düğmesi yedek kalır |
+| `teklifonaykural.ts`, `TeklifOnay.tsx` | Teklif iç onayı, müşteriye gönderim penceresi (To/CC/konu/ileti), `k3_teklifgonderim` kaydı, teklif formu baskısı |
+| `musterikural.ts` | Müşteri kartı: kod önerisi (`nextKod`) ve kilidi, üst yönetim onayı, iletişim kişileri, teklif alıcıları (`recipients`) |
+| `satinalmakural.ts` | SAT ve SA: doğrulama, flowdown şartları, onay, SAT → SA (`createSaFromLines`, tedarikçiye göre gruplar), gönderim, iptal, `oneriTalebi`, `kalaniKapat` |
 | `sevk.ts` | Sevkiyat: uygunluk (`checkItem`), paketleme, CoC üretme/imzalama, FR-LOG-005 kontrol listesi, onay, sevk |
 | `ihtiyac.ts` | Malzeme ihtiyacı hesabı (saf fonksiyonlar, Dataverse yok; testleri `test/ihtiyac.test.ts`): BOM patlatma, kullanılabilir/gelecek/eksik, BOM satır kontrolleri, tüketim kontrolü (plan aşımı, FIFO). `saKalan`: SA satırında beklenen miktar (teslim alınan ve kapatılan düşülür); bekleyen miktar gereken her yer bunu kullanır |
 | `malzemekural.ts` | Malzeme kartı kuralları, `loadStok` (lot stokları + yoldaki miktar), `listByIds` |
@@ -69,7 +99,7 @@ Kural: **ekran dosyası** (`X.tsx`) yalnız arayüzdür; iş kuralları ayrı **
 | `cevrim.ts` | Kür çevrimine giren iş emirleri ve ürünler. Çevrimi okuyan her yer `cevrimlerOf` kullanır; `kurcevrimi`'ni doğrudan `_k3_isemri_value` ile sorgulamayın, ortak çevrimler görünmez |
 | `bomkural.ts` | Parça BOM'u: versiyon, ECO, onay; iş emrine BOM kopyası |
 | `kpi.ts` | Ana sayfa ve KPI panosu sayıları (`loadSnapshot`, `kpis`), OTD hesabı |
-| Ekranlar | `Home`, `Teklif`, `Siparisler`, `MalKabul`, `HmLotlar`, `Malzemeler`, `Bom`, `IhtiyacTablo` (ortak tablo), `MalzemePlani` (menü: Malzeme planı), `SiparisG1` (G1 kartı), `PlanEtki` (etki listesi, plan tarihi, aktarma; adı `Planlama.tsx` olamaz, `planlama.ts` ile çakışır), `IsEmirleri`, `Uretim` (operatör), `Ncr`, `Fqc`, `Fai`, `KaliteIe`, `Capa`, `Scar`, `Sevkiyat`, `Izlenebilirlik`, `Rapor` |
+| Ekranlar | `Home`, `Teklif`, `Siparisler`, `Musteri`, `SatinAlma` (SAT ve SA sekmeleri), `OnayMatrisi`, `PartiListe` (siparişin partileri), `MalKabul`, `HmLotlar`, `Malzemeler`, `Bom`, `IhtiyacTablo` (ortak tablo), `MalzemePlani` (menü: Malzeme planı), `SiparisG1` (G1 kartı), `PlanEtki` (etki listesi, plan tarihi, aktarma; adı `Planlama.tsx` olamaz, `planlama.ts` ile çakışır), `IsEmirleri`, `Uretim` (operatör), `Ncr`, `Fqc`, `Fai`, `KaliteIe`, `Capa`, `Scar`, `Sevkiyat`, `Izlenebilirlik`, `Rapor` |
 
 ## 4. İş akışı ve kapılar
 
@@ -92,9 +122,23 @@ Uygunsuzluk her yerde: NCR ─► MRB kararı ─► CAPA/8D ─► (tedarikçi 
 | İş emri kapanışı | `kalite.ts closeChecks` | Serbest ürün için: FAI (gerekiyorsa), tamamlanmış ve onaylı FQC, MRB kararı olmayan red ölçüm yok, açık NCR yok. Rework/hurda için NCR şart |
 | **FR-LOG-005** sevkiyat onayı | `sevk.ts decideShipment` | 13 madde cevaplı, "Hayır" yok, elle N/A için not; ürünler `checkItem`'dan geçmiş |
 
+**Belge onay akışları** (`onay.ts`; onaylayanlar "Onay matrisi" ekranından):
+
+| Belge | Durumlar | Kural |
+|---|---|---|
+| Teklif | Taslak → Onayda → Onaylandı → Gönderildi → Kabul / Ret / Revize | Zincir bitmeden müşteriye gönderilemez; yeni müşteride 2. seviye üst yönetim |
+| SAT | Taslak → Onay bekliyor → Onaylandı / Reddedildi → kısmen / tam SA'ya dönüştü | Yalnız OTL onaylı tedarikçi önerilir (acil alım hariç); siparişe bağlıysa önce G1 |
+| SA | Taslak → Onay bekliyor → Onaylandı → Gönderildi → Teyit → Kısmi → Tamamlandı | QP-PUR-002 §8 TL eşikleri: 5.000 / 25.000 / 100.000; kritik, acil ve OTL dışı alımda ek seviye. Dövizli SA'da TL karşılığı zorunlu |
+| BOM | Taslak → Onay bekliyor → Yürürlükte → Arşiv | `bomkural.ts` |
+| Müşteri | Taslak → Üst yönetim onayı bekliyor → Onaylı ⇄ Pasif | Matrisi **kullanmaz**, kendi tek adımlı onayı var. Durumu boş kayıt = betikle yüklenmiş eski müşteri, kullanılabilir |
+
+Onaylayan, matristeki ad veya e-posta ile eşleşmelidir. Seviyede başka onaylayıcı varsa hazırlayan kendi belgesini onaylayamaz; yoksa onaylar ve geçmişe UYARI düşer. Matriste kişi yoksa herkes onaylayabilir (UYARI ile).
+
+**Derin link:** `…&page=<PageId>&id=<guid>` (`App.tsx` açılışta okur); SA detayı için ayrıca `&q=sa`. Uygulama içi örnekler: `teklif` `q=new?musteri=<id>`, `satinalma` `q=new?siparis=<id>&ihtiyac=1` veya `q=new?plan=<malzeme id>`.
+
 **Sevke uygunluk (`checkItem`):** ürün Serbest; son tamamlanmış FQC "Kabul" + KK onayı + sevk onayı; durumu C4'ten küçük NCR yok; FAI gerekiyorsa onaylı; sipariş kalemi teknik resim revizyonu = iş emri parça revizyonu.
 
-**Durum geçişleri** her kayıtta bir **geçmiş** (memo) satırı yazar. Hazırlayan ve onaylayan aynı kişiyse işlem engellenmez ama geçmişe "UYARI" satırı düşer (rol bazlı yetki henüz yok).
+**Durum geçişleri** her kayıtta bir **geçmiş** (memo) satırı yazar. Onay matrisi kullanmayan modüllerde (kalite, üretim, sevkiyat, müşteri) hazırlayan ve onaylayan aynı kişiyse işlem engellenmez ama geçmişe "UYARI" satırı düşer.
 
 ## 5. Veri modeli
 
@@ -106,6 +150,9 @@ Zincirin anahtarı `k3_urun` (ürün ID), hammaddede `k3_hmlot`. Bağlantı `k3_
 | Satış | `rfq`, `teklif`, `teklifkalemi`, `siparis`, `sipariskalemi`, `urun` | `schema.js` |
 | Tedarik | `satinalma`, `satinalmakalemi`, `malkabul`, `malkabulkalemi`, `hmlot`, `hmhareket` | `schema.js` |
 | Üretim | `isemri`, `isemriop`, `kurcevrimi`, `tuketim` | `schema2.js`, `schema3.js` |
+| Giriş belgeleri | `girisbelge` (dosya kolonu `k3_dosya` dahil); `malkabul` ve `malkabulkalemi` form alanları | `schema7.js`, `schema8.js`, `schema9.js` |
+| Müşteri kartı | `musterikisi`; `musteri`'ye durum, vergi, e-posta, fatura adresi, para birimi, Incoterms … | `schema11.js` |
+| Onay ve satın alma | `onaymatrisi`, `teklifgonderim`, `sat`, `satkalemi`; `teklif`, `satinalma`, `satinalmakalemi`'ne onay ve FR-PUR-002-01 alanları | `schema10.js`, `10_options.js` |
 | BOM | `bom`, `bomkalemi`, `isemrimalzeme` (iş emri kopyası); `malzeme.k3_minstok/k3_pasif`, `isemri.k3_bom/k3_bomkontrol`, `tuketim.k3_isemrimalzeme/k3_uyari` | `schema12.js`, `12_options.js` |
 | Parti | `isemri.k3_partino` (boşsa parti 1), `cevrimurun` (çevrime giren ürün; satırı yoksa çevrim ana iş emrinin bütün ürünlerini kapsar) | `schema13.js` |
 | Planlama | `ayirma` (iş emrine ayrılan miktar; `k3_hmlot` bilerek boş, lot kilitleme vizyonu için); `siparis.k3_g1kontrol/k3_g1onaylayan/k3_g1zaman`; `sipariskalemi.k3_planbas/k3_ilkplanbas/k3_oncelik`; `isemri.k3_g2kaliteonaylayan/k3_g2kalitezaman` | `schema14.js` |
@@ -113,6 +160,8 @@ Zincirin anahtarı `k3_urun` (ürün ID), hammaddede `k3_hmlot`. Bağlantı `k3_
 | Kalite | `ncr`, `muayene` (FQC), `fai`, `olcum` | `schema3.js`, `schema4.js` |
 | İyileştirme | `capa`, `scar` | `schema5.js` |
 | Lojistik | `sevkiyat`, `coc`, `sevkkalemi` (+ `musteri.k3_adres`) | `schema6.js` |
+
+Şema betikleri 1–15 kullanıldı; yeni şema **`schema16.js`**. Her zaman yalnız ekleme yapın: asıl uygulama aynı tabloları kullanır.
 
 **Kurallar:**
 - **Choice değeri = `313000000 + i`** (`C(i)` yardımcı fonksiyonu). Etiketler `data.ts` dizilerinde. Yeni seçenek **dizinin sonuna** eklenir; araya eklemek eski kayıtların anlamını bozar. Formdaki sırayı değiştirmek için `*_FORM` dizileri, eski seçenekleri gizlemek için `Choice`'un `only` prop'u kullanılır.
@@ -136,7 +185,8 @@ npm run build
 (& "$env:LOCALAPPDATA\Microsoft\PowerAppsCLI\pac.cmd" code push 2>&1 | Out-String) -match 'pushed successfully'
 ```
 
-- **İki uygulama, tek veritabanı:** asıl uygulama `900ddc38…`, geliştirme uygulaması `e9df6a06-9d51-46da-b569-7f46a60d9f2f` (K3 Izlenebilirlik (Gelistirme)). `power.config.json` asıl uygulamayı gösterir; push'tan önce `appId`'yi kontrol edin. Şema değişikliği ikisini de etkiler. Geliştirme uygulamasında bir Outlook bağlantısı vardır; `connectionReferences` boşken yapılan push onu silebilir.
+- **İki uygulama, tek veritabanı:** asıl uygulama `900ddc38…`, geliştirme uygulaması `e9df6a06-9d51-46da-b569-7f46a60d9f2f` (K3 Izlenebilirlik (Gelistirme)). Git'teki `power.config.json` asıl uygulamayı gösterir (yerelde nasıl çevrileceği §2'de); **her push'tan önce `appId`'yi kontrol edin**. Şema değişikliği ikisini de etkiler. Geliştirme uygulamasında bir Outlook bağlantısı vardır; `connectionReferences` boşken yapılan push onu silebilir.
+- **Outlook bağlantısı kişiseldir:** geliştirme uygulamasındaki bağlantı bir geliştiricinin kendi Outlook.com hesabıyla kuruldu (`shared_outlook`). Onaya gönderilen her TEST belgesi matristeki adreslere **gerçek e-posta** yollar. Canlıya geçerken bu bağlantı silinmeli, yerine şirketin Office 365 Outlook bağlantısı konmalı (`bildirim.ts` içindeki servis de değişir).
 - Yayın hemen etkilidir. Uygulamayı açık tutanlar üstte "eski sürüm / Yenile" şeridi görür. Test linkindeki `&v=N`'yi bir artırmak önbelleği atlatır.
 - **Yeni tablo eklemek:** `tools/schemaN.js` yazın (biçim: `{name, display, plural, primary:[suffix, display, maxLen, autoNumber?], cols:[[suffix, display, type, opts]]}`) → `tools` içinde `SCHEMA=./schemaN node 02_tables.js` (tekrar çalıştırılabilir) → gerekirse `04_keys.js` / `08_options.js` → `k3-app` içinde `pac code add-data-source -a dataverse -t k3_x` → `data.ts` `SET`'e ekleyin.
 - **Yeni modül eklemek:** kural dosyası (`x.ts`) + ekran (`X.tsx`) → `App.tsx`'te `PageId`, `MENU`, `switch` → gerekiyorsa `kpi.ts`, `Home.tsx`, `Rapor.tsx`, `Izlenebilirlik.tsx` (zincir adımı). Liste sayfasında `grid.tsx` kalıbını kullanın.
@@ -167,6 +217,10 @@ Alan adları, form numaraları ve kapılar şirketin QMS belgelerinden gelir; ye
 
 | Modül | Belgeler |
 |---|---|
+| Müşteri, teklif, G1 | QP-SAL-001 r08 (§7.2 onaylar), QP-SAL-002, FR-SAL-001-01 r03 (G1 listesi) |
+| Satın alma | QP-PUR-002 r05 (§6 talep, §7 SA içeriği, §8 onay eşikleri, §11 acil), FR-PUR-002-01 (SA formu), QP-PUR-001 (OTL) |
+| Mal kabul | FR-QMS-007 r01 (girdi muayene formu), QP-QUA-001 r04 |
+| BOM, planlama, stok | QP-MFG-004 §7, QP-MFG-001, QP-MFG-002 r05 (kür), QP-MFG-003 (ürün ID), QP-LOG-001 §8 (FIFO), QP-QMS-008 (FEFO) |
 | İş emri / üretim | FR-MFG-001 r06 (rota), FR-MFG-001-01 r04 (G2) |
 | NCR | FR-QMS-002-F01 (9 bölüm), QP-QMS-005 |
 | FQC | FR-QMS-007 (10 maddelik liste, A–D), QP-QUA-003 |
@@ -183,6 +237,13 @@ Belgelerde ve `Kayıtlar/...` klasöründe **gerçek personel adları ve gerçek
 |---|---|
 | Teklif → sipariş → ürün ID (G1) | Tamam |
 | Mal kabul (IQC, FR-QMS-007 r01 girdi muayenesi), HM lotları, etiket; ret → NCR, kabul → giriş belgeleri (CoC, kimyasalda SDS + CoA, `k3_girisbelge`, `schema7.js`, kurallar `iqc.ts`). Kabul lotu belgeler doğrulanınca serbest. Tedarikçi etiketinden (malzeme no, lot, SKT, müşteri no) `K3T-…` takip anahtarı (`iqc.ts trackKey`, `schema8.js`), lotta kabul zamanı (out-time başlangıcı), logolu iç etiket; ıslak imza için doldurulmuş FR-QMS-007 / CoC / SDS / CoA baskıları (`IqcPrint.tsx`) | Tamam (v=30) |
+| Müşteri kartı ve iletişim kişileri, üst yönetim onayı | Dalda tamam |
+| Satın alma: SAT → onay → SA → tedarikçiye gönderim, FR-PUR-002-01 baskısı, kalanı kapat | Dalda tamam |
+| Onay matrisi ve otomatik onay e-postası | Dalda tamam; e-posta kişisel bağlantıyla çalışıyor |
+| Teklif iç onayı ve müşteriye gönderim | Dalda tamam; gönderim e-posta taslağıyla, PDF elle eklenir |
+| Malzeme kartları, BOM (versiyon, ECO, onay), malzeme ihtiyacı | Dalda tamam |
+| G1 listesi, G2 çift onay, parti, ortak kür çevrimi, ayırma ve aktarma, malzeme planı ve talep önerisi (planlama aşama 1–3) | Dalda tamam, TEST verisiyle denendi |
+| **Makine doluluğu ve haftalık plan** (planlama aşama 4) | Yapılmadı; tasarımı hazır |
 | Kabuk, ana sayfa, KPI panosu, izlenebilirlik (11 adım, CSV) | Tamam |
 | İş emri (G2, rota, HOLD) + operatör ekranı (lot okutma, SKT/stok/out-time, kür, KK noktaları) | Tamam |
 | Kalite: NCR/MRB, FQC, FAI (G3) | Tamam |
@@ -193,22 +254,28 @@ Belgelerde ve `Kayıtlar/...` klasöründe **gerçek personel adları ve gerçek
 
 ## 10. Açık işler ve bilinen kısıtlar
 
-1. **Rol bazlı onay yok.** Kendi kendini onaylama yalnız geçmişe UYARI olarak yazılır. Dataverse güvenlik rolleri veya uygulama içi yetki tablosu gerekli.
-2. **E-posta yok.** Müşteri bildirimi, SCAR talebi, onay istekleri yalnız kayıt olarak tutulur.
-3. **Yazdırma çıktıları** (FR-LOG-005/006, CoC, koli etiketi, 8D formları) görsel olarak doğrulanmadı; PDF arşivleme yok.
+1. **Rol bazlı yetki kısmi.** Onay matrisi yalnız teklif, SAT, SA ve BOM'da geçerli. Matriste iş emri ve müşteri belge tipleri var ama koda bağlı değil. Denetim yalnız uygulama içinde; Dataverse güvenlik rolleri tanımlı değil.
+2. **E-posta kısmi.** Otomatik giden yalnız onay talepleri. Teklif ve SA, kullanıcının e-posta istemcisinde taslak olarak açılır; `mailto` ek taşıyamadığı için PDF elle eklenir. Taslak açılınca kayıt "Gönderildi" olur, e-postanın gerçekten gittiği denetlenmez. NCR müşteri bildirimi ve SCAR yalnız kayıttır.
+3. **Yazdırma çıktıları** (FR-LOG-005/006, CoC, koli etiketi, 8D formları, teklif formu, FR-PUR-002-01) görsel olarak doğrulanmadı; PDF arşivleme yok.
 4. **CoC çok satırlı alanları** v=25'te düzeltildi (`white-space: pre-wrap`), ekranda tekrar kontrol edilmedi.
 5. **Yanlış açılan parti geri birleştirilemez** ve iş emri ekranında iptal düğmesi yok. Asıl uygulama ortak çevrimi yalnız ana iş emrinde gösterir ve parti açamaz.
    **Asıl uygulama ayırmayı bilmez:** orada G2 tek onayla verilir, malzeme ayrılmaz ve başka partiye ayrılmış stok tüketilebilir. G2'si ayırmadan önce verilmiş iş emirlerinin de ayırması yoktur. SA'da kapatılan kalan miktarı da bilmez, o malı beklemeye devam eder.
 6. **TEST kayıtları** ortamda duruyor (TEST siparişi ve bağlı kayıtlar, SEV-2026-1000, COC-2026-1000, FQC-2026-1001 / FAI-2026-1000 üzerindeki test değişiklikleri). Canlıya geçmeden temizlenmeli.
 7. **Canlıya geçiş** için ayrı bir üretim ortamı, çözüm (solution) taşıma ve lisans planı henüz yapılmadı.
-8. Sıradaki aday modüller: Makineler/kalibrasyon (OEE göstergesi bunu bekliyor), rol bazlı yetki, RFQ ekranı.
+8. Sıradaki aday modüller: haftalık plan ve makine doluluğu, Makineler/kalibrasyon (OEE göstergesi bunu bekliyor), rol bazlı yetkinin kalanı, RFQ ekranı.
+9. **Onaysız müşteri siparişi engellenmiyor.** Teklif formu "sipariş kabulünden önce onaylanmalı" uyarısı verir ama `orders.ts createOrder` müşteri durumunu denetlemez.
+10. **Teklif formunda bekleyen düzeltmeler:** "Teklif no kayıtta verilir … SS-r00" satırı duruyor; "+ Kalem ekle" önceki kalemi kopyalamıyor; formdaki etiket "Termin" ("Sevkiyat termini" olacak); para birimi kalem bazında değil; "Teknik resim / model rev." alanı kaldırılacaksa revizyon G1'de girilmeli, çünkü `sevk.ts checkItem` buna bakar.
+11. **Şirket adı karışık:** kabuk "K3 Teknoloji" yazıyor; teklif ve SA formları ile e-posta metinleri "K3 Kompozit" yazıyor. Karar bekliyor.
+12. **Malzeme planında ekranda denenmeyenler:** tek siparişe bağlanan öneri, hiç mal gelmeden tamamı kapatılan SA, kapatılmış SA'ya mal kabul.
 
 ## 11. Claude oturumları için çalışma kuralları
 
+- Oturum başında `git fetch` ve `git log` ile daldaki son işleri kontrol edin; aynı dalda birden çok geliştirici çalışıyor. Bu belge ile kod çelişirse kod geçerlidir, belgeyi düzeltin.
 - Kullanıcıyla **Türkçe** yazışın; kısa ve net olun.
 - Bir modüle başlamadan önce ilgili QMS belgelerini okuyun ve form numaralarına göre alan tasarlayın.
 - Liste sayfaları yoğun, gösterge paneli tarzında olmalı (`grid.tsx`); **yatay kaydırma gerektiren tablolardan kaçının**, ~7 sütunda kalın, ikincil değerleri ana değerin altına koyun. Masaüstünde ve dar ekranda iyi görünmeli.
 - Şifre, kimlik bilgisi veya token **hiçbir zaman** sohbete, koda ya da dosyaya yazılmaz; oturumları kullanıcı kendisi açar.
 - Kişisel bilgileri (e-posta, gerçek personel adları) paylaşılan dokümanlara ve test verisine koymayın. Uygulama ekran görüntülerinde giriş yapan kullanıcının adı görünebilir; paylaşmadan önce kontrol edin.
 - Gerçek kayıtları değiştirmeyin; yalnız TEST kayıtlarıyla çalışın ve testten sonra yan etkileri geri alın.
-- Her değişiklikten sonra `tsc -b` + build + push yapın ve tarayıcıda doğrulayın; doğrulanamayan şeyi (ör. yazdırma) açıkça söyleyin.
+- **Asıl uygulamaya (`900ddc38…`) push etmeyin**; geliştirme `e9df6a06…` üzerindedir. Asıl uygulamaya yayın yalnız proje ekibinin açık kararıyla yapılır.
+- Her değişiklikten sonra `npm test` + `tsc -b` + build + (geliştirme uygulamasına) push yapın ve tarayıcıda doğrulayın; doğrulanamayan şeyi (ör. yazdırma) açıkça söyleyin.
