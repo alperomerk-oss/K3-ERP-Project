@@ -378,3 +378,6 @@ fieldset.vlabel legend { font-weight: 600; font-size: .85rem; color: var(--muted
   .pf-note { font-size: 7.5pt; margin: 2mm 0; }
   .pform .pf-pre { white-space: pre-wrap; }
 }
+/* yan yana dar alanlar (birim fiyat + kur) */
+.yan { display: flex; flex-wrap: wrap; gap: 8px; } .yan > .field { flex: 1 1 110px; min-width: 0; }
+.kur-not { margin: 4px 0 0; } .kur-not .link { padding: 0 4px; min-height: 0; font-size: inherit; }

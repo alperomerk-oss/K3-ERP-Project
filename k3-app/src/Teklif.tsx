@@ -150,8 +150,8 @@ function TeklifEdit({ id, musteri: preMusteri, onDone }: { id?: string; musteri?
     lines.forEach(l => { sayiOku(l.miktar, `Satır ${l.satir} miktarı`); sayiOku(l.birimfiyat, `Satır ${l.satir} birim fiyatı`); });
     const eksik = lines.flatMap(l => [!l.musteriparcano.trim() && 'müşteri parça no', num(l.miktar) <= 0 && 'miktar'].filter(Boolean).map(x => `Satır ${l.satir}: ${x} zorunlu`));
     if (eksik.length) throw new Error(eksik.join('; '));
-    const kursuz = gerekli.filter(p => !(tl[p] > 0));
-    if (kursuz.length) throw new Error(kursuz.map(p => `${kurAdi(p)} zorunlu`).join('; '));
+    const kursuz = lines.flatMap(l => gerekliKurlar([l.parabirimi], ana).filter(p => !(tl[p] > 0)).map(p => `Satır ${l.satir}: ${kurAdi(p)} zorunlu`));
+    if (kursuz.length) throw new Error(kursuz.join('; '));
     const gecerli = Object.fromEntries(Object.entries(tl).filter(([, v]) => v > 0));
     const kurlar: Kur | null = kur && Object.keys(gecerli).length && (gerekli.length || ana !== C(0)) ? { tarih: kur.tarih, kaynak: kur.kaynak, tl: gecerli, cevrim: gerekli } : null;
     const body = { k3_gecerlilik: head.gecerlilik || undefined, k3_parabirimi: ana, k3_toplam: toplam, k3_toplamlar: null, k3_kurlar: kurlar && JSON.stringify(kurlar), k3_odemesarti: head.odemesarti || null };
@@ -200,19 +200,19 @@ function TeklifEdit({ id, musteri: preMusteri, onDone }: { id?: string; musteri?
             <Field label="Müşteri parça no"><input value={l.musteriparcano} onChange={e => setLine(i, { musteriparcano: e.target.value })} /></Field>
             <Field label="Miktar (adet)"><input inputMode="numeric" value={l.miktar} onChange={e => setLine(i, { miktar: e.target.value.replace(/[^\d]/g, '') })} /></Field>
             <Field label="Para birimi"><Choice options={PARA} value={l.parabirimi} onChange={v => setLine(i, { parabirimi: v })} /></Field>
-            <Field label={`Birim fiyat (${label(PARA, l.parabirimi)})`}><input inputMode="decimal" value={l.birimfiyat} onChange={e => setLine(i, { birimfiyat: e.target.value.replace(/[^\d.,]/g, '') })} /></Field>
+            <div>
+              <div className="yan">
+                <Field label={`Birim fiyat (${label(PARA, l.parabirimi)})`}><input inputMode="decimal" value={l.birimfiyat} onChange={e => setLine(i, { birimfiyat: e.target.value.replace(/[^\d.,]/g, '') })} /></Field>
+                {gerekliKurlar([l.parabirimi], ana).map(p => <Field key={p} label={kurAdi(p)}><input inputMode="decimal" value={kur?.tl[p] ?? ''} onChange={e => kurYaz(p, e.target.value)} /></Field>)}
+              </div>
+              {l.parabirimi !== ana && <p className="muted small kur-not">{kur ? `${kur.kaynak} · ${fmtDate(kur.tarih)}` : kurHata ? 'Güncel kur okunamadı, elle yazın' : 'Kur alınıyor…'} <button className="link" disabled={busy} title="Aynı para birimindeki bütün kalemlerde geçerlidir" onClick={() => kurAl(true)}>Güncel kuru al</button>{kur && kurHata && ' Güncel kur okunamadı.'}</p>}
+            </div>
             <Field label="Sevkiyat termini"><input type="date" value={l.termin} onChange={e => setLine(i, { termin: e.target.value })} /></Field>
             <div className="kv total"><span>Tutar</span><b>{fmtNum(tutar(l).tutar)} {label(PARA, l.parabirimi)}{l.parabirimi !== ana && <small className="muted"> = {anaTutar(tutar(l), ana, tl) == null ? 'kur bekleniyor' : tutarMetni([{ para: ana, tutar: anaTutar(tutar(l), ana, tl)! }])}</small>}</b></div>
           </div>
         </div>
       ))}
       <button className="secondary wide" onClick={addLine}>+ Kalem ekle</button>
-      {gerekli.length > 0 && <div className="card" style={{ marginTop: 12 }}>
-        <div className="line-head"><b>Kur</b><button className="link" disabled={busy} onClick={() => kurAl(true)}>Güncel kuru al</button></div>
-        <div className="grid2">{gerekli.map(p => <Field key={p} label={kurAdi(p)}><input inputMode="decimal" value={kur?.tl[p] ?? ''} onChange={e => kurYaz(p, e.target.value)} /></Field>)}</div>
-        {kur && <p className="muted small">{kur.kaynak} · {fmtDate(kur.tarih)}. Kaydedince bu kur teklife yazılır; teklif taslaktayken yeniden düzenlenirse güncel kur alınır (elle yazılan kur korunur).</p>}
-        {kurHata && <p className="warn small">Güncel kur okunamadı{kur ? '; yukarıdaki kur kullanılıyor' : ''}. Kuru elle yazabilirsiniz.</p>}
-      </div>}
       <div className="sticky-bar">
         <div><small>Toplam</small><b>{tutarMetni([{ para: ana, tutar: toplam }])}{eksik && <small className="warn"> + kuru eksik kalem</small>}</b></div>
         <button className="primary" disabled={busy} onClick={save}>{busy ? 'Kaydediliyor…' : 'Kaydet'}</button>
