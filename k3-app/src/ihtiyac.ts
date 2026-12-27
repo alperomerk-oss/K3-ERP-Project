@@ -8,6 +8,7 @@ export type IhtiyacSatiri = Gerek & { kullanilabilir: number; gelecek: number; e
 
 /** Dataverse ondalıkları 3 hane tutar; kayan nokta artıkları da burada temizlenir. */
 export const yuvarla = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000;
+const trSayi = (n: number) => n.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
 /** "1,20", "1.20" ve "1.200,5" okur; geçersizse NaN. */
 export const sayi = (s: string): number => {
   const t = s.trim();
@@ -131,7 +132,7 @@ export function tuketimKontrol(p: { satirlar: Satir[]; kullanilan: Map<string, n
   if (!s) { r.engel.push('Bu malzeme iş emrinin malzeme listesinde yok; kullanılamaz.'); return r; }
   r.satir = s;
   const toplam = yuvarla((p.kullanilan.get(s.id) ?? 0) + p.miktar);
-  if (s.planlanan != null && toplam > s.planlanan) r.gerekceIster.push(`Planlanan miktar aşılıyor: toplam ${toplam}, planlanan ${s.planlanan}.`);
+  if (s.planlanan != null && toplam > s.planlanan) r.gerekceIster.push(`Planlanan miktar aşılıyor: toplam ${trSayi(toplam)}, planlanan ${trSayi(s.planlanan)}.`);
   const eski = p.lotlar.filter(l => l.id !== p.lot.id && l.malzeme === p.lot.malzeme && uygunLot(l, p.bugun) && l.kabul < p.lot.kabul).sort((a, b) => a.kabul.localeCompare(b.kabul))[0];
   if (eski) r.gerekceIster.push(`FIFO: daha önce kabul edilen ${eski.no} lotu kullanılabilir durumda.`);
   if (s.operasyon && p.operasyon && s.operasyon !== p.operasyon) r.uyari.push('Malzeme listesinde bu malzeme başka bir operasyona bağlı.');

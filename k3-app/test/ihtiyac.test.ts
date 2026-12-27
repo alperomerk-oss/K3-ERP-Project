@@ -59,6 +59,7 @@ test('tüketim: listede olmayan engellenir, muadil kabul edilir', () => {
 });
 test('tüketim: aşım ve FIFO gerekçe ister, operasyon farkı yalnız uyarır', () => {
   assert.equal(tk({ satirlar: [s({ id: 's1', planlanan: 10 })], kullanilan: new Map([['s1', 8]]), miktar: 3 }).gerekceIster.length, 1);
+  assert.match(tk({ satirlar: [s({ id: 's1', planlanan: 5.28 })], kullanilan: new Map([['s1', 4]]), miktar: 1.5 }).gerekceIster[0], /toplam 5,5, planlanan 5,28\./);
   assert.equal(tk({ satirlar: [s({ id: 's1', planlanan: 10 })], kullanilan: new Map([['s1', 8]]), miktar: 2 }).gerekceIster.length, 0);
   const eski = lot({ id: 'e', no: 'HM-1', kabul: '2026-12-01T08:00:00Z' }), yeni = lot({ id: 'y', no: 'HM-2', kabul: '2026-12-10T08:00:00Z' });
   assert.match(tk({ lot: yeni, lotlar: [eski, yeni] }).gerekceIster[0], /HM-1/);

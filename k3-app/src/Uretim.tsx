@@ -1,5 +1,5 @@
 // Shop-floor screen: scan a work order, run its steps, scan raw-material lots (out-time checked), record cure cycles, QC sign-off.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BIRIM, C, CEVRIM_SONUC, fmtDate, fmtDateTime, fmtNum, ISEMRI_DURUM, ISTASYON_TUR, label, list, OP_DURUM, ref, SET, today, type Rec } from './data';
 import { Badge, Choice, Field, useAction, useMasters, useMe } from './ui';
 import { Icon } from './icons';
@@ -229,6 +229,7 @@ function Consume({ ie, op, tk, me, reload }: { ie: Rec; op: Rec; tk: Rec[]; me: 
   const [dk, setDk] = useState('');
   const [chk, setChk] = useState<ConsumeCheck | null>(null);
   const [ger, setGer] = useState('');
+  const gerRef = useRef<HTMLInputElement>(null);
   const [liste, setListe] = useState<IeIhtiyac | null>(null);
   const n = (s: string) => Number(s.replace(',', '.'));
   const check = () => run(async () => { setChk(await checkConsume(ie, op, lot, n(miktar), n(dk) || 0, byId)); });
@@ -236,6 +237,8 @@ function Consume({ ie, op, tk, me, reload }: { ie: Rec; op: Rec; tk: Rec[]; me: 
   const save = () => run(async () => {
     const c = await checkConsume(ie, op, lot, n(miktar), n(dk) || 0, byId); setChk(c);
     if (ger.trim() && c.gerekceIster.join() !== (chk?.gerekceIster ?? []).join()) { setGer(''); throw new Error('Uyarılar değişti; yeni uyarıları okuyup gerekçeyi yeniden yazın.'); }
+    // Gerekçe eksikse bildirim açma: bildirim gerekçe alanını örter. Uyarı kartta görünür, imleç alana gider.
+    if (!c.errors.length && c.gerekceIster.length && !ger.trim()) { setTimeout(() => gerRef.current?.focus()); return; }
     await consume(ie, op, c, n(miktar), n(dk) || 0, me, ger);
     setGer(''); setLot(''); setMiktar(''); setDk(''); setChk(null); await reload();
     return `${c.lot.k3_hmlotno} kaydedildi`;
@@ -262,7 +265,7 @@ function Consume({ ie, op, tk, me, reload }: { ie: Rec; op: Rec; tk: Rec[]; me: 
           {[...chk.warnings, ...chk.gerekceIster].map(e => <div key={e} className="small">! {e}</div>)}
         </div>
       )}
-      {chk && !chk.errors.length && chk.gerekceIster.length > 0 && <Field label="Gerekçe (zorunlu)"><input value={ger} onChange={e => setGer(e.target.value)} /></Field>}
+      {chk && !chk.errors.length && chk.gerekceIster.length > 0 && <Field label="Gerekçe (zorunlu)"><input ref={gerRef} value={ger} onChange={e => setGer(e.target.value)} /></Field>}
       <div className="actions">
         <button className="secondary" disabled={busy || !lot} onClick={check}>Kontrol et</button>
         <button className="primary" disabled={busy || !lot || !miktar || (chk?.errors.length ?? 0) > 0} onClick={save}>Lotu kaydet</button>
