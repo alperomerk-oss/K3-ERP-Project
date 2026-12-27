@@ -2,6 +2,7 @@
 // listesi), FR-QMS-013 (ürün uygunluk belgesi) and QP-QUA-003 §9 (CoC only for released product; never for a lot with an open NCR).
 // Flow: hazırlanıyor (ürün seçimi, ambalaj listesi, CoC) → kalite onayı (FR-LOG-005) → sevke hazır → sevk edildi.
 import { bind, C, create, FQC_SONUC, get, label, list, MUSTERI_ONAY, NCR_KARAR, nowIso, ref, remove, SET, update, URUN_DURUM, type Rec } from './data';
+import { sayiOku } from './ihtiyac';
 
 const stamp = (who: string) => `${new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} · ${who}`;
 const log = (r: Rec, who: string, text: string) => [r.k3_gecmis, `${stamp(who)}: ${text}`].filter(Boolean).join('\n');
@@ -158,7 +159,7 @@ export type Packing = { alici: string; teslimadresi: string; plantarih: string; 
 
 export async function savePacking(d: Ship, p: Packing, done: boolean, who: string) {
   mustPrepare(d);
-  const kg = p.agirlik.trim() ? Number(p.agirlik.replace(',', '.')) : null;
+  const kg = sayiOku(p.agirlik, 'Ağırlık');
   if (kg != null && !(kg >= 0)) throw new Error('Ağırlık sayı olmalı (kg).');
   if (done) {
     if (!d.items.length) throw new Error('Sevkiyatta ürün yok.');

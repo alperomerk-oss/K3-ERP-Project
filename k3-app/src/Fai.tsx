@@ -1,7 +1,7 @@
 // FAI (AS9100 8.5.1.3 / AS9102): Form 1 part, Form 2 materials & special processes, Form 3 characteristics; G3 gate.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { C, get, FAI_DURUM, FAI_NEDEN, FAI_NEDEN_FORM, FAI_SONUC, FAI_TUR, fmtDate, fmtDateTime, fmtNum, CEVRIM_SONUC, label, list, ref, SET, today, update, type Rec } from './data';
-import { Badge, Choice, Field, Picker, useAction, useMasters, useMe } from './ui';
+import { Badge, Choice, Field, Picker, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { PrintArea } from './Labels';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
@@ -131,7 +131,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   useEffect(() => { load(); list(SET.istasyon, { filter: `k3_tur eq ${C(8)} or k3_tur eq ${C(9)}`, select: ['k3_istasyonid', 'k3_kod', 'k3_ad', 'k3_kalibrasyonbitis'] }).then(setIst); }, [load]);
   const im = useMemo(() => new Map(ist.map(i => [i.k3_istasyonid, i])), [ist]);
   useEffect(() => { if (!print) return; const tm = setTimeout(() => { window.print(); setPrint(false); }, 300); return () => clearTimeout(tm); }, [print]);
-  if (!d) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!d) return <Yukleniyor />;
   const { f, defs } = d;
   const edit = f.k3_durum === C(0);
   const f2 = parseJson<Form2>(f.k3_form2, { malzeme: [], proses: [] });

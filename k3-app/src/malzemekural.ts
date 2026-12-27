@@ -1,17 +1,23 @@
 // Malzeme kartı kuralları ve stok / gelecek miktar okuma. QP-MFG-004 §7 (parça/malzeme bilgisi), QP-LOG-001 §8 (kullanılabilir lot).
 // Ekran: Malzemeler.tsx. Hesap: ihtiyac.ts.
 import { C, create, KALITE, list, listAll, ref, SET, update, type Rec } from './data';
-import { sayi, ucHane, yuvarla, type Lot } from './ihtiyac';
+import { sayiOku, sayiYaz, ucHane, yuvarla, type Lot } from './ihtiyac';
 import { log } from './onay';
 
 export type Stok = { lotlar: Lot[]; gelecek: Map<string, number> };
 
+const ESZAMANLI = 4;
+/** Hareketi lotunun malzemesine göre süzer (lot lot istek atmamak için). */
+export const HAREKET_MALZEME = 'k3_hmlot/_k3_malzeme_value';
 /** Uzun kimlik listesini kısa OData filtrelerine böler ve tüm sayfaları okur. */
 export async function listByIds(set: Parameters<typeof listAll>[0], col: string, ids: string[], o: { select?: string[]; filter?: string } = {}): Promise<Rec[]> {
   const uniq = [...new Set(ids.filter(Boolean))];
   const parts: string[][] = [];
   for (let i = 0; i < uniq.length; i += 20) parts.push(uniq.slice(i, i + 20));
-  const rs = await Promise.all(parts.map(p => listAll(set, { select: o.select, filter: `(${p.map(id => `${col} eq ${id}`).join(' or ')})${o.filter ? ` and (${o.filter})` : ''}` })));
+  const rs: Rec[][] = [];
+  let sira = 0;
+  const oku = async () => { while (sira < parts.length) { const i = sira++; rs[i] = await listAll(set, { select: o.select, filter: `(${parts[i].map(id => `${col} eq ${id}`).join(' or ')})${o.filter ? ` and (${o.filter})` : ''}` }); } };
+  await Promise.all(Array.from({ length: ESZAMANLI }, oku)); // çok parçada bile aynı anda en çok ESZAMANLI istek
   return rs.flat();
 }
 
@@ -21,13 +27,13 @@ const durumOf = (k?: number): Lot['durum'] => (k === C(KALITE.indexOf('Kabul')) 
 export async function loadStok(malzemeIds: string[], byId: Map<string, Rec>): Promise<Stok> {
   const gelecek = new Map<string, number>();
   if (!malzemeIds.length) return { lotlar: [], gelecek };
-  const [hm, sak, satk] = await Promise.all([
+  const [hm, hr, sak, satk] = await Promise.all([
     listByIds(SET.hmlot, '_k3_malzeme_value', malzemeIds, { select: ['k3_hmlotid', 'k3_hmlotno', '_k3_malzeme_value', 'k3_kalitedurumu', 'k3_skt', 'k3_outtimedakika', 'k3_kabulzamani', 'createdon'] }),
+    listByIds(SET.hmhareket, HAREKET_MALZEME, malzemeIds, { select: ['_k3_hmlot_value', 'k3_miktar'] }),
     listByIds(SET.satinalmakalemi, '_k3_malzeme_value', malzemeIds, { select: ['_k3_satinalma_value', '_k3_malzeme_value', 'k3_miktar', 'k3_teslimalinan'] }),
     listByIds(SET.satkalemi, '_k3_malzeme_value', malzemeIds, { select: ['_k3_sat_value', '_k3_malzeme_value', 'k3_miktar', 'k3_saedilen'] }),
   ]);
-  const [hr, sa, sat] = await Promise.all([
-    listByIds(SET.hmhareket, '_k3_hmlot_value', hm.map(h => h.k3_hmlotid), { select: ['_k3_hmlot_value', 'k3_miktar'] }),
+  const [sa, sat] = await Promise.all([
     listByIds(SET.satinalma, 'k3_satinalmaid', sak.map(k => ref(k, 'k3_satinalma')!), { select: ['k3_satinalmaid', 'k3_durum'] }),
     listByIds(SET.sat, 'k3_satid', satk.map(k => ref(k, 'k3_sat')!), { select: ['k3_satid', 'k3_durum'] }),
   ]);
@@ -49,9 +55,8 @@ export async function loadStok(malzemeIds: string[], byId: Map<string, Rec>): Pr
 // ---------------------------------------------------------------- kart
 export type MalzemeForm = { ad: string; uretici: string; ureticiurunkodu: string; sartname: string; birim?: number; depolama?: number; rafomru: boolean; outtime: string; minstok: string };
 export const emptyMalzeme = (): MalzemeForm => ({ ad: '', uretici: '', ureticiurunkodu: '', sartname: '', rafomru: false, outtime: '', minstok: '' });
-const str = (n?: number | null) => (n == null ? '' : String(n).replace('.', ','));
 export const toMalzemeForm = (m: Rec): MalzemeForm => ({ ad: m.k3_ad ?? '', uretici: m.k3_uretici ?? '', ureticiurunkodu: m.k3_ureticiurunkodu ?? '', sartname: m.k3_sartname ?? '', birim: m.k3_birim ?? undefined,
-  depolama: m.k3_depolamasarti ?? undefined, rafomru: !!m.k3_rafomruzorunlu, outtime: str(m.k3_outtimelimitsaat), minstok: str(m.k3_minstok) });
+  depolama: m.k3_depolamasarti ?? undefined, rafomru: !!m.k3_rafomruzorunlu, outtime: sayiYaz(m.k3_outtimelimitsaat), minstok: sayiYaz(m.k3_minstok) });
 
 export async function malzemeKullanimi(id: string): Promise<{ bom: Rec[]; sat: number; sa: number; lot: number }> {
   const f = `_k3_malzeme_value eq ${id}`;
@@ -67,7 +72,7 @@ const norm = (s?: string) => (s ?? '').trim().toLocaleLowerCase('tr');
 export async function saveMalzeme(existing: Rec | undefined, f: MalzemeForm, all: Rec[], who: string): Promise<{ id: string; warn: string[] }> {
   if (!f.ad.trim()) throw new Error('Malzeme adı zorunlu.');
   if (f.birim == null) throw new Error('Temel birim seçin.');
-  const oku = (s: string, ad: string) => { if (!s.trim()) return null; const n = sayi(s); if (!(n >= 0)) throw new Error(`${ad} geçerli bir sayı olmalı.`); if (!ucHane(n)) throw new Error(`${ad} en çok 3 ondalık olabilir.`); return n; };
+  const oku = (s: string, ad: string) => { const n = sayiOku(s, ad); if (n == null) return null; if (n < 0) throw new Error(`${ad} geçerli bir sayı olmalı.`); if (!ucHane(n)) throw new Error(`${ad} en çok 3 ondalık olabilir.`); return n; };
   const outtime = oku(f.outtime, 'Out-time limiti'), minstok = oku(f.minstok, 'Minimum stok');
   if (existing && existing.k3_birim !== f.birim) {
     const k = await malzemeKullanimi(existing.k3_malzemeid);

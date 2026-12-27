@@ -1,7 +1,7 @@
 // Work orders (planning side): list, open from an order line, G2 gate, progress, HOLD release, section D close-out, traveler print.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { C, CEVRIM_SONUC, fmtDate, fmtDateTime, fmtNum, get, ISEMRI_DURUM, ISEMRI_TUR, label, list, OP_DURUM, ref, SET, today, URUN_DURUM, type Rec } from './data';
-import { Badge, Barcode, Choice, Field, Picker, useAction, useMasters, useMe } from './ui';
+import { Badge, Barcode, Choice, Field, Picker, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { PrintArea } from './Labels';
 import KaliteIe from './KaliteIe';
@@ -126,7 +126,7 @@ function NewWorkOrder({ onDone }: { onDone: (id?: string) => void }) {
       setSteps(ad.map(a => ({ adim: a, op: byOp.get(ref(a, 'k3_operasyon')!)!, dahil: !a.k3_opsiyonel })));
     });
   }, [rota]);
-  if (!lines) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!lines) return <Yukleniyor />;
   if (!pick) return (
     <div className="page">
       <div className="page-head"><h1>Yeni iş emri</h1><button className="link" onClick={() => onDone()}>Vazgeç</button></div>
@@ -211,7 +211,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   }, [id, byId]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (!print) return; const t = setTimeout(() => { window.print(); setPrint(false); }, 300); return () => clearTimeout(t); }, [print]);
-  if (!d) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!d) return <Yukleniyor />;
   const { ie, ops, tk, cy, sip, urun } = d;
   const m = byId.get(ref(ie, 'k3_musteri') ?? '');
   const applicable = ops.filter(o => o.k3_durum !== C(4));

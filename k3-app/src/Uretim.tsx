@@ -1,8 +1,9 @@
 // Shop-floor screen: scan a work order, run its steps, scan raw-material lots (out-time checked), record cure cycles, QC sign-off.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
+import { sayiOku } from './ihtiyac';
 import { BIRIM, C, CEVRIM_SONUC, fmtDate, fmtDateTime, fmtNum, ISEMRI_DURUM, ISTASYON_TUR, label, list, OP_DURUM, ref, SET, today, type Rec } from './data';
-import { Badge, Choice, Field, useAction, useMasters, useMe } from './ui';
+import { Badge, Choice, Field, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { Icon } from './icons';
 import { useNav } from './App';
 import { durumTone } from './IsEmirleri';
@@ -109,7 +110,7 @@ function Run({ id, onBack }: { id: string; onBack: () => void }) {
     setOpen(o => (o && cur(o) && (cur(o)!.k3_durum === C(1) || cur(o)!.k3_durum === C(0) || (cur(o)!._needKk && !cur(o)!.k3_kkonay && cur(o)!.k3_durum === C(3))) ? o : null) ?? (w.ops.find(x => x.k3_durum === C(1)) ?? w.ops.find(x => x.k3_durum === C(0)) ?? w.ops.find(x => x.k3_durum === C(3) && x._needKk && !x.k3_kkonay))?.k3_isemriopid ?? null);
   }, [id]);
   useEffect(() => { load(); list(SET.istasyon, { filter: 'k3_aktif eq true', orderBy: ['k3_kod asc'] }).then(setIst); }, [load]);
-  if (!d) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!d) return <Yukleniyor />;
   const { ie, ops } = d;
   return (
     <div className="page">
@@ -219,7 +220,7 @@ function OpPanel({ ie, op, ops, ist, me, tk, cy, reload }: { ie: Rec; op: Rec; o
 
 function UsedLots({ tk, byId }: { tk: Rec[]; byId: Map<string, Rec> }) {
   void byId;
-  return <p className="small">Kullanılan lotlar: {tk.map(t => `${t.k3_ad.split(' / ')[1]} (${fmtNum(t.k3_miktar)})`).join(', ')}</p>;
+  return <p className="small">Kullanılan lotlar: {tk.map(t => `${t.k3_ad.split(' / ')[1]} (${fmtNum(t.k3_miktar, 3)})`).join(', ')}</p>;
 }
 
 function Consume({ ie, op, tk, me, reload }: { ie: Rec; op: Rec; tk: Rec[]; me: string; reload: () => Promise<void> }) {
@@ -232,15 +233,15 @@ function Consume({ ie, op, tk, me, reload }: { ie: Rec; op: Rec; tk: Rec[]; me: 
   const [ger, setGer] = useState('');
   const gerRef = useRef<HTMLInputElement>(null);
   const [liste, setListe] = useState<IeIhtiyac | null>(null);
-  const n = (s: string) => Number(s.replace(',', '.'));
-  const check = () => run(async () => { setChk(await checkConsume(ie, op, lot, n(miktar), n(dk) || 0, byId)); });
+  const adet = () => sayiOku(miktar, 'Kullanılan miktar') ?? NaN, sure = () => sayiOku(dk, 'Dışarıda kalınan süre') ?? 0;
+  const check = () => run(async () => { setChk(await checkConsume(ie, op, lot, adet(), sure(), byId)); });
   useEffect(() => { if (ie.k3_bomkontrol) isemriIhtiyaci(ie, byId).then(setListe).catch(() => setListe(null)); }, [ie, tk.length, byId]);
   const save = () => run(async () => {
-    const c = await checkConsume(ie, op, lot, n(miktar), n(dk) || 0, byId); flushSync(() => setChk(c));
+    const c = await checkConsume(ie, op, lot, adet(), sure(), byId); flushSync(() => setChk(c));
     if (ger.trim() && c.gerekceIster.join() !== (chk?.gerekceIster ?? []).join()) { setGer(''); throw new Error('Uyarılar değişti; yeni uyarıları okuyup gerekçeyi yeniden yazın.'); }
     // Gerekçe eksikse bildirim açma: bildirim gerekçe alanını örter. Uyarı kartta görünür, imleç alana gider.
     if (!c.errors.length && c.gerekceIster.length && !ger.trim()) { gerRef.current?.focus(); return; }
-    await consume(ie, op, c, n(miktar), n(dk) || 0, me, ger);
+    await consume(ie, op, c, adet(), sure(), me, ger);
     setGer(''); setLot(''); setMiktar(''); setDk(''); setChk(null); await reload();
     return `${c.lot.k3_hmlotno} kaydedildi`;
   });
@@ -252,7 +253,7 @@ function Consume({ ie, op, tk, me, reload }: { ie: Rec; op: Rec; tk: Rec[]; me: 
         <tbody>{liste.kopya.map(s => { const mz = byId.get(s.malzeme), k = liste.kullanilan.get(s.id) ?? 0, br = label(BIRIM, mz?.k3_birim); return (
           <tr key={s.id}><td><b>{mz?.k3_ad}</b><div className="muted small">{mz?.k3_kod}{s.operasyon && s.operasyon !== ref(op, 'k3_operasyon') ? ' · başka operasyon' : ''}{s.alternatif.length ? ` · muadil: ${s.alternatif.map(a => byId.get(a)?.k3_ad).filter(Boolean).join(', ')}` : ''}</div></td>
             <td>{fmtNum(s.planlanan, 3)} {br}</td><td>{fmtNum(k, 3)}</td><td>{fmtNum(Math.max(0, (s.planlanan ?? 0) - k), 3)}</td></tr>); })}</tbody></table>}
-      {tk.length > 0 && <ul className="small">{tk.map(t => <li key={t.k3_tuketimid}>{t.k3_ad.split(' / ')[1]} · {fmtNum(t.k3_miktar)} · out-time toplam {t.k3_outtimetoplam} dk · {t.k3_operator}</li>)}</ul>}
+      {tk.length > 0 && <ul className="small">{tk.map(t => <li key={t.k3_tuketimid}>{t.k3_ad.split(' / ')[1]} · {fmtNum(t.k3_miktar, 3)} · out-time toplam {t.k3_outtimetoplam} dk · {t.k3_operator}</li>)}</ul>}
       <div className="grid3">
         <Field label="HM lotu (okut)"><input value={lot} onChange={e => { setLot(e.target.value); setChk(null); setGer(''); }} onBlur={() => lot && miktar && check()} placeholder="HM-2026-…" /></Field>
         <Field label={`Kullanılan miktar${birim ? ` (${birim})` : ''}`}><input inputMode="decimal" value={miktar} onChange={e => { setMiktar(e.target.value); setChk(null); setGer(''); }} /></Field>
@@ -260,7 +261,7 @@ function Consume({ ie, op, tk, me, reload }: { ie: Rec; op: Rec; tk: Rec[]; me: 
       </div>
       {chk && (
         <div className={`card ${chk.errors.length ? 'err' : 'ok'}`}>
-          <b>{chk.lot.k3_hmlotno}</b> · {chk.malzeme?.k3_ad} · stok {fmtNum(chk.stok)} {birim}{chk.lot.k3_skt ? ` · SKT ${chk.lot.k3_skt}${chk.lot.k3_skt < today() ? ' (geçmiş)' : ''}` : ''}
+          <b>{chk.lot.k3_hmlotno}</b> · {chk.malzeme?.k3_ad} · stok {fmtNum(chk.stok, 3)} {birim}{chk.lot.k3_skt ? ` · SKT ${chk.lot.k3_skt}${chk.lot.k3_skt < today() ? ' (geçmiş)' : ''}` : ''}
           {chk.limitDk > 0 && <div className="small">Out-time: {chk.toplamDk} / {chk.limitDk} dk</div>}
           {chk.errors.map(e => <div key={e} className="small">✕ {e}</div>)}
           {[...chk.warnings, ...chk.gerekceIster].map(e => <div key={e} className="small">! {e}</div>)}

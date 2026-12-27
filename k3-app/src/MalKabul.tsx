@@ -6,8 +6,9 @@ import { BIRIM, C, DEPO, ESLESME, fmtDate, fmtDateTime, fmtNum, GB_DURUM, GB_KIS
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
 import { Icon } from './icons';
 import { useNav } from './App';
-import { Badge, Choice, Field, YesNo, useAction, useMasters, useMe } from './ui';
+import { Badge, Choice, Field, YesNo, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { LotLabelView, PrintArea, type LotLabel } from './Labels';
+import { sayiYaz, yuvarla } from './ihtiyac';
 import { DocPrint, Fr007Print } from './IqcPrint';
 import {
   attachDoc, DOC_ACCEPT, DOC_MAX_MB, docAd, fileError, BELGE_ROWS, coldOk, decideDoc, docErrors, docNcr, docsOf, FORMS, frozen, GBD, GHS, lineBlockers, lineErrors, loadReceipt, lotOf, num, overall, parseJson,
@@ -151,7 +152,7 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
   useEffect(() => {
     list(SET.satinalmakalemi, { filter: `_k3_satinalma_value eq ${sa.k3_satinalmaid}`, orderBy: ['k3_satir asc'] }).then(ks =>
       setRows(ks.filter(k => (k.k3_teslimalinan ?? 0) < (k.k3_miktar ?? 0)).map(k => {
-        const kalan = String((k.k3_miktar ?? 0) - (k.k3_teslimalinan ?? 0));
+        const kalan = sayiYaz(yuvarla((k.k3_miktar ?? 0) - (k.k3_teslimalinan ?? 0)));
         return { key: ++seq, sak: k, include: true, ureticilotu: '', seri: '', etMusno: '', etMalzno: '', etMalzad: '', miktar: kalan, irsaliyemiktar: kalan, skt: '', sicaklik: '', aciklama: '', kimyasal: false };
       })));
   }, [sa]);
@@ -231,7 +232,7 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
       </section>
 
       <h2>B · Girdi muayene tablosu</h2>
-      {!rows && <div className="loading">Yükleniyor…</div>}
+      {!rows && <Yukleniyor satir />}
       {rows && !rows.length && <div className="card">Bu siparişte teslim bekleyen kalem yok.</div>}
       {rows?.map((r, idx) => {
         const mz = byId.get(ref(r.sak, 'k3_malzeme') ?? '');
@@ -344,7 +345,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   useEffect(() => { load(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (print) { const t = setTimeout(() => { window.print(); setPrint(''); }, 300); return () => clearTimeout(t); } }, [print]);
   if (err) return <div className="page"><button className="back" onClick={onBack}>← Mal kabul</button><div className="card err">{err}</div></div>;
-  if (!d) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!d) return <Yukleniyor />;
   const mk = d.mk;
   const open = d.docs.find(x => x.k3_girisbelgeid === doc);
   if (open) return <DocForm d={d} doc={open} onBack={() => setDoc(null)} onChanged={load} />;
@@ -363,7 +364,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
     const lot = lotOf(d, l.k3_malkabulkalemiid), mz = mzOf(l);
     return { hmNo: lot?.k3_hmlotno ?? '', malzeme: mz?.k3_ad ?? '', ureticiLotu: l.k3_ureticilotu, skt: l.k3_skt, iqcNo: mk.k3_iqcno, saNo: d.sa?.k3_sano,
       malzNo: lot?.k3_etiketmalzemeno ?? mz?.k3_kod, malzAd: lot?.k3_etiketmalzemeadi, musNo: lot?.k3_etiketmusterino, key: lot?.k3_takipkey, kabul: fmtDateTime(lot?.k3_kabulzamani ?? mk.k3_kabulzamani),
-      durum: (lot?.k3_kalitedurumu === C(1) ? 'Kabul' : lot?.k3_kalitedurumu === C(0) ? 'Beklemede' : 'Karantina') as LotLabel['durum'], miktar: `${fmtNum(l.k3_miktar)} ${label(BIRIM, mz?.k3_birim)}`, tarih: fmtDate(mk.k3_kabulzamani) };
+      durum: (lot?.k3_kalitedurumu === C(1) ? 'Kabul' : lot?.k3_kalitedurumu === C(0) ? 'Beklemede' : 'Karantina') as LotLabel['durum'], miktar: `${fmtNum(l.k3_miktar, 3)} ${label(BIRIM, mz?.k3_birim)}`, tarih: fmtDate(mk.k3_kabulzamani) };
   }).filter(l => l.hmNo);
   const sign = (kind: 'kk' | 'sa') => run(async () => { const rel = await signReceipt(d, kind, me); await load(); return kind === 'kk' ? `Kalite kontrol onayı verildi${rel.length ? `; serbest: ${rel.join(', ')}` : ''}` : 'Satın alma bilgisi imzalandı'; });
   const sig = (t: string, who?: string, when?: string, btn?: React.ReactNode) => <div className="card" style={{ margin: 0 }}><div className="muted small">{t}</div>{who ? <><b>{who}</b><div className="muted small">{fmtDateTime(when)}</div></> : btn ?? <span className="muted small">—</span>}</div>;
@@ -393,7 +394,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
             return <tr key={l.k3_malkabulkalemiid}>
               <td>{i + 1}</td>
               <td><b>{mz?.k3_ad}</b><div className="muted small">{l.k3_etiketmalzemeno ? `${l.k3_etiketmalzemeno} · ` : ''}{l.k3_etiketmusterino ? `müşteri no ${l.k3_etiketmusterino} · ` : ''}Lot {l.k3_ureticilotu}{l.k3_seri ? ` · seri ${l.k3_seri}` : ''}{l.k3_skt ? ` · SKT ${fmtDate(l.k3_skt)}` : ''}{l.k3_sicaklik != null ? ` · ${fmtNum(l.k3_sicaklik, 1)} °C` : ''}{l.k3_kimyasal ? ' · kimyasal' : ''}</div>{l.k3_aciklama && <div className="small">{l.k3_aciklama}</div>}</td>
-              <td>{fmtNum(l.k3_miktar)} {birim}<div className="muted small">irsaliye {fmtNum(l.k3_irsaliyemiktar)}</div></td>
+              <td>{fmtNum(l.k3_miktar, 3)} {birim}<div className="muted small">irsaliye {fmtNum(l.k3_irsaliyemiktar, 3)}</div></td>
               <td>{ck(!!l.k3_belgeuygun, 'Belge|Belge eksik')}{ck(!!l.k3_fizikseluygun, 'Fiziksel|Hasarlı')}{ck(!!l.k3_teknikuygun, 'Teknik|Teknik değil')}</td>
               <td><Badge text={label(KALEM_KARAR, l.k3_karar)} tone={kararTone(l.k3_karar)} /></td>
               <td>{lot ? <><b>{lot.k3_hmlotno}</b>{lot.k3_takipkey && <div className="muted small mono">{lot.k3_takipkey}</div>}<div><Badge text={label(KALITE, lot.k3_kalitedurumu)} tone={lotTone(lot.k3_kalitedurumu)} /></div></> : '—'}</td>

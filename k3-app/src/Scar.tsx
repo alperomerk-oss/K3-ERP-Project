@@ -1,7 +1,7 @@
 // SCAR — tedarikçi düzeltici faaliyet talebi (FR-QMS-002-F04; QP-QMS-004 7.4, AS9100 8.4.1): list, open, workflow, print.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ASL, C, ETKINLIK, fmtDate, fmtDateTime, get, label, list, ref, SCAR_DURUM, SCAR_KATEGORI, SET, type Rec } from './data';
-import { Badge, Choice, Field, useAction, useMasters, useMe } from './ui';
+import { Badge, Choice, Field, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { PrintArea } from './Labels';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
@@ -165,7 +165,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const [a, setA] = useState({ ykok: '', ygecici: '', ykalici: '', teyit: '', not: '', dogtermin: isoDate(addDays(new Date(), 30)), sonuc: undefined as number | undefined, dogsonuc: '', asl: undefined as number | undefined, iptal: '' });
   useEffect(() => { if (s && ted) setA(x => ({ ...x, asl: x.asl ?? ted.k3_asl ?? undefined })); }, [s, ted]);
   useEffect(() => { if (!print) return; const t = setTimeout(() => { window.print(); setPrint(false); }, 300); return () => clearTimeout(t); }, [print]);
-  if (!s || !ted) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!s || !ted) return <Yukleniyor />;
   const d = s.k3_durum, cur = d - C(0);
   const act = (f: () => Promise<unknown>, msg: string) => run(async () => { await f(); await load(); return msg; });
   const kv = (k: string, v: React.ReactNode) => v ? <div><dt>{k}</dt><dd>{v}</dd></div> : null;

@@ -104,7 +104,7 @@ async function buildProduction(u: Rec, byId: Map<string, Rec>): Promise<{ steps:
     rows: ops.map(o => [String(o.k3_sira / 10), o.k3_ad + (o.k3_durum === C(4) ? ' (UD)' : ''), istAd.get(ref(o, 'k3_istasyon') ?? '') ?? '', fmtDateTime(o.k3_baslangic), fmtDateTime(o.k3_bitis), o.k3_operator ?? '', o.k3_kkonay ? o.k3_kkonaylayan : ''] ) }];
   if (myOlc.length) more.push({ title: `Final muayene ölçümleri (${fqc!.k3_muayeneno})`, head: ['#', 'Karakteristik', 'Tolerans', 'Ölçülen', 'Sonuç'], rows: myOlc.map(o => [String(o.k3_balon ?? ''), o.k3_ad, o.k3_birim === 'OK/NOK' ? 'OK/NOK' : `${fmtNum(o.k3_alt, 4)} – ${fmtNum(o.k3_ust, 4)} ${o.k3_birim ?? ''}`, o.k3_niteliksel ?? fmtNum(o.k3_olcum, 4), label(OLCUM_SONUC, o.k3_sonuc)]) });
   if (myNcr.length) more.push({ title: 'Uygunsuzluklar (NCR)', head: ['NCR', 'Tespit yeri', 'Uygunsuzluk', 'Karar', 'Durum'], rows: myNcr.map(n => [n.k3_ncrno, label(NCR_KAYNAK, n.k3_kaynak), String(n.k3_bulgu ?? '').slice(0, 120), label(NCR_KARAR, n.k3_karar), label(NCR_DURUM, n.k3_durum)]) });
-  if (tk.length) more.push({ title: 'Malzeme kullanımı (FR-MFG-001 B)', head: ['HM lotu', 'Miktar', 'Toplam out-time', 'Kaydeden', 'Zaman'], rows: tk.map(t => [t.k3_ad.split(' / ')[1], fmtNum(t.k3_miktar), `${t.k3_outtimetoplam} dk`, t.k3_operator ?? '', fmtDateTime(t.k3_zaman)]) });
+  if (tk.length) more.push({ title: 'Malzeme kullanımı (FR-MFG-001 B)', head: ['HM lotu', 'Miktar', 'Toplam out-time', 'Kaydeden', 'Zaman'], rows: tk.map(t => [t.k3_ad.split(' / ')[1], fmtNum(t.k3_miktar, 3), `${t.k3_outtimetoplam} dk`, t.k3_operator ?? '', fmtDateTime(t.k3_zaman)]) });
   return { steps, more };
 }
 
@@ -125,7 +125,7 @@ async function traceLot(no: string, byId: Map<string, Rec>): Promise<Result | nu
       { n: 7, title: STEP_TITLES[7], no, who: who(h), when: h.createdon, rows: [['Malzeme', `${mz?.k3_kod} ${mz?.k3_ad}`], ['Tedarikçi etiketi', [h.k3_etiketmalzemeno, h.k3_etiketmalzemeadi, h.k3_etiketmusterino && `müşteri no ${h.k3_etiketmusterino}`].filter(Boolean).join(' · ') || '—'], ['Takip anahtarı', h.k3_takipkey ?? '—'], ['Kabul zamanı (out-time başlangıcı)', fmtDateTime(h.k3_kabulzamani) || '—'], ['Üretici lotu', h.k3_ureticilotu], ['CoC / CoA', h.k3_cocref ?? '—'], ['SKT', fmtDate(h.k3_skt)], ['Kalite durumu', label(KALITE, h.k3_kalitedurumu)], ['Konum', h.k3_konum ?? ''], ['Birikimli out-time', `${h.k3_outtimedakika ?? 0} dk`]] },
       ...(await forwardSteps(h)),
     ],
-    extra: { title: 'Lot hareketleri', head: ['Hareket no', 'Tür', 'Miktar', 'Zaman', 'Açıklama'], rows: hr.map(x => [x.k3_hareketno, TUR[x.k3_tur - C(0)] ?? '', fmtNum(x.k3_miktar), fmtDateTime(x.k3_zaman), x.k3_aciklama ?? '']) },
+    extra: { title: 'Lot hareketleri', head: ['Hareket no', 'Tür', 'Miktar', 'Zaman', 'Açıklama'], rows: hr.map(x => [x.k3_hareketno, TUR[x.k3_tur - C(0)] ?? '', fmtNum(x.k3_miktar, 3), fmtDateTime(x.k3_zaman), x.k3_aciklama ?? '']) },
   };
 }
 
@@ -139,7 +139,7 @@ async function forwardSteps(h: Rec): Promise<Step[]> {
     list(SET.urun, { filter: ieIds.map(i => `_k3_isemri_value eq ${i}`).join(' or '), orderBy: ['k3_urunkodu asc'] }),
   ]);
   return [
-    { n: 8, title: STEP_TITLES[8], no: ies.map(i => i.k3_iseno).join(', '), rows: tk.map(t => [t.k3_ad.split(' / ')[0], `${fmtNum(t.k3_miktar)} kullanıldı · ${t.k3_operator ?? ''} · ${fmtDateTime(t.k3_zaman)}`] as [string, string]) },
+    { n: 8, title: STEP_TITLES[8], no: ies.map(i => i.k3_iseno).join(', '), rows: tk.map(t => [t.k3_ad.split(' / ')[0], `${fmtNum(t.k3_miktar, 3)} kullanıldı · ${t.k3_operator ?? ''} · ${fmtDateTime(t.k3_zaman)}`] as [string, string]) },
     { n: 9, title: STEP_TITLES[9], no: `${us.length} ürün ID`, rows: [['Bu lottan üretilen ürünler', us.map(u => u.k3_urunkodu).join(', ')]] },
   ];
 }

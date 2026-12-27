@@ -2,12 +2,13 @@
 // tespit → ayırma → MRB kararı → müşteri onayı → kök neden / DÖF → doğrulama → kapanış.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { C, fmtDate, fmtDateTime, fmtNum, get, KOK_KATEGORI, label, list, MUSTERI_ONAY, NCR_DURUM, NCR_KAPSAM, NCR_KARAR, NCR_KARAR_FORM, NCR_KATEGORI, NCR_KAYNAK, NCR_KAYNAK_FORM, NCR_SINIF, ref, SET, YM_SONUC, type Rec } from './data';
-import { Badge, Choice, Field, Picker, useAction, useMasters, useMe } from './ui';
+import { Badge, Choice, Field, Picker, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { PrintArea } from './Labels';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
 import { canAskCustomer, cancelNcr, capaRequired, closeNcr, customerAnswer, decided, decideNcr, mrbHours, ncrImplement, needsCustomer, needsReinspection, openNcr, startMrb } from './kalite';
 import { releaseHold } from './mfg';
+import { sayiOku } from './ihtiyac';
 
 export const ncrTone = (v?: number): Tone => (v === C(5) ? 'green' : v === C(6) ? 'grey' : v === C(0) || v === C(1) ? 'red' : v === C(2) ? 'amber' : 'blue');
 const days = (a?: string, b?: string) => (a ? Math.round(((b ? Date.parse(b) : Date.now()) - Date.parse(a)) / 864e5) : 0);
@@ -119,7 +120,7 @@ function NewNcr({ pre, onDone }: { pre?: string; onDone: (id?: string) => void }
     const mz = lot ? byId.get(ref(lot, 'k3_malzeme') ?? '') : undefined;
     const n = await openNcr({
       kaynak: v.kaynak, sinif: v.sinif, kategori: v.kategori, kapsam: v.kapsam, bulgu: v.bulgu, kanit: v.kanit, gereksinim: v.gereksinim, sevkedildi: v.sevk,
-      miktar: v.miktar ? Number(v.miktar.replace(',', '.')) : us.length || undefined, ayirma: v.ayirma, ayirmayeri: v.ayirmayeri, holdetiket: v.etiket,
+      miktar: sayiOku(v.miktar, 'Miktar') ?? (us.length || undefined), ayirma: v.ayirma, ayirmayeri: v.ayirmayeri, holdetiket: v.etiket,
       isemriId: link === 'ie' ? ie?.k3_isemriid : undefined, urunIds: link === 'ie' ? us.map(u => u.k3_urunid) : undefined, urunKodlar: link === 'ie' ? us.map(u => u.k3_urunkodu) : undefined,
       hold: link === 'ie' && v.hold, musteriId: link === 'ie' && ie ? ref(ie, 'k3_musteri') : undefined,
       parcano: link === 'ie' && ie ? `${ie.k3_parcano ?? ''} ${ie.k3_parcarev ?? ''}`.trim() : mz ? `${mz.k3_ad}${lot ? ` · ${lot.k3_hmlotno}` : ''}` : undefined,
@@ -213,7 +214,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   useEffect(() => { if (n) setA(s => ({ ...s, sinif: n.k3_sinif ?? s.sinif, kategori: n.k3_kategori ?? s.kategori, ayirma: n.k3_ayirma || !n.k3_holdgerekce, ayirmayeri: n.k3_ayirmayeri ?? '', etiket: n.k3_holdetiket ?? '',
     holdgerekce: n.k3_holdgerekce ?? '', acil: n.k3_acilonlem ?? '', acilsor: n.k3_acilsorumlu ?? '', aciltar: n.k3_aciltermin ?? '', capa: s.capa || !!capaRequired(n), kok: n.k3_kokkategori ?? s.kok })); }, [n]);
   useEffect(() => { if (!print) return; const t = setTimeout(() => { window.print(); setPrint(false); }, 300); return () => clearTimeout(t); }, [print]);
-  if (!n) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!n) return <Yukleniyor />;
   const d = n.k3_durum, cur = stepOf(d);
   const ted = byId.get(ref(n, 'k3_tedarikci') ?? ''), mus = byId.get(ref(n, 'k3_musteri') ?? '');
   const holdHere = ie && ie.k3_durum === C(3) && ref(ie, 'k3_holdncr') === n.k3_ncrid;

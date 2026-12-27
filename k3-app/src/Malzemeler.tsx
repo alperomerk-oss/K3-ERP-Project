@@ -1,11 +1,11 @@
 // Malzeme kartları (ana veri): liste, kart, stok ve minimum stok takibi. Kurallar malzemekural.ts.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BIRIM, BOM_DURUM, C, DEPO, fmtDate, fmtDateTime, fmtNum, get, label, list, SET, today, type Rec } from './data';
-import { Badge, Choice, Field, useAction, useMasters, useMe, YesNo } from './ui';
+import { Badge, Choice, Field, useAction, useMasters, useMe, YesNo, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
 import { ihtiyacHesapla, uygunLot, type Lot } from './ihtiyac';
-import { emptyMalzeme, loadStok, malzemeKullanimi, saveMalzeme, setPasif, toMalzemeForm, type MalzemeForm, type Stok } from './malzemekural';
+import { emptyMalzeme, HAREKET_MALZEME, loadStok, malzemeKullanimi, saveMalzeme, setPasif, toMalzemeForm, type MalzemeForm, type Stok } from './malzemekural';
 
 type View = { v: 'list' } | { v: 'edit'; id?: string } | { v: 'kart'; id: string };
 const KDURUM: Record<Lot['durum'], string> = { kabul: 'Kabul', bekle: 'Beklemede', diger: 'Kullanılamaz' };
@@ -34,15 +34,15 @@ function Liste({ go }: { go: (v: View) => void }) {
   const tone = (d: string) => (d === 'Pasif' ? 'grey' as const : d === 'Aktif' ? 'green' as const : 'red' as const);
   const follow: FollowRow[] = malzeme.filter(alt).map(r => {
     const g = oz.get(r.k3_malzemeid)?.gelecek ?? 0;
-    return { key: r.k3_malzemeid, title: r.k3_ad, sub: r.k3_kod, mid: `${fmtNum(kul(r))} / ${fmtNum(r.k3_minstok)} ${label(BIRIM, r.k3_birim)}`, midSub: g ? `${fmtNum(g)} yolda / kabulde` : 'Açık talep yok',
+    return { key: r.k3_malzemeid, title: r.k3_ad, sub: r.k3_kod, mid: `${fmtNum(kul(r), 3)} / ${fmtNum(r.k3_minstok, 3)} ${label(BIRIM, r.k3_birim)}`, midSub: g ? `${fmtNum(g, 3)} yolda / kabulde` : 'Açık talep yok',
       badge: { text: kul(r) + g < r.k3_minstok ? 'Talep aç' : 'Minimum altı', tone: 'red' }, onClick: () => (kul(r) + g < r.k3_minstok ? nav({ page: 'satinalma', q: `new?malzeme=${r.k3_malzemeid}` }) : go({ v: 'kart', id: r.k3_malzemeid })) };
   });
   const cols: Col<Rec>[] = [
     { key: 'ad', title: 'Malzeme', value: r => `${r.k3_ad} ${r.k3_kod}`, filter: 'text', hideMobileLabel: true, render: r => <><b>{r.k3_ad}</b><div className="muted small">{r.k3_kod}</div></> },
     { key: 'ur', title: 'Üretici', value: r => r.k3_uretici ?? '', filter: 'text', render: r => <>{r.k3_uretici}<div className="muted small">{r.k3_ureticiurunkodu}</div></> },
     { key: 'dep', title: 'Depolama', value: r => label(DEPO, r.k3_depolamasarti), filter: 'select' },
-    { key: 'kul', title: 'Kullanılabilir', value: kul, align: 'right', nowrap: true, render: r => <>{fmtNum(kul(r))} {label(BIRIM, r.k3_birim)}</> },
-    { key: 'min', title: 'Minimum', value: r => r.k3_minstok ?? 0, align: 'right', render: r => (r.k3_minstok ? fmtNum(r.k3_minstok) : <span className="muted">—</span>) },
+    { key: 'kul', title: 'Kullanılabilir', value: kul, align: 'right', nowrap: true, render: r => <>{fmtNum(kul(r), 3)} {label(BIRIM, r.k3_birim)}</> },
+    { key: 'min', title: 'Minimum', value: r => r.k3_minstok ?? 0, align: 'right', render: r => (r.k3_minstok ? fmtNum(r.k3_minstok, 3) : <span className="muted">—</span>) },
     { key: 'dur', title: 'Durum', value: durum, filter: 'select', render: r => <Badge text={durum(r)} tone={tone(durum(r))} /> },
   ];
   return (
@@ -74,7 +74,7 @@ function Edit({ id, onDone }: { id?: string; onDone: (id?: string) => void }) {
   const [rec, setRec] = useState<Rec>();
   const [f, setF] = useState<MalzemeForm | null>(id ? null : emptyMalzeme());
   useEffect(() => { if (id) get(SET.malzeme, id).then(m => { setRec(m); setF(toMalzemeForm(m)); }); }, [id]);
-  if (!f) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!f) return <Yukleniyor />;
   const set = (p: Partial<MalzemeForm>) => setF({ ...f, ...p });
   const save = () => run(async () => {
     const r = await saveMalzeme(rec, f, malzeme, me);
@@ -111,13 +111,11 @@ function Kart({ id, go }: { id: string; go: (v: View) => void }) {
   const { busy, run } = useAction();
   const [d, setD] = useState<{ m: Rec; stok: Stok; k: Awaited<ReturnType<typeof malzemeKullanimi>>; hr: Rec[] } | null>(null);
   const load = useCallback(async () => {
-    const [m, stok, k] = await Promise.all([get(SET.malzeme, id), loadStok([id], byId), malzemeKullanimi(id)]);
-    const lots = stok.lotlar.slice(0, 40);
-    const hr = lots.length ? await list(SET.hmhareket, { filter: lots.map(l => `_k3_hmlot_value eq ${l.id}`).join(' or '), orderBy: ['k3_zaman desc'], top: 10 }) : [];
+    const [m, stok, k, hr] = await Promise.all([get(SET.malzeme, id), loadStok([id], byId), malzemeKullanimi(id), list(SET.hmhareket, { filter: `${HAREKET_MALZEME} eq ${id}`, orderBy: ['k3_zaman desc'], top: 10 })]);
     setD({ m, stok, k, hr });
   }, [id, byId]);
   useEffect(() => { load(); }, [load]);
-  if (!d) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!d) return <Yukleniyor />;
   const { m, stok, k, hr } = d;
   const oz = ozet(id, stok), br = label(BIRIM, m.k3_birim);
   const lots = stok.lotlar.filter(l => l.stok > 0).sort((a, b) => a.kabul.localeCompare(b.kabul));
@@ -131,19 +129,19 @@ function Kart({ id, go }: { id: string; go: (v: View) => void }) {
         <div className="row-sub"><span>{m.k3_kod}</span><span>{[m.k3_uretici, m.k3_ureticiurunkodu].filter(Boolean).join(' · ')}</span><span>{m.k3_sartname}</span><span>{label(DEPO, m.k3_depolamasarti)}</span></div>
       </div>
       <div className="stat-row">
-        <div className="stat"><span className="stat-label">Kullanılabilir</span><b>{fmtNum(oz.kullanilabilir)} {br}</b></div>
-        <div className="stat"><span className="stat-label">Yolda / kabulde</span><b>{fmtNum(oz.gelecek)} {br}</b></div>
-        <div className="stat"><span className="stat-label">Minimum stok</span><b>{m.k3_minstok ? `${fmtNum(m.k3_minstok)} ${br}` : '—'}</b></div>
-        <div className="stat"><span className="stat-label">Out-time limiti</span><b>{m.k3_outtimelimitsaat ? `${fmtNum(m.k3_outtimelimitsaat)} saat` : 'Sınır yok'}</b></div>
+        <div className="stat"><span className="stat-label">Kullanılabilir</span><b>{fmtNum(oz.kullanilabilir, 3)} {br}</b></div>
+        <div className="stat"><span className="stat-label">Yolda / kabulde</span><b>{fmtNum(oz.gelecek, 3)} {br}</b></div>
+        <div className="stat"><span className="stat-label">Minimum stok</span><b>{m.k3_minstok ? `${fmtNum(m.k3_minstok, 3)} ${br}` : '—'}</b></div>
+        <div className="stat"><span className="stat-label">Out-time limiti</span><b>{m.k3_outtimelimitsaat ? `${fmtNum(m.k3_outtimelimitsaat, 3)} saat` : 'Sınır yok'}</b></div>
       </div>
       <section className="card"><h2>Stoktaki lotlar</h2>
         {lots.length ? <table className="follow"><thead><tr><th>HM lotu</th><th>Kalan</th><th>SKT</th><th>Durum</th></tr></thead><tbody>{lots.map(l => { const uy = uygunLot(l, today()); return (
-          <tr key={l.id}><td><button className="link" onClick={() => nav({ page: 'iz', q: l.no })}>{l.no}</button><div className="muted small">Kabul {fmtDate(l.kabul.slice(0, 10))}</div></td><td>{fmtNum(l.stok)} {br}</td><td>{fmtDate(l.skt)}</td>
+          <tr key={l.id}><td><button className="link" onClick={() => nav({ page: 'iz', q: l.no })}>{l.no}</button><div className="muted small">Kabul {fmtDate(l.kabul.slice(0, 10))}</div></td><td>{fmtNum(l.stok, 3)} {br}</td><td>{fmtDate(l.skt)}</td>
             <td><Badge text={uy ? 'Kullanılabilir' : l.durum === 'kabul' ? 'Süresi / out-time dolmuş' : KDURUM[l.durum]} tone={uy ? 'green' : l.durum === 'bekle' ? 'amber' : 'red'} /></td></tr>); })}</tbody></table>
           : <p className="muted">Stokta lot yok.</p>}
       </section>
       <section className="card"><h2>Son hareketler</h2>
-        {hr.length ? <table className="follow"><tbody>{hr.map(h => <tr key={h.k3_hmhareketid}><td>{fmtDateTime(h.k3_zaman)}</td><td>{fmtNum(h.k3_miktar)} {br}</td><td className="small">{h.k3_aciklama}</td></tr>)}</tbody></table> : <p className="muted">Hareket yok.</p>}
+        {hr.length ? <table className="follow"><tbody>{hr.map(h => <tr key={h.k3_hmhareketid}><td>{fmtDateTime(h.k3_zaman)}</td><td>{fmtNum(h.k3_miktar, 3)} {br}</td><td className="small">{h.k3_aciklama}</td></tr>)}</tbody></table> : <p className="muted">Hareket yok.</p>}
       </section>
       <section className="card"><h2>Kullanıldığı malzeme listeleri (BOM)</h2>
         {k.bom.length ? <table className="follow"><tbody>{k.bom.map(b => <tr key={b.k3_bomid}><td><button className="link" onClick={() => nav({ page: 'bom', id: b.k3_bomid })}>{b.k3_bomno}</button></td><td>{b.k3_parcano} {b.k3_parcarev} · v{b.k3_versiyon}</td>

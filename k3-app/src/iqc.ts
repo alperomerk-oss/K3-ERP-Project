@@ -3,11 +3,14 @@
 // Sonuç: ret → NCR (FR-QMS-002-F01); kabul / şartlı kabul → CoC (FR-QMS-013 alanları); kimyasal → SDS/MSDS + CoA.
 // Kabul edilen lot, gerekli belgeler doğrulanana kadar "Beklemede" kalır ve üretimde kullanılamaz (FR-QMS-007 notu).
 import { bind, BIRIM, C, create, DEPO, fmtNum, get, label, list, nowIso, ref, SET, today, update, uploadFile, type Rec } from './data';
+import { sayi, sayiOku } from './ihtiyac';
 import { openNcr } from './kalite';
 
 const stamp = (who: string) => `${new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} · ${who}`;
 const log = (r: Rec | undefined, who: string, text: string) => [r?.k3_gecmis, `${stamp(who)}: ${text}`].filter(Boolean).join('\n');
-export const num = (s: string) => Number(String(s).replace(',', '.')) || 0;
+export const num = (s: string) => sayi(s) || 0;
+/** Yazılmış ama okunamayan sayı için hata metni. */
+const sayiHata = (s: string, ad: string) => { try { sayiOku(s, ad); return ''; } catch (e) { return (e as Error).message; } };
 
 // Choice indexes used below
 const KABUL = C(1), SARTLI = C(2), RET = C(3);
@@ -77,6 +80,8 @@ export function lineErrors(l: Line, mz: Rec | undefined, bk: BelgeKontrol): stri
   if (!l.ureticilotu.trim()) e.push(`${n}: üretici lot / seri no zorunlu`);
   if (!l.etMalzno.trim()) e.push(`${n}: tedarikçi etiketindeki malzeme no zorunlu`);
   if (!l.etMalzad.trim()) e.push(`${n}: tedarikçi etiketindeki malzeme adı zorunlu`);
+  const bozuk = [sayiHata(l.miktar, `${n} teslim miktarı`), sayiHata(l.irsaliyemiktar, `${n} irsaliye miktarı`), sayiHata(l.sicaklik, `${n} sıcaklığı`)].filter(Boolean);
+  if (bozuk.length) return bozuk;
   if (num(l.miktar) <= 0) e.push(`${n}: teslim miktarı girin`);
   if (num(l.irsaliyemiktar) <= 0) e.push(`${n}: irsaliye miktarı girin`);
   if (mz?.k3_rafomruzorunlu && !l.skt) e.push(`${n}: son kullanma tarihi zorunlu (raf ömürlü malzeme)`);

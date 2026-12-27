@@ -9,12 +9,25 @@ export type IhtiyacSatiri = Gerek & { kullanilabilir: number; gelecek: number; e
 /** Dataverse ondalıkları 3 hane tutar; kayan nokta artıkları da burada temizlenir. */
 export const yuvarla = (n: number) => Math.round((n + Number.EPSILON) * 1000) / 1000;
 const trSayi = (n: number) => n.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
-/** "1,20", "1.20" ve "1.200,5" okur; geçersizse NaN. */
+const BELIRSIZ = /^[+-]?[1-9]\d{0,2}\.\d{3}$/; // "1.250": bin iki yüz elli mi, 1,25 mi?
+/** "1,20", "1.20", "0.125", "1.200,5" ve "1.000.000" okur. Geçersiz ya da belirsiz ("1.250") yazımda NaN döner; tahmin etmez. */
 export const sayi = (s: string): number => {
   const t = s.trim();
-  if (!t) return NaN;
-  return Number(t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t);
+  if (BELIRSIZ.test(t)) return NaN;
+  if (/^[+-]?[1-9]\d{0,2}(\.\d{3})+(,\d+)?$/.test(t)) return Number(t.replace(/\./g, '').replace(',', '.'));
+  return /^[+-]?(\d+([.,]\d*)?|[.,]\d+)$/.test(t) ? Number(t.replace(',', '.')) : NaN;
 };
+/** Formdan sayı okur: boşsa null, okunamıyorsa ne yazılacağını söyleyen hata. */
+export function sayiOku(s: string, ad: string): number | null {
+  const t = s.trim();
+  if (!t) return null;
+  if (BELIRSIZ.test(t)) throw new Error(`${ad}: "${t}" iki anlama gelebilir. Binlik için ${t.replace('.', '')}, ondalık için ${t.replace('.', ',')} yazın.`);
+  const n = sayi(t);
+  if (Number.isNaN(n)) throw new Error(`${ad} geçerli bir sayı olmalı.`);
+  return n;
+}
+/** Sayıyı form alanına yazar; `sayi` ile aynı değer okunur. */
+export const sayiYaz = (n?: number | null) => (n == null ? '' : String(n).replace('.', ','));
 /** Dataverse'e kayıpsız yazılabilir mi (en çok 3 ondalık)? */
 export const ucHane = (n: number) => Math.abs(n * 1000 - Math.round(n * 1000)) <= 1e-6;
 const duz = (s?: string) => (s ?? '').trim().replace(/i\u0307/g, 'i').replace(/[İı]/g, 'I').toUpperCase();

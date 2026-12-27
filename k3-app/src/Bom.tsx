@@ -1,14 +1,14 @@
 // Malzeme listeleri (BOM): liste, taslak, versiyon ve onay. QP-MFG-004 §7. Kurallar bomkural.ts / ihtiyac.ts.
 import { useCallback, useEffect, useState } from 'react';
 import { BIRIM, BOM_DURUM, fmtDateTime, fmtNum, label, list, listAll, ref, SET, type Rec } from './data';
-import { Badge, Field, useAction, useMasters } from './ui';
+import { Badge, Field, useAction, useMasters, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
 import { notifyApprovers } from './bildirim';
 import { appLink, parseChain, useUser, type Adim } from './onay';
 import { ApprovalCard, ChainTable } from './SatinAlma';
-import { approveBom, BD, bomAdi, bomsuzKalemler, cancelBom, kopyala, loadBom, returnBom, saveBom, submitBom, toSatir, yeniVersiyon, type BomForm } from './bomkural';
-import { sayi } from './ihtiyac';
+import { acikBom, approveBom, BD, bomAdi, bomsuzKalemler, cancelBom, kopyala, loadBom, returnBom, saveBom, submitBom, toSatir, yeniVersiyon, type BomForm } from './bomkural';
+import { sayiOku, sayiYaz } from './ihtiyac';
 
 type Dolu = { musteri: string; parcano: string; parcarev: string };
 type View = { v: 'list' } | { v: 'edit'; id?: string; dolu?: Dolu } | { v: 'detay'; id: string };
@@ -36,8 +36,7 @@ function Liste({ go }: { go: (v: View) => void }) {
   const follow: FollowRow[] = [
     ...all.filter(b => b.k3_durum === BD.onayda).map((b): FollowRow => ({ key: b.k3_bomid, title: bomAdi(b), sub: mus(b), mid: `${b.k3_parcano} ${b.k3_parcarev ?? ''}`, midSub: b.k3_parcaadi, badge: { text: 'Onay bekliyor', tone: 'amber' }, onClick: () => go({ v: 'detay', id: b.k3_bomid }) })),
     ...(d?.eksik ?? []).map(({ sk, sip }): FollowRow => ({ key: sk.k3_sipariskalemiid, title: `Sipariş ${sip.k3_siparisno}`, sub: mus(sip), mid: `${sk.k3_musteriparcano} ${sk.k3_teknikresimrev ?? ''}`, midSub: `Satır ${sk.k3_k3satir} · ${sk.k3_miktar} adet`,
-      badge: { text: 'BOM yok', tone: 'red' }, onClick: () => { const acik = all.find(b => ref(b, 'k3_musteri') === ref(sip, 'k3_musteri') && b.k3_parcano === sk.k3_musteriparcano && (b.k3_parcarev ?? '') === (sk.k3_teknikresimrev ?? '') && [BD.taslak, BD.onayda].includes(b.k3_durum));
-        go(acik ? { v: 'detay', id: acik.k3_bomid } : { v: 'edit', dolu: { musteri: ref(sip, 'k3_musteri') ?? '', parcano: sk.k3_musteriparcano ?? '', parcarev: sk.k3_teknikresimrev ?? '' } }); } })),
+      badge: { text: 'BOM yok', tone: 'red' }, onClick: () => go({ v: 'edit', dolu: { musteri: ref(sip, 'k3_musteri') ?? '', parcano: sk.k3_musteriparcano ?? '', parcarev: sk.k3_teknikresimrev ?? '' } }) })),
   ];
   const cols: Col<Rec>[] = [
     { key: 'no', title: 'BOM', value: r => r.k3_bomno, filter: 'text', hideMobileLabel: true, render: r => <><b>{r.k3_bomno}</b><div className="muted small">Versiyon {r.k3_versiyon}</div></> },
@@ -70,7 +69,6 @@ function Liste({ go }: { go: (v: View) => void }) {
 
 type SF = { id: string; satir: number; malzeme: string; miktar: string; fire: string; operasyon: string; kritik: boolean; alternatif: string[]; notlar: string };
 const yeniSatir = (n: number): SF => ({ id: '', satir: n, malzeme: '', miktar: '', fire: '0', operasyon: '', kritik: false, alternatif: [], notlar: '' });
-const str = (n: number) => String(n).replace('.', ',');
 
 function Edit({ id, dolu, onDone }: { id?: string; dolu?: Dolu; onDone: (id?: string) => void }) {
   const { musteri, malzeme, byId } = useMasters();
@@ -80,20 +78,22 @@ function Edit({ id, dolu, onDone }: { id?: string; dolu?: Dolu; onDone: (id?: st
   const [ops, setOps] = useState<Rec[]>([]);
   const [h, setH] = useState({ musteri: dolu?.musteri ?? '', parcano: dolu?.parcano ?? '', parcarev: dolu?.parcarev ?? '', parcaadi: '', eco: '', aciklama: '' });
   const [ls, setLs] = useState<SF[]>([yeniSatir(10)]);
-  const [hazir, setHazir] = useState(!id);
+  const [hazir, setHazir] = useState(!id && !dolu?.musteri);
   useEffect(() => { list(SET.operasyon, { select: ['k3_operasyonid', 'k3_ad'], orderBy: ['k3_ad asc'] }).then(setOps).catch(() => setOps([])); }, []);
   useEffect(() => {
     if (id) loadBom(id).then(({ bom: b, kalemler }) => {
       setRec(b); setH({ musteri: ref(b, 'k3_musteri') ?? '', parcano: b.k3_parcano ?? '', parcarev: b.k3_parcarev ?? '', parcaadi: b.k3_parcaadi ?? '', eco: b.k3_eco ?? '', aciklama: b.k3_aciklama ?? '' });
-      setLs(kalemler.map(k => { const s = toSatir(k, new Map()); return { ...s, miktar: str(s.miktar), fire: str(s.fire), operasyon: s.operasyon ?? '', notlar: s.notlar ?? '' }; })); setHazir(true);
+      setLs(kalemler.map(k => { const s = toSatir(k, new Map()); return { ...s, miktar: sayiYaz(s.miktar), fire: sayiYaz(s.fire), operasyon: s.operasyon ?? '', notlar: s.notlar ?? '' }; })); setHazir(true);
     });
   }, [id]);
-  if (!hazir) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  // Sipariş kaleminden gelindi: açık taslak varsa boş form yerine onu aç
+  useEffect(() => { if (!id && dolu?.musteri) acikBom(dolu.musteri, dolu.parcano, dolu.parcarev).then(b => (b ? onDone(b.k3_bomid) : setHazir(true))); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!hazir) return <Yukleniyor />;
   const kilit = (rec?.k3_versiyon ?? 1) > 1; // yeni versiyonda parça kimliği değişmez
   const set = (i: number, p: Partial<SF>) => setLs(ls.map((l, k) => (k === i ? { ...l, ...p } : l)));
   const sec = (dahil: string) => malzeme.filter(m => !m.k3_pasif || m.k3_malzemeid === dahil);
   const save = () => run(async () => {
-    const f: BomForm = { ...h, satirlar: ls.filter(l => l.malzeme || l.miktar.trim()).map(l => ({ id: l.id, satir: l.satir, malzeme: l.malzeme, miktar: sayi(l.miktar), fire: l.fire.trim() ? sayi(l.fire) : 0, adetBirim: false,
+    const f: BomForm = { ...h, satirlar: ls.filter(l => l.malzeme || l.miktar.trim()).map(l => ({ id: l.id, satir: l.satir, malzeme: l.malzeme, miktar: sayiOku(l.miktar, `Satır ${l.satir} miktarı`) ?? NaN, fire: sayiOku(l.fire, `Satır ${l.satir} fire oranı`) ?? 0, adetBirim: false,
       operasyon: l.operasyon || undefined, kritik: l.kritik, alternatif: l.alternatif, notlar: l.notlar })) };
     onDone(await saveBom(rec, f, byId, u.name));
     return 'BOM taslağı kaydedildi';
@@ -149,7 +149,7 @@ function Detay({ id, go }: { id: string; go: (v: View) => void }) {
   const [not, setNot] = useState('');
   const load = useCallback(async () => setX(await loadBom(id)), [id]);
   useEffect(() => { load(); list(SET.operasyon, { select: ['k3_operasyonid', 'k3_ad'] }).then(o => setOps(new Map(o.map(y => [y.k3_operasyonid, y.k3_ad])))); }, [load]);
-  if (!x) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!x) return <Yukleniyor />;
   const { bom: b, kalemler, versiyonlar } = x;
   const d = b.k3_durum, chain = parseChain(b.k3_onayzinciri), m = byId.get(ref(b, 'k3_musteri') ?? '');
   const act = (f: () => Promise<unknown>, msg: string) => run(async () => { const r = await f(); await load(); return [msg, typeof r === 'string' ? r : ''].filter(Boolean).join('. '); });

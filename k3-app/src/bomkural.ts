@@ -1,11 +1,13 @@
 // Parça BOM'u (malzeme listesi) kuralları. QP-MFG-004 §7: BOM ERP'de yönetilir, revizyon onaylı ECO ile değişir, her versiyon arşivlenir,
 // yürürlükteki BOM dışında üretim yapılmaz. Ekran: Bom.tsx. Hesap ve satır kontrolleri: ihtiyac.ts.
-import { bind, BIRIM, BOM_DURUM, C, create, fmtNum, get, isDuplicate, label, list, listAll, nowIso, ref, remove, SET, today, update, type Rec } from './data';
+import { bind, BIRIM, BOM_DURUM, C, create, fmtNum, get, isDuplicate, label, listAll, nowIso, ref, remove, SET, today, update, type Rec } from './data';
 import { bomHatalari, gerekler, ihtiyacHesapla, kullanimDus, parcaAnahtari, planla, yuvarla, type IhtiyacSatiri, type Satir } from './ihtiyac';
 import { listByIds, loadStok } from './malzemekural';
 import { approveStep, buildChain, BT, loadRules, log, parseChain, type Adim, type Kullanici } from './onay';
 
 export const BD = { taslak: C(0), onayda: C(1), yururluk: C(2), arsiv: C(3), iptal: C(4) };
+/** İş emri durumları: üretim tamamlandı, kapandı. Malzeme ihtiyacı ve BOM aranmaz. */
+const URETIMI_BITTI = [C(4), C(5)];
 export type BomSatir = Satir & { notlar?: string };
 export type BomForm = { musteri: string; parcano: string; parcarev: string; parcaadi: string; eco: string; aciklama: string; satirlar: BomSatir[] };
 export const bomAdi = (b: Rec) => `${b.k3_bomno} v${b.k3_versiyon}`;
@@ -29,6 +31,10 @@ const parcaKismi = (anahtar?: string) => { const a = anahtar ?? ''; return a.sli
 const ayniParca = (rs: Rec[], parcano: string, rev?: string) => { const k = parcaAnahtari('', parcano, rev); return rs.filter(r => parcaKismi(r.k3_anahtar) === k); };
 export const musteriBomlari = (musteriId: string) => listAll(SET.bom, { filter: `_k3_musteri_value eq ${musteriId}`, orderBy: ['k3_versiyon desc'] });
 export const bomBul = (rs: Rec[], parcano?: string, rev?: string) => (parcano?.trim() ? ayniParca(rs, parcano, rev).find(r => r.k3_durum === BD.yururluk) : undefined);
+/** Parçanın henüz onaylanmamış (taslak veya onayda) BOM'u. */
+export async function acikBom(musteriId: string, parcano: string, rev?: string): Promise<Rec | undefined> {
+  return ayniParca(await musteriBomlari(musteriId), parcano, rev).find(r => r.k3_durum === BD.taslak || r.k3_durum === BD.onayda);
+}
 export async function yururlukteki(musteriId: string, parcano?: string, rev?: string): Promise<Rec | undefined> {
   return parcano?.trim() ? bomBul(await musteriBomlari(musteriId), parcano, rev) : undefined;
 }
@@ -164,12 +170,15 @@ export async function cancelBom(id: string, not: string, who: string): Promise<v
 
 /** BOM listesi ekranı: açık siparişlerin yürürlükte BOM'u olmayan kalemleri. */
 export async function bomsuzKalemler(boms: Rec[]): Promise<{ sk: Rec; sip: Rec }[]> {
-  const [sip, sk] = await Promise.all([
-    list(SET.siparis, { select: ['k3_siparisid', 'k3_siparisno', '_k3_musteri_value', 'k3_durum'], filter: `k3_durum ne ${C(4)} and k3_durum ne ${C(5)}` }),
+  const [sip, sk, ies] = await Promise.all([
+    listAll(SET.siparis, { select: ['k3_siparisid', 'k3_siparisno', '_k3_musteri_value', 'k3_durum'], filter: `k3_durum ne ${C(4)} and k3_durum ne ${C(5)}` }),
     listAll(SET.sipariskalemi, { select: ['k3_sipariskalemiid', '_k3_siparis_value', 'k3_musteriparcano', 'k3_teknikresimrev', 'k3_miktar', 'k3_k3satir'] }),
+    listAll(SET.isemri, { select: ['_k3_sipariskalemi_value', 'k3_durum'], filter: `k3_durum ne ${C(6)} and _k3_sipariskalemi_value ne null` }),
   ]);
+  const acikIe = new Set(ies.filter(i => !URETIMI_BITTI.includes(i.k3_durum)).map(i => ref(i, 'k3_sipariskalemi')));
+  const biten = new Set(ies.map(i => ref(i, 'k3_sipariskalemi')).filter(id => !acikIe.has(id))); // üretimi biten kaleme artık BOM gerekmez
   const s = new Map(sip.map(x => [x.k3_siparisid, x]));
-  return sk.map(k => ({ sk: k, sip: s.get(ref(k, 'k3_siparis') ?? '')! })).filter(x => x.sip && x.sk.k3_musteriparcano?.trim()
+  return sk.map(k => ({ sk: k, sip: s.get(ref(k, 'k3_siparis') ?? '')! })).filter(x => x.sip && !biten.has(x.sk.k3_sipariskalemiid) && x.sk.k3_musteriparcano?.trim()
     && !bomBul(boms.filter(b => ref(b, 'k3_musteri') === ref(x.sip, 'k3_musteri')), x.sk.k3_musteriparcano, x.sk.k3_teknikresimrev));
 }
 
@@ -214,7 +223,7 @@ export async function siparisIhtiyaci(siparisId: string, byId: Map<string, Rec>)
   const xs: { satirlar: Satir[]; adet: number }[] = [], bomsuz: Rec[] = [], bomlar: Rec[] = [], tarihler: string[] = [];
   for (const sk of sks) {
     const ie = ies.find(i => ref(i, 'k3_sipariskalemi') === sk.k3_sipariskalemiid);
-    if (ie && [C(4), C(5)].includes(ie.k3_durum)) continue;
+    if (ie && URETIMI_BITTI.includes(ie.k3_durum)) continue;
     const t = ie?.k3_plabas ?? sk.k3_termin; if (t) tarihler.push(t);
     if (ie && ref(ie, 'k3_bom')) {
       xs.push({ adet: 1, satirlar: kopya.filter(k => ref(k, 'k3_isemri') === ie.k3_isemriid).map(k => kalanSatir(toSatir(k, byId), kul)) });

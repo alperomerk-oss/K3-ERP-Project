@@ -1,7 +1,7 @@
 // Malzeme ihtiyacı kuralları (src/ihtiyac.ts). Çalıştırma: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bomHatalari, gerekler, ihtiyacHesapla, kullanimDus, parcaAnahtari, planla, sayi, tuketimKontrol, ucHane, uygunLot, type Gerek, type Lot, type Satir } from '../src/ihtiyac.ts';
+import { bomHatalari, gerekler, ihtiyacHesapla, kullanimDus, parcaAnahtari, planla, sayi, sayiOku, sayiYaz, tuketimKontrol, ucHane, uygunLot, type Gerek, type Lot, type Satir } from '../src/ihtiyac.ts';
 
 const s = (p: Partial<Satir> = {}): Satir => ({ id: 's', satir: 10, malzeme: 'A', miktar: 1, fire: 0, adetBirim: false, kritik: false, alternatif: [], ...p });
 const lot = (p: Partial<Lot> = {}): Lot => ({ id: 'l', no: 'HM-0', malzeme: 'A', durum: 'kabul', outDk: 0, limitDk: 0, kabul: '2026-12-01T08:00:00Z', stok: 10, ...p });
@@ -15,6 +15,19 @@ test('ihtiyaç: 24 adet × 1,20 + %10 fire', () => assert.equal(planla(s({ mikta
 test('adet birimi yukarı yuvarlanır', () => assert.equal(planla(s({ miktar: 2, fire: 5, adetBirim: true }), 3), 7));
 test('tam sayı adet kayan nokta yüzünden artmaz', () => assert.equal(planla(s({ miktar: 1, fire: 10, adetBirim: true }), 10), 11));
 test('sayi', () => { assert.equal(sayi('1,20'), 1.2); assert.equal(sayi('1.20'), 1.2); assert.ok(Number.isNaN(sayi('abc'))); });
+test('sayi: binlik ve ondalik', () => {
+  for (const [t, n] of [['1.200,5', 1200.5], ['1.000.000', 1000000], ['0.125', 0.125], ['3.28', 3.28], ['1.2345', 1.2345], ['1,250', 1.25], ['1000', 1000], ['-18,5', -18.5], [' 5 ', 5], ['.5', 0.5]] as const) assert.equal(sayi(t), n, t);
+  for (const t of ['1.000', '12.500', '1.25,5', '1,000.5', '1,2,3', '1 000', '1e3', '']) assert.ok(Number.isNaN(sayi(t)), t);
+});
+test('sayiOku: belirsiz yazim nasil yazilacagini soyler', () => {
+  assert.throws(() => sayiOku('1.250', 'Miktar'), /Miktar.*1250.*1,250/);
+  assert.throws(() => sayiOku('abc', 'Miktar'), /geçerli bir sayı/);
+  assert.equal(sayiOku('', 'Miktar'), null); assert.equal(sayiOku('1,5', 'Miktar'), 1.5);
+});
+test('sayiYaz: forma yazilan deger ayni okunur', () => {
+  for (const n of [1.25, 0.125, 1000, 1000.5, 1234.567, 0]) assert.equal(sayi(sayiYaz(n)), n);
+  assert.equal(sayiYaz(undefined), '');
+});
 test('parça anahtarı yazım farkını yok sayar', () => {
   assert.equal(parcaAnahtari('039', ' test-p-01 ', 'a'), '039|TEST-P-01|A');
   assert.equal(parcaAnahtari('039', 'tip-i', ''), parcaAnahtari('039', 'TIP-I'));   // toUpperCase('en-US')

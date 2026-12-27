@@ -1,5 +1,5 @@
 // Production rules (FR-MFG-001 r06, FR-MFG-001-01 r04 G2, FR-LOG-009/010 out-time and stock movements).
-import { bind, C, create, get, list, listAll, nowIso, ref, SET, today, update, type Rec } from './data';
+import { bind, C, create, fmtNum, get, list, listAll, nowIso, ref, SET, today, update, type Rec } from './data';
 import { bomuIsEmrineAl, g2MalzemeHatalari, isemriIhtiyaci, yururlukteki } from './bomkural';
 import { tuketimKontrol, ucHane, yuvarla, type Satir } from './ihtiyac';
 import { loadStok } from './malzemekural';
@@ -140,7 +140,7 @@ export async function checkConsume(ie0: Rec, op: Rec, hmlotNo: string, miktar: n
   if (lot.k3_skt && lot.k3_skt < today()) errors.push(`Son kullanma tarihi geçmiş (${lot.k3_skt}).`);
   if (!(miktar > 0)) errors.push('Kullanılan miktar girilmeli.');
   else if (!ucHane(miktar)) errors.push('Miktar en çok 3 ondalık olabilir.');
-  if (miktar > stok + 1e-9) errors.push(`Lotta yeterli stok yok (kalan ${stok}).`);
+  if (miktar > stok + 1e-9) errors.push(`Lotta yeterli stok yok (kalan ${fmtNum(stok, 3)}).`);
   if (limitDk && toplamDk > limitDk) errors.push(`Out-time aşımı: toplam ${toplamDk} dk > izin verilen ${limitDk} dk. Lot HOLD; NCR açılmalı.`);
   else if (limitDk && toplamDk > limitDk * 0.8) warnings.push(`Out-time limitin %80'ini geçti (${toplamDk} / ${limitDk} dk).`);
   const ie = await get(SET.isemri, ie0.k3_isemriid);
@@ -163,18 +163,32 @@ export async function consume(ie: Rec, op: Rec, chk: ConsumeCheck, miktar: numbe
   if (chk.errors.length) throw new Error(chk.errors.join(' '));
   if (chk.gerekceIster.length && !gerekce.trim()) throw new Error(`${chk.gerekceIster.join(' ')} Kaydetmek için gerekçe yazın.`);
   const uyari = chk.gerekceIster.length ? `${chk.gerekceIster.join(' ')} Gerekçe: ${gerekce.trim()}` : '';
-  const zaman = nowIso();
-  const hr = await create(SET.hmhareket, {
-    'k3_hmlot@odata.bind': bind(SET.hmlot, chk.lot.k3_hmlotid), k3_tur: C(1), k3_miktar: -miktar, k3_zaman: zaman,
+  const zaman = nowIso(), id = crypto.randomUUID(), lotId = chk.lot.k3_hmlotid;
+  const hareket: Rec = {
+    'k3_hmlot@odata.bind': bind(SET.hmlot, lotId), k3_tur: C(1), k3_miktar: -miktar, k3_zaman: zaman,
     'k3_isemri@odata.bind': bind(SET.isemri, ie.k3_isemriid), k3_dakika: Math.max(0, dakika), k3_aciklama: `${ie.k3_iseno} / ${op.k3_ad}${uyari ? ` · ${uyari}` : ''}`.slice(0, ACIKLAMA_MAX),
-  });
-  await update(SET.hmlot, chk.lot.k3_hmlotid, { k3_outtimedakika: chk.toplamDk });
-  await create(SET.tuketim, {
+  };
+  // Out-time önce yazılır: burada kesilirse lot olduğundan fazla beklemiş görünür (güvenli yön), stok ve kullanım kaydı değişmez.
+  const sureVar = chk.toplamDk !== (chk.lot.k3_outtimedakika ?? 0);
+  if (sureVar) await update(SET.hmlot, lotId, { k3_outtimedakika: chk.toplamDk });
+  // Stok çıkışı ve kullanım kaydı tek istekte oluşur (iç içe kayıt): biri olmadan diğeri kalmaz.
+  const kayit: Rec = {
+    k3_tuketimid: id, k3_hmhareket: hareket,
     k3_ad: `${ie.k3_iseno} / ${chk.lot.k3_hmlotno}`, 'k3_isemri@odata.bind': bind(SET.isemri, ie.k3_isemriid),
-    'k3_hmlot@odata.bind': bind(SET.hmlot, chk.lot.k3_hmlotid), 'k3_hmhareket@odata.bind': bind(SET.hmhareket, hr.k3_hmhareketid),
+    'k3_hmlot@odata.bind': bind(SET.hmlot, chk.lot.k3_hmlotid),
     'k3_isemriop@odata.bind': bind(SET.isemriop, op.k3_isemriopid), k3_miktar: miktar, k3_outtimetoplam: chk.toplamDk, k3_zaman: zaman, k3_operator: who,
     ...(uyari ? { k3_uyari: uyari.slice(0, 1000) } : {}), ...(chk.satir ? { 'k3_isemrimalzeme@odata.bind': bind(SET.isemrimalzeme, chk.satir.id) } : {}),
-  });
+  };
+  try { await create(SET.tuketim, kayit); }
+  catch (e) {
+    // Yanıt kaybolmuş olabilir: kayıt oluştuysa işlem tamamdır, yoksa out-time geri alınır.
+    let olustu: boolean;
+    try { olustu = (await list(SET.tuketim, { filter: `k3_tuketimid eq ${id}`, select: ['k3_tuketimid'], top: 1 })).length > 0; }
+    catch { throw new Error('Bağlantı kesildi; kaydın yapılıp yapılmadığı doğrulanamadı. Yeniden kaydetmeden önce sayfayı yenileyip kullanılan lotlar listesine bakın.'); }
+    if (olustu) return;
+    if (sureVar) await update(SET.hmlot, lotId, { k3_outtimedakika: chk.lot.k3_outtimedakika ?? 0 }).catch(() => { throw new Error(`Malzeme kaydedilemedi ve ${chk.lot.k3_hmlotno} lotunun out-time süresi geri alınamadı; lotu kaliteye bildirin. ${(e as Error).message}`); });
+    throw e;
+  }
 }
 
 export async function saveCycle(ie: Rec, op: Rec, v: Rec, who: string) {

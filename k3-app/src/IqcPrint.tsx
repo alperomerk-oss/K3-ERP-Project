@@ -48,7 +48,7 @@ export function Fr007Print({ d, byId }: { d: Receipt; byId: Map<string, Rec> }) 
           return <tr key={l.k3_malkabulkalemiid}>
             <td>{i + 1}</td>
             <td>{l.k3_etiketmalzemeadi || mz?.k3_ad}<div className="pf-sub">{l.k3_etiketmalzemeno || mz?.k3_kod}{l.k3_etiketmusterino ? ` · müşteri no ${l.k3_etiketmusterino}` : ''}</div></td>
-            <td>{fmtNum(l.k3_miktar)} / {fmtNum(l.k3_irsaliyemiktar)} {b}</td>
+            <td>{fmtNum(l.k3_miktar, 3)} / {fmtNum(l.k3_irsaliyemiktar, 3)} {b}</td>
             <td>{[l.k3_seri, l.k3_ureticilotu].filter(Boolean).join(' / ')}<div className="pf-sub">{l.k3_skt ? `SKT ${fmtDate(l.k3_skt)} · ` : ''}{lot?.k3_hmlotno}{lot?.k3_takipkey ? ` · ${lot.k3_takipkey}` : ''}{l.k3_sicaklik != null ? ` · ${fmtNum(l.k3_sicaklik, 1)} °C` : ''}</div></td>
             <td>{box(!!l.k3_belgeuygun, 'Uygun')}<br />{box(!l.k3_belgeuygun, 'Eksik')}</td>
             <td>{box(!!l.k3_fizikseluygun, 'Uygun')}<br />{box(!l.k3_fizikseluygun, 'Hasarlı')}</td>

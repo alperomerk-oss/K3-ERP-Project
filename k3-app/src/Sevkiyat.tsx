@@ -1,7 +1,8 @@
 // Sevkiyat ve CoC (QP-LOG-002 r03 · FR-LOG-005 · FR-LOG-006 · FR-QMS-013): list, new shipment, workflow, prints and package labels.
 import { useCallback, useEffect, useState } from 'react';
 import { AMBALAJ_SINIF, C, COC_DURUM, fmtDate, fmtDateTime, fmtNum, label, list, ref, SET, SEVK_DURUM, today, type Rec } from './data';
-import { Badge, Barcode, Choice, Field, useAction, useMasters, useMe } from './ui';
+import { Badge, Barcode, Choice, Field, useAction, useMasters, useMe, Yukleniyor } from './ui';
+import { sayiYaz } from './ihtiyac';
 import { useNav } from './App';
 import { PrintArea } from './Labels';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
@@ -193,7 +194,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
     if (!d) return;
     const s = d.s;
     setPk({ alici: s.k3_alici ?? '', teslimadresi: s.k3_teslimadresi ?? '', plantarih: s.k3_plantarih ?? '', ambalajsinif: s.k3_ambalajsinif ?? undefined, paketsayisi: s.k3_paketsayisi ?? 1,
-      agirlik: s.k3_agirlik != null ? String(s.k3_agirlik) : '', tehlikeli: !!s.k3_tehlikeli, tehlikeliref: s.k3_tehlikeliref ?? '', sogukzincir: !!s.k3_sogukzincir, logger: s.k3_logger ?? '', ozelnot: s.k3_ozelnot ?? '',
+      agirlik: sayiYaz(s.k3_agirlik), tehlikeli: !!s.k3_tehlikeli, tehlikeliref: s.k3_tehlikeliref ?? '', sogukzincir: !!s.k3_sogukzincir, logger: s.k3_logger ?? '', ozelnot: s.k3_ozelnot ?? '',
       paket: Object.fromEntries(d.items.map(i => [i.k3_sevkkalemiid, i.k3_paketno ?? 1])) });
     setKontrol(parseKontrol(s.k3_kontrol));
     setOnay({ degisiklik: s.k3_degisiklik ?? '', kararnot: '' });
@@ -202,7 +203,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   useEffect(() => { if (me) setYetkili(y => y.__me ? y : { ...y, __me: `${me} / Kalite Mühendisi` }); }, [me]);
 
   if (err) return <div className="page"><button className="back" onClick={onBack}>← Sevkiyat listesi</button><div className="card err">{err}</div></div>;
-  if (!d || !pk) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!d || !pk) return <Yukleniyor />;
   const s = d.s, dur = s.k3_durum, cur = dur - C(0);
   const prep = dur === C(0);
   const v = itemView(d);

@@ -1,7 +1,7 @@
 // Final inspection (FR-QMS-007): one record per work order, characteristics × product IDs, visual checklist.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { C, fmtDate, fmtDateTime, fmtNum, FQC_DURUM, FQC_SONUC, label, list, OLCUM_SONUC, ref, SET, today, update, URUN_DURUM, type Rec } from './data';
-import { Badge, Field, Picker, useAction, useMasters, useMe } from './ui';
+import { Badge, Field, Picker, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
 import { addChar, approveFqc, completeFqc, fqcChecklist, fqcListe, fqcPrecheck, fqcResults, loadFqc, saveValue, shipApproveFqc, startFqc, type CheckAns, type Char } from './kalite';
@@ -112,7 +112,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
   const im = useMemo(() => new Map(ist.map(i => [i.k3_istasyonid, i])), [ist]);
   useEffect(() => { if (d) fqcPrecheck(d.ie, d.defs, im).then(setPre).catch(() => setPre(null)); }, [d, im]);
   useEffect(() => { if (!print) return; const t = setTimeout(() => { window.print(); setPrint(false); }, 300); return () => clearTimeout(t); }, [print]);
-  if (!d) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!d) return <Yukleniyor />;
   const open = d.m.k3_durum === C(0);
   const res = fqcResults(d);
   const chk = fqcChecklist(d);

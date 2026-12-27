@@ -1,18 +1,18 @@
 // Satın alma: Talepler (SAT) ve Siparişler (SA). QP-PUR-002 r05 §6–§8, FR-PUR-002-01. Kurallar satinalmakural.ts / onay.ts.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BIRIM, C, fmtDate, fmtDateTime, fmtNum, get, label, list, PARA, ref, SA_DURUM, SA_DURUM_SIRA, SAT_DURUM, SAT_KAYNAK, SET, SIPARIS_DURUM, today, type Rec } from './data';
-import { Badge, Choice, Field, useAction, useMasters } from './ui';
+import { Badge, Choice, Field, useAction, useMasters, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { PrintArea } from './Labels';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
 import { notifyApprovers } from './bildirim';
 import { appLink, chainText, check, current, mailto, nextMails, openMail, parseChain, splitMails, useUser, type Adim } from './onay';
 import {
-  approveSa, approveSat, cancelSa, cancelSat, checkSaReady, createSaFromLines, eksikSatirlari, emptySat, flowFor, flowText, FLOW_ROWS, loadSa, loadSat, markSent, newLine, openSatLines,
+  approveSa, approveSat, cancelSa, cancelSat, checkSaReady, createSaFromLines, eksikSatirlari, emptySat, flowFor, flowText, FLOW_ROWS, loadSa, loadSat, markSent, newLine, num, openSatLines,
   PD, remaining, returnSa, returnSat, saMailBody, saTotal, saveSa, saveSat, SD, submitSa, submitSat, toSaHead, toSaLines, toSatForm, type SaHead, type SaLineEdit, type SatForm, type SatLine,
 } from './satinalmakural';
 import { isemriIhtiyaci, siparisIhtiyaci } from './bomkural';
-import { ihtiyacHesapla } from './ihtiyac';
+import { ihtiyacHesapla, sayiOku, sayiYaz } from './ihtiyac';
 import { loadStok } from './malzemekural';
 
 const satTone = (v?: number): Tone => (v === SD.onayli ? 'green' : v === SD.onayda ? 'amber' : v === SD.ret || v === SD.iptal ? 'red' : v === SD.kismi ? 'blue' : v === SD.tam ? 'green' : 'grey');
@@ -150,7 +150,7 @@ function SatEdit({ id, dolu, onDone }: { id?: string; dolu?: Dolu; onDone: (id?:
     if (!f?.siparis) { setSipKs([]); return; }
     list(SET.sipariskalemi, { select: ['k3_sipariskalemiid', 'k3_k3satir', 'k3_musteriparcano', 'k3_miktar'], filter: `_k3_siparis_value eq ${f.siparis}`, orderBy: ['k3_k3satir asc'] }).then(setSipKs).catch(() => setSipKs([]));
   }, [f?.siparis]);
-  if (!f) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!f) return <Yukleniyor />;
   const set = (p: Partial<SatForm>) => setF({ ...f, ...p });
   const setLine = (i: number, p: Partial<SatLine>) => setF({ ...f, lines: f.lines.map((l, k) => (k === i ? { ...l, ...p } : l)) });
   const otl = tedarikci.filter(t => f.acil || t.k3_onaydurumu === C(0));
@@ -301,7 +301,7 @@ function SatDetail({ id, go }: { id: string; go: (v: View) => void }) {
     setSaks(r.ks.length ? await list(SET.satinalmakalemi, { select: ['k3_satinalmakalemiid', '_k3_satkalemi_value', '_k3_satinalma_value', 'k3_ad', 'k3_miktar'], filter: r.ks.map(k => `_k3_satkalemi_value eq ${k.k3_satkalemiid}`).join(' or ') }) : []);
   }, [id]);
   useEffect(() => { load(); }, [load]);
-  if (!x) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!x) return <Yukleniyor />;
   const { s, ks } = x;
   const d = s.k3_durum;
   const chain = parseChain(s.k3_onayzinciri);
@@ -357,13 +357,13 @@ function SaCreate({ go }: { go: (v: View) => void }) {
   const [d, setD] = useState<Awaited<ReturnType<typeof openSatLines>> | null>(null);
   const [sel, setSel] = useState<Record<string, { on: boolean; ted: string; miktar: string }>>({});
   useEffect(() => {
-    openSatLines().then(r => { setD(r); setSel(Object.fromEntries(r.lines.map(k => [k.k3_satkalemiid, { on: false, ted: ref(k, 'k3_onerilentedarikci') ?? '', miktar: String(remaining(k)) }]))); });
+    openSatLines().then(r => { setD(r); setSel(Object.fromEntries(r.lines.map(k => [k.k3_satkalemiid, { on: false, ted: ref(k, 'k3_onerilentedarikci') ?? '', miktar: sayiYaz(remaining(k)) }]))); });
   }, []);
-  if (!d) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!d) return <Yukleniyor />;
   const chosen = d.lines.filter(k => sel[k.k3_satkalemiid]?.on);
   const groups = new Set(chosen.map(k => sel[k.k3_satkalemiid].ted).filter(Boolean)).size;
   const create = () => run(async () => {
-    const out = await createSaFromLines(chosen.map(k => ({ k, ted: sel[k.k3_satkalemiid].ted, miktar: Number(sel[k.k3_satkalemiid].miktar.replace(',', '.')) })), d.sats, byId, u.name);
+    const out = await createSaFromLines(chosen.map(k => ({ k, ted: sel[k.k3_satkalemiid].ted, miktar: sayiOku(sel[k.k3_satkalemiid].miktar, `${k.k3_ad} miktarı`) ?? 0 })), d.sats, byId, u.name);
     go(out.length === 1 ? { v: 'sa', id: out[0].k3_satinalmaid } : { v: 'list', tab: 'sa' });
     return `${out.map(s => s.k3_sano).join(', ')} taslak olarak açıldı; fiyat ve şartları tamamlayıp onaya gönderin.`;
   });
@@ -409,7 +409,7 @@ function SaDetail({ id, go }: { id: string; go: (v: View) => void }) {
   const load = useCallback(async () => { const r = await loadSa(id); setX(r); setH(toSaHead(r.sa)); setLs(toSaLines(r.ks)); }, [id]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (!print) return; const t = setTimeout(() => { window.print(); setPrint(false); }, 300); return () => clearTimeout(t); }, [print]);
-  if (!x || !h) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!x || !h) return <Yukleniyor />;
   const { sa, ks } = x;
   const d = sa.k3_durum;
   const ted = byId.get(ref(sa, 'k3_tedarikci') ?? '');
@@ -458,11 +458,11 @@ function SaDetail({ id, go }: { id: string; go: (v: View) => void }) {
           <tbody>{ks.map((k, i) => { const mz = byId.get(ref(k, 'k3_malzeme') ?? ''); const l = ls[i]; return (
             <tr key={k.k3_satinalmakalemiid}>
               <td><b>{k.k3_satir} · {mz?.k3_kod}</b><div className="muted small">{mz?.k3_ad}</div></td>
-              <td>{edit ? <input inputMode="decimal" style={{ maxWidth: 90 }} value={l.miktar} onChange={e => setLine(i, { miktar: e.target.value })} /> : fmtNum(k.k3_miktar)} <span className="muted small">{label(BIRIM, mz?.k3_birim)}</span>{!edit && (k.k3_teslimalinan ?? 0) > 0 && <div className="muted small">{fmtNum(k.k3_teslimalinan)} teslim alındı</div>}</td>
+              <td>{edit ? <input inputMode="decimal" style={{ maxWidth: 90 }} value={l.miktar} onChange={e => setLine(i, { miktar: e.target.value })} /> : fmtNum(k.k3_miktar, 3)} <span className="muted small">{label(BIRIM, mz?.k3_birim)}</span>{!edit && (k.k3_teslimalinan ?? 0) > 0 && <div className="muted small">{fmtNum(k.k3_teslimalinan)} teslim alındı</div>}</td>
               <td>{edit ? <input inputMode="decimal" style={{ maxWidth: 110 }} value={l.birimfiyat} onChange={e => setLine(i, { birimfiyat: e.target.value })} /> : fmtNum(k.k3_birimfiyat)}</td>
               <td>{edit ? <input type="date" value={l.termin} onChange={e => setLine(i, { termin: e.target.value })} /> : fmtDate(k.k3_termin)}</td>
               <td>{edit ? <input value={l.sartname} onChange={e => setLine(i, { sartname: e.target.value })} /> : k.k3_sartname}</td>
-              <td className="num">{fmtNum(edit ? Number(l.miktar.replace(',', '.')) * Number(l.birimfiyat.replace(',', '.')) : (k.k3_miktar ?? 0) * (k.k3_birimfiyat ?? 0))}</td>
+              <td className="num">{fmtNum(edit ? num(l.miktar) * num(l.birimfiyat) : (k.k3_miktar ?? 0) * (k.k3_birimfiyat ?? 0))}</td>
             </tr>); })}
             <tr><td colSpan={5} style={{ textAlign: 'right' }}><b>Genel toplam</b></td><td className="num"><b>{fmtNum(edit ? saTotal(ls) : sa.k3_toplam)} {para}</b></td></tr></tbody>
         </table>
@@ -515,7 +515,7 @@ function SaPrint({ sa, ks, ted, byId }: { sa: Rec; ks: Rec[]; ted?: Rec; byId: M
       <table className="tr-grid">
         <thead><tr><th>SA satır</th><th>K3 malzeme kodu / tanım</th><th>Üretici ürün kodu</th><th>Şartname / rev.</th><th>Miktar</th><th>Birim</th><th>Birim fiyat</th><th>Tutar / termin</th></tr></thead>
         <tbody>{ks.map(k => { const mz = byId.get(ref(k, 'k3_malzeme') ?? ''); return (
-          <tr key={k.k3_satinalmakalemiid}><td>{k.k3_satir}</td><td>{mz?.k3_kod} {mz?.k3_ad}</td><td>{mz?.k3_ureticiurunkodu ?? ''}</td><td>{k.k3_sartname}</td><td>{fmtNum(k.k3_miktar)}</td><td>{label(BIRIM, mz?.k3_birim)}</td><td>{fmtNum(k.k3_birimfiyat)}</td><td>{fmtNum((k.k3_miktar ?? 0) * (k.k3_birimfiyat ?? 0))} · {fmtDate(k.k3_termin)}</td></tr>); })}
+          <tr key={k.k3_satinalmakalemiid}><td>{k.k3_satir}</td><td>{mz?.k3_kod} {mz?.k3_ad}</td><td>{mz?.k3_ureticiurunkodu ?? ''}</td><td>{k.k3_sartname}</td><td>{fmtNum(k.k3_miktar, 3)}</td><td>{label(BIRIM, mz?.k3_birim)}</td><td>{fmtNum(k.k3_birimfiyat)}</td><td>{fmtNum((k.k3_miktar ?? 0) * (k.k3_birimfiyat ?? 0))} · {fmtDate(k.k3_termin)}</td></tr>); })}
           <tr><th colSpan={7} style={{ textAlign: 'right' }}>Genel toplam</th><th>{fmtNum(sa.k3_toplam)} {para}</th></tr></tbody>
       </table>
       <table className="tr-grid"><tbody><tr><th colSpan={2} style={{ background: '#eef1f5' }}>Teknik şartlar ve tedarikçi teyidi</th></tr>

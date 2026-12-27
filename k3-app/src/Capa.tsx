@@ -1,7 +1,7 @@
 // CAPA (FR-QMS-002-F02) and 8D (FR-QMS-002-F03 / FR-SAL-003-03) per QP-QMS-004: list, open, workflow and print.
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { C, CAPA_DURUM, CAPA_ONCELIK, CAPA_TETIK, CAPA_TETIK_FORM, CAPA_TIP, ETKINLIK, fmtDate, fmtDateTime, get, KOK_KATEGORI, KOK_YONTEM, label, list, ref, SCAR_DURUM, SET, type Rec } from './data';
-import { Badge, Choice, Field, useAction, useMasters, useMe } from './ui';
+import { Badge, Choice, Field, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { PrintArea } from './Labels';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
@@ -166,7 +166,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
       takim: (() => { const t = parseArr<Uye>(c.k3_takim); return t.length ? t : [{ ad: '', unvan: '', rol: 'Takım lideri', lider: true }, { ad: '', unvan: '', rol: 'Üye' }]; })() }));
   }, [c?.k3_capaid, c?.k3_durum]); // eslint-disable-line react-hooks/exhaustive-deps -- refill only when the record or its stage changes, so unsaved text in other sections survives a save
   useEffect(() => { if (!print) return; const t = setTimeout(() => { window.print(); setPrint(''); }, 300); return () => clearTimeout(t); }, [print]);
-  if (!c) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!c) return <Yukleniyor />;
   const d = c.k3_durum, cur = d === C(7) ? -1 : d - C(0);
   const act = (f: () => Promise<unknown>, msg: string) => run(async () => { const w = await f(); await load(); return typeof w === 'string' && w ? `${msg} · ${w}` : msg; });
   const kv = (k: string, v: React.ReactNode) => v ? <div><dt>{k}</dt><dd>{v}</dd></div> : null;

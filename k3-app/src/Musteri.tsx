@@ -2,7 +2,7 @@
 // Kurallar musterikural.ts'de. QP-SAL-001 r08 §7.2 (yeni müşteri üst yönetim onayı), QP-SAL-002 §6 (iletişim kanalları).
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { C, fmtDate, fmtDateTime, fmtNum, INCOTERMS, label, list, MUSTERI_DURUM, NCR_DURUM, PARA, ref, SEKTOR, SET, SIPARIS_DURUM, TEKLIF_DURUM, type Rec } from './data';
-import { Badge, Choice, Field, useAction, useMasters, useMe } from './ui';
+import { Badge, Choice, Field, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { useNav } from './App';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
 import {
@@ -180,7 +180,7 @@ function Detail({ id, fromTeklif, onBack }: { id: string; fromTeklif: boolean; o
     setM(x); setKisiler(ks); setAll(rs); setUse(u); setV(toForm(x));
   }, [id]);
   useEffect(() => { load(); }, [load]);
-  if (!m || !use) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!m || !use) return <Yukleniyor />;
   const act = (f: () => Promise<unknown>, msg: string) => run(async () => { const r = await f(); await load(); masters.reload(); return typeof r === 'string' ? r : msg; });
   const set = (p: Partial<MusteriForm>) => setV(s => ({ ...s, ...p }));
   const dirty = JSON.stringify(v) !== JSON.stringify(toForm(m));

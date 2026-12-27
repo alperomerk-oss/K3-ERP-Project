@@ -21,10 +21,14 @@ export const SET = {
 } as const;
 type SetName = (typeof SET)[keyof typeof SET];
 
+/** Dataverse hatası JSON olarak gelir; yalnız mesajı ve kodu bırakır (`isDuplicate` koda bakar). */
+function hataMetni(m: string): string {
+  try { const e = JSON.parse(m)?.error; return e?.message ? `${e.message}${e.code ? ` (${e.code})` : ''}` : m; } catch { return m; }
+}
 function unwrap<T>(r: { success: boolean; data: T; error?: unknown }, what: string): T {
   if (!r.success) {
     const e = r.error as { message?: string } | undefined;
-    throw new Error(`${what}: ${e?.message ?? JSON.stringify(r.error)}`);
+    throw new Error(`${what}: ${hataMetni(e?.message ?? JSON.stringify(r.error))}`);
   }
   return r.data;
 }

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BELGE_TIPI, C, create, fmtNum, label, list, ONAY_KOSUL, SET, update, type Rec } from './data';
 import { Badge, Choice, Field, useAction } from './ui';
 import { DataGrid, SummaryCards, type Col } from './grid';
+import { sayiOku, sayiYaz } from './ihtiyac';
 import { DEFAULT_RULES, KOSUL, MAIL_RE } from './onay';
 
 type F = { id?: string; ad: string; belgetipi?: number; seviye: string; rol: string; onaylayanad: string; onaylayaneposta: string; kosul?: number; esik: string; notlar: string };
@@ -23,10 +24,10 @@ export default function OnayMatrisi() {
     if (f.belgetipi == null) throw new Error('Belge tipi seçin.');
     const sv = Number(f.seviye);
     if (!Number.isInteger(sv) || sv < 1 || sv > 9) throw new Error('Seviye 1–9 arası olmalı.');
-    if (f.kosul === KOSUL.tutar && !(Number(f.esik.replace(',', '.')) >= 0 && f.esik.trim())) throw new Error('Tutar eşiği (TL) girin.');
+    if (f.kosul === KOSUL.tutar && !((sayiOku(f.esik, 'Tutar eşiği') ?? -1) >= 0)) throw new Error('Tutar eşiği (TL) girin.');
     if (f.onaylayaneposta.trim() && !MAIL_RE.test(f.onaylayaneposta.trim())) throw new Error('Onaylayan e-posta / kullanıcı adı e-posta biçiminde olmalı.');
     const b = { k3_ad: f.ad.trim(), k3_belgetipi: f.belgetipi, k3_seviye: sv, k3_rol: f.rol.trim() || null, k3_onaylayanad: f.onaylayanad.trim() || null, k3_onaylayaneposta: f.onaylayaneposta.trim() || null,
-      k3_kosul: f.kosul ?? KOSUL.herzaman, k3_esik: f.kosul === KOSUL.tutar ? Number(f.esik.replace(',', '.')) : null, k3_notlar: f.notlar.trim() || null };
+      k3_kosul: f.kosul ?? KOSUL.herzaman, k3_esik: f.kosul === KOSUL.tutar ? sayiOku(f.esik, 'Tutar eşiği') : null, k3_notlar: f.notlar.trim() || null };
     if (f.id) await update(SET.onaymatrisi, f.id, b); else await create(SET.onaymatrisi, { ...b, k3_pasif: false });
     setEdit(null); await load();
     return 'Kural kaydedildi';
@@ -75,7 +76,7 @@ export default function OnayMatrisi() {
       {rows && <>
         <SummaryCards items={[0, 1, 2].map(i => ({ label: BELGE_TIPI[i], value: String(active.filter(r => r.k3_belgetipi === C(i)).length), sub: `${active.filter(r => r.k3_belgetipi === C(i) && !r.k3_onaylayanad && !r.k3_onaylayaneposta).length} kuralda kişi yok`, tone: 'blue' as const }))} />
         <DataGrid rows={all} cols={cols} rowKey={r => r.k3_onaymatrisiid} file="onay-matrisi" search="Kural, rol, kişi ara…"
-          onRow={r => setEdit({ id: r.k3_onaymatrisiid, ad: r.k3_ad ?? '', belgetipi: r.k3_belgetipi, seviye: String(r.k3_seviye ?? 1), rol: r.k3_rol ?? '', onaylayanad: r.k3_onaylayanad ?? '', onaylayaneposta: r.k3_onaylayaneposta ?? '', kosul: r.k3_kosul ?? KOSUL.herzaman, esik: r.k3_esik != null ? String(r.k3_esik) : '', notlar: r.k3_notlar ?? '' })} />
+          onRow={r => setEdit({ id: r.k3_onaymatrisiid, ad: r.k3_ad ?? '', belgetipi: r.k3_belgetipi, seviye: String(r.k3_seviye ?? 1), rol: r.k3_rol ?? '', onaylayanad: r.k3_onaylayanad ?? '', onaylayaneposta: r.k3_onaylayaneposta ?? '', kosul: r.k3_kosul ?? KOSUL.herzaman, esik: sayiYaz(r.k3_esik), notlar: r.k3_notlar ?? '' })} />
       </>}
     </div>
   );

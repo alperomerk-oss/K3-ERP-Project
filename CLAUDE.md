@@ -112,6 +112,8 @@ Zincirin anahtarı `k3_urun` (ürün ID), hammaddede `k3_hmlot`. Bağlantı `k3_
 - Kontrol listeleri ve tablo halindeki form bölümleri JSON olarak memo kolonda durur (`k3_g2kontrol`, `k3_kontrol` …).
 - İmza = metin + zaman çifti (`k3_onaylayan` / `k3_onayzamani`); değer `useMe()`'den gelir.
 - Benzersizlik alternate key ile sağlanır (`tools/04_keys.js`); çakışma `isDuplicate(e)` ile yakalanıp yeniden denenir (numara sayaçları).
+- Miktar ve tutar alanları `ihtiyac.ts` `sayiOku` ile okunur, forma `sayiYaz` ile yazılır. "1.250" belirsiz sayılır ve reddedilir. Ölçüm alanları (FQC, FAI, test sonucu) ve kür çevrimi bilerek dışarıda: orada nokta ondalıktır.
+- Lot tüketimi (`mfg.ts consume`) stok hareketini ve `k3_tuketim` kaydını tek iç içe istekte oluşturur; bunu ayrı isteklere bölmeyin.
 - `data.ts` bilerek tipsizdir (`Rec`); üretilen tipli servisler kısmi kayıtlar için fazla katı.
 
 ## 6. Geliştirme döngüsü

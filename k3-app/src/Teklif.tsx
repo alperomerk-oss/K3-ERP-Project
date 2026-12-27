@@ -3,9 +3,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { bind, C, create, fmtDate, fmtNum, isDuplicate, label, list, PARA, ref, remove, SET, SIPARIS_DURUM, TEKLIF_DURUM, today, update, type Rec } from './data';
 import { nextIcNo, teklifNo } from './numbering';
 import { siparisIhtiyaci, type Ihtiyac } from './bomkural';
+import { sayi, sayiOku, sayiYaz } from './ihtiyac';
 import { IhtiyacTablo } from './IhtiyacTablo';
 import { createOrder, loadOrder, type PoInfo } from './orders';
-import { Badge, Choice, Field, Picker, useAction, useMasters } from './ui';
+import { Badge, Choice, Field, Picker, useAction, useMasters, Yukleniyor } from './ui';
 import { PrintArea, ProductLabelView } from './Labels';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
 import { useNav } from './App';
@@ -15,7 +16,7 @@ type View = { kind: 'list' } | { kind: 'edit'; id?: string; musteri?: string } |
 type Line = { id?: string; satir: number; musteriparcano: string; teknikresimrev: string; miktar: string; birimfiyat: string; termin: string };
 
 const durumTone = (v?: number) => (['grey', 'amber', 'blue', 'green', 'red', 'grey', 'red', 'blue'] as const)[(v ?? C(0)) - C(0)] ?? 'grey';
-const num = (s: string) => Number(String(s).replace(',', '.')) || 0;
+const num = (s: string) => sayi(s) || 0;
 const addDays = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
 
 export default function Teklif({ initialId, q }: { initialId?: string; q?: string }) {
@@ -110,10 +111,10 @@ function TeklifEdit({ id, musteri: preMusteri, onDone }: { id?: string; musteri?
       const t = (await list(SET.teklif, { filter: `k3_teklifid eq ${id}` }))[0];
       const ks = await list(SET.teklifkalemi, { filter: `_k3_teklif_value eq ${id}`, orderBy: ['k3_satir asc'] });
       setHead({ rec: t, musteriId: ref(t, 'k3_musteri'), gecerlilik: t.k3_gecerlilik, parabirimi: t.k3_parabirimi, odemesarti: t.k3_odemesarti ?? '' });
-      setLines(ks.map(k => ({ id: k.k3_teklifkalemiid, satir: k.k3_satir, musteriparcano: k.k3_musteriparcano ?? '', teknikresimrev: k.k3_teknikresimrev ?? '', miktar: String(k.k3_miktar ?? ''), birimfiyat: String(k.k3_birimfiyat ?? ''), termin: k.k3_termin ?? '' })));
+      setLines(ks.map(k => ({ id: k.k3_teklifkalemiid, satir: k.k3_satir, musteriparcano: k.k3_musteriparcano ?? '', teknikresimrev: k.k3_teknikresimrev ?? '', miktar: sayiYaz(k.k3_miktar), birimfiyat: sayiYaz(k.k3_birimfiyat), termin: k.k3_termin ?? '' })));
     })();
   }, [id]);
-  if (!head) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!head) return <Yukleniyor />;
   if (!head.musteriId) {
     return (
       <div className="page">
@@ -131,7 +132,7 @@ function TeklifEdit({ id, musteri: preMusteri, onDone }: { id?: string; musteri?
 
   const save = () => run(async () => {
     if (!lines.length) throw new Error('En az bir kalem ekleyin');
-    lines.forEach(l => { if (!l.musteriparcano.trim() || num(l.miktar) <= 0) throw new Error(`Satır ${l.satir}: parça no ve miktar zorunlu`); });
+    lines.forEach(l => { sayiOku(l.miktar, `Satır ${l.satir} miktarı`); sayiOku(l.birimfiyat, `Satır ${l.satir} birim fiyatı`); if (!l.musteriparcano.trim() || num(l.miktar) <= 0) throw new Error(`Satır ${l.satir}: parça no ve miktar zorunlu`); });
     const body = { k3_gecerlilik: head.gecerlilik || undefined, k3_parabirimi: head.parabirimi, k3_toplam: toplam, k3_odemesarti: head.odemesarti || undefined };
     let tid: string, tno: string;
     if (head.rec) {
@@ -210,7 +211,7 @@ function TeklifDetail({ id, go }: { id: string; go: (v: View) => void }) {
   }, [id]);
   useEffect(() => { load(); }, [load]);
   useEffect(() => { if (print) { const t = setTimeout(() => { window.print(); setPrint(false); }, 300); return () => clearTimeout(t); } }, [print]);
-  if (!t) return <div className="page"><div className="loading">Yükleniyor…</div></div>;
+  if (!t) return <Yukleniyor />;
   const m = byId.get(ref(t, 'k3_musteri') ?? '');
   const setDurum = (v: number, msg: string) => run(async () => { await update(SET.teklif, id, { k3_durum: v }); await load(); return msg; });
   const revize = () => run(async () => {

@@ -38,7 +38,7 @@ export default function HmLotlar() {
   const cols: Col<Rec>[] = [
     { key: 'no', title: 'HM lotu / üretici lotu', value: r => `${r.k3_hmlotno} ${r.k3_ureticilotu ?? ''} ${r.k3_takipkey ?? ''}`, filter: 'text', hideMobileLabel: true, render: r => <><b>{r.k3_hmlotno}</b><div className="muted small">{r.k3_ureticilotu}{r.k3_takipkey ? <> · <span className="mono">{r.k3_takipkey}</span></> : null}</div>{r.k3_kabulzamani && <div className="muted small">Kabul {fmtDateTime(r.k3_kabulzamani)}</div>}</> },
     { key: 'mz', title: 'Malzeme', value: r => mz(r)?.k3_ad, filter: 'select' },
-    { key: 'gir', title: 'Giriş', value: r => r.k3_giris, align: 'right', render: r => `${fmtNum(r.k3_giris)} ${label(BIRIM, mz(r)?.k3_birim)}` },
+    { key: 'gir', title: 'Giriş', value: r => r.k3_giris, align: 'right', render: r => `${fmtNum(r.k3_giris, 3)} ${label(BIRIM, mz(r)?.k3_birim)}` },
     { key: 'skt', title: 'SKT', value: r => r.k3_skt, nowrap: true, render: r => {
       const d = r.k3_skt ? days(r.k3_skt) : 999;
       return <>{fmtDate(r.k3_skt)} {d < 0 ? <Badge text="Geçmiş" tone="red" /> : d <= 30 ? <Badge text={`${d} gün`} tone="amber" /> : null}</>;
