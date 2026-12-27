@@ -37,13 +37,12 @@
 
 ## Görevler
 
-- [ ] **1. Kurallar ve testler.** `planlama.ts`: `Is.min`, `malzemePlani({isler, lotlar, yol, kartlar, bugun})`; `ihtiyac.ts`: `saKalan`, `saDurumu`. Test: `test/oneri.test.ts` (39,5; taslak talepte 0; 166; geç SA; SKT'li lot; muadil; ayrılmış stok). `npm test` geçer.
-- [ ] **2. Şema.** `tools/schema15.js`: `satinalmakalemi.kapananmiktar`, `kapamanedeni`; `sat.kaynak` seçeneği "Malzeme planı". `.power` şemaları yenilenir.
-- [ ] **3. Okuma ve satın alma kuralları.** `isler.ts planOku`; `satinalmakural.ts`: `oneriTalebi`, `kalaniKapat`, `kapatmayiGeriAl`; `saKalan` kullanan yerler: `malzemekural.ts`, `iqc.ts`, `kpi.ts`, `MalKabul.tsx`.
-- [ ] **4. Ekranlar.** `MalzemePlani.tsx` (liste, malzeme ayrıntısı, seçilenlerle talep), `SatinAlma.tsx` (öneriden talep, kalanı kapat), `Home.tsx` ve `Malzemeler.tsx` aynı hesabı kullanır.
-- [ ] **5. Geliştirme uygulamasında deneme.** Önce engeller, sonra mutlu yol, sonra veritabanı. TEST kayıtları silinir. Belgeler güncellenir.
+- [x] **1. Kurallar ve testler.** `planlama.ts`: `Is.min`, `malzemePlani({isler, lotlar, yol, kartlar, bugun})`; `ihtiyac.ts`: `saKalan`, `saDurumu`. Test: `test/oneri.test.ts` (39,5; taslak talepte 0; 166; geç SA; SKT'li lot; muadil; ayrılmış stok). `npm test` geçer.
+- [x] **2. Şema.** `tools/schema15.js`: `satinalmakalemi.kapananmiktar`, `kapamanedeni`; `sat.kaynak` seçeneği "Malzeme planı". `.power` şemaları yenilenir.
+- [x] **3. Okuma ve satın alma kuralları.** `isler.ts planOku`; `satinalmakural.ts`: `oneriTalebi`, `kalaniKapat`, `kapatmayiGeriAl`; `saKalan` kullanan yerler: `malzemekural.ts`, `iqc.ts`, `kpi.ts`, `MalKabul.tsx`.
+- [x] **4. Ekranlar.** `MalzemePlani.tsx` (liste, malzeme ayrıntısı, seçilenlerle talep), `SatinAlma.tsx` (öneriden talep, kalanı kapat), `Home.tsx` ve `Malzemeler.tsx` aynı hesabı kullanır.
+- [x] **5. Geliştirme uygulamasında deneme.** Önce engeller, sonra mutlu yol, sonra veritabanı. TEST kayıtları silinir. Belgeler güncellenir.
 
 ## Durum (2026-12-27)
 
-Görev 1–4 yazıldı ve geliştirme uygulamasına yayınlandı. Denendi: malzeme planı listesi ve ayrıntısı, geç gelen SA, "Kalanı kapat" ve geri alma.
-Kalan: öneriden talep açma ve kaydetme, form açıkken değişen öneri uyarısı, ana sayfa ve Malzemeler ekranı, dar ekran, mal kabulde kapatılmış satır; sonra CLAUDE.md, tasarım durumu, test yönergesi ve yapılacaklar listesi.
+Bütün görevler bitti ve geliştirme uygulamasında TEST verisiyle denendi; kayıtlar silindi. Denenmeyenler: tek siparişe bağlanan öneri, hiç mal gelmeden tamamı kapatılan SA (iptal), kapatılmış SA'ya mal kabul kaydı. Bunların kuralları otomatik testte veya kodda var, ekranda çalıştırılmadı.

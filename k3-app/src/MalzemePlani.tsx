@@ -54,7 +54,7 @@ export default function MalzemePlani({ initialId }: { initialId?: string }) {
       {!p && !err && <div className="loading">Yükleniyor…</div>}
       {p && <>
         <SummaryCards items={[
-          { label: 'Talep gerekli', value: String(rows.filter(s => s.oneri > 0).length), sub: acilir.length ? 'Tümünü seçmek için tıklayın' : 'Alınacak malzeme yok', tone: acilir.length ? 'red' : 'green', onClick: acilir.length ? () => setSec(new Set(acilir.map(s => s.malzeme))) : undefined },
+          { label: 'Talep gerekli', value: String(rows.filter(s => s.oneri > 0).length), sub: acilir.length ? 'Tümünü seçmek için tıklayın' : rows.some(s => s.oneri > 0) ? 'Malzeme pasif; önce aktif edin' : 'Alınacak malzeme yok', tone: rows.some(s => s.oneri > 0) ? 'red' : 'green', onClick: acilir.length ? () => setSec(new Set(acilir.map(s => s.malzeme))) : undefined },
           { label: 'Eksiği olan iş', value: String(eksikIs), sub: 'Sipariş satırı veya iş emri', tone: eksikIs ? 'amber' : 'green' },
           { label: 'Geç gelen malzeme', value: String(rows.filter(s => s.gec.length).length), sub: 'Başlangıca yetişmeyen sipariş', tone: rows.some(s => s.gec.length) ? 'red' : 'green', onClick: () => setSt('Geç geliyor') },
           { label: "BOM'u olmayan iş", value: String(p.bomsuz.length), sub: 'İhtiyacı hesaba girmedi', tone: p.bomsuz.length ? 'amber' : 'green' },

@@ -59,17 +59,17 @@ Kural: **ekran dosyası** (`X.tsx`) yalnız arayüzdür; iş kuralları ayrı **
 | `kalite.ts` | NCR (MRB, müşteri onayı, kapanış), FQC (kontrol listesi, sonuç, KK ve sevk onayı), FAI (AS9102 Form 1-2-3, G3), `closeChecks` (iş emri kapanış engelleri) |
 | `capaflow.ts` | CAPA/8D (ekip, geçici aksiyon, kök neden, plan onayı, aksiyonlar, etkinlik, kapanış) ve SCAR. Adı `capa.ts` değil: Windows büyük/küçük harf ayırmaz, `Capa.tsx` ile çakışır |
 | `sevk.ts` | Sevkiyat: uygunluk (`checkItem`), paketleme, CoC üretme/imzalama, FR-LOG-005 kontrol listesi, onay, sevk |
-| `ihtiyac.ts` | Malzeme ihtiyacı hesabı (saf fonksiyonlar, Dataverse yok; testleri `test/ihtiyac.test.ts`): BOM patlatma, kullanılabilir/gelecek/eksik, BOM satır kontrolleri, tüketim kontrolü (plan aşımı, FIFO) |
+| `ihtiyac.ts` | Malzeme ihtiyacı hesabı (saf fonksiyonlar, Dataverse yok; testleri `test/ihtiyac.test.ts`): BOM patlatma, kullanılabilir/gelecek/eksik, BOM satır kontrolleri, tüketim kontrolü (plan aşımı, FIFO). `saKalan`: SA satırında beklenen miktar (teslim alınan ve kapatılan düşülür); bekleyen miktar gereken her yer bunu kullanır |
 | `malzemekural.ts` | Malzeme kartı kuralları, `loadStok` (lot stokları + yoldaki miktar), `listByIds` |
-| `planlama.ts` | Parti ve kür çevrimi kuralları (saf fonksiyonlar; testleri `test/planlama.test.ts`): kalan adet, ürün ID aralığı, bölme koşulu, FAI sırası, çevrime girmeyen ürünler. Malzeme dağıtımı da burada (`test/dagitim.test.ts`): `dagitim` (sıra: G2'si verilen, sonra başlangıç, öncelik, termin), `etki`, `tuketimSiniri`, `aktarmaHatasi` |
-| `isler.ts` | Açık işleri (iş emri açılmamış sipariş adedi + açık iş emirleri) okur ve dağıtır: `siparisIhtiyaci`, `isemriIhtiyaci`, `g2Malzeme`, `planEtkisi`, `karsiliksizlar`. Malzeme eksiği hesaplayan her yer bunu kullanır; stoğu tek işe göre hesaplamayın |
+| `planlama.ts` | Parti ve kür çevrimi kuralları (saf fonksiyonlar; testleri `test/planlama.test.ts`): kalan adet, ürün ID aralığı, bölme koşulu, FAI sırası, çevrime girmeyen ürünler. Malzeme dağıtımı da burada (`test/dagitim.test.ts`): `dagitim` (sıra: G2'si verilen, sonra başlangıç, öncelik, termin), `etki`, `tuketimSiniri`, `aktarmaHatasi`. Talep önerisi de burada (`malzemePlani`, `test/oneri.test.ts`): minimum stok, sıranın sonundaki bir iş gibi dağıtılır; ayrı bir minimum hesabı yazmayın |
+| `isler.ts` | Açık işleri (iş emri açılmamış sipariş adedi + açık iş emirleri) okur ve dağıtır: `siparisIhtiyaci`, `isemriIhtiyaci`, `g2Malzeme`, `planEtkisi`, `planOku` (malzeme planı: ana sayfa, Malzemeler ve talep formu aynı sonucu kullanır). Malzeme eksiği hesaplayan her yer bunu kullanır; stoğu tek işe göre hesaplamayın |
 | `ayirma.ts` | Ayırma kayıtları: `ayir` (G2'de), `birak`, `g2GeriAl`, `aktar`, `ayirmaSiniri`. Kalan ayırma saklanmaz, tüketimden hesaplanır |
 | `g1.ts`, `g1kural.ts` | G1 listesi (FR-SAL-001-01, 17 madde), sipariş türüne göre onaylar, şartlı kabul, ret, üretim başlangıcı (`kalemPlani`), `g1Sart`. Saf kurallar `g1.ts` (testleri `test/g1.test.ts`) |
 | `partikural.ts` | Parti kayıtları: `kalemPartileri`, `boluIsEmri` (G2 geri alma ve hata olursa geri sarma dahil), `g3Kontrol` |
 | `cevrim.ts` | Kür çevrimine giren iş emirleri ve ürünler. Çevrimi okuyan her yer `cevrimlerOf` kullanır; `kurcevrimi`'ni doğrudan `_k3_isemri_value` ile sorgulamayın, ortak çevrimler görünmez |
 | `bomkural.ts` | Parça BOM'u: versiyon, ECO, onay; iş emrine BOM kopyası |
 | `kpi.ts` | Ana sayfa ve KPI panosu sayıları (`loadSnapshot`, `kpis`), OTD hesabı |
-| Ekranlar | `Home`, `Teklif`, `Siparisler`, `MalKabul`, `HmLotlar`, `Malzemeler`, `Bom`, `IhtiyacTablo` (ortak tablo), `SiparisG1` (G1 kartı), `PlanEtki` (etki listesi, plan tarihi, aktarma; adı `Planlama.tsx` olamaz, `planlama.ts` ile çakışır), `IsEmirleri`, `Uretim` (operatör), `Ncr`, `Fqc`, `Fai`, `KaliteIe`, `Capa`, `Scar`, `Sevkiyat`, `Izlenebilirlik`, `Rapor` |
+| Ekranlar | `Home`, `Teklif`, `Siparisler`, `MalKabul`, `HmLotlar`, `Malzemeler`, `Bom`, `IhtiyacTablo` (ortak tablo), `MalzemePlani` (menü: Malzeme planı), `SiparisG1` (G1 kartı), `PlanEtki` (etki listesi, plan tarihi, aktarma; adı `Planlama.tsx` olamaz, `planlama.ts` ile çakışır), `IsEmirleri`, `Uretim` (operatör), `Ncr`, `Fqc`, `Fai`, `KaliteIe`, `Capa`, `Scar`, `Sevkiyat`, `Izlenebilirlik`, `Rapor` |
 
 ## 4. İş akışı ve kapılar
 
@@ -109,6 +109,7 @@ Zincirin anahtarı `k3_urun` (ürün ID), hammaddede `k3_hmlot`. Bağlantı `k3_
 | BOM | `bom`, `bomkalemi`, `isemrimalzeme` (iş emri kopyası); `malzeme.k3_minstok/k3_pasif`, `isemri.k3_bom/k3_bomkontrol`, `tuketim.k3_isemrimalzeme/k3_uyari` | `schema12.js`, `12_options.js` |
 | Parti | `isemri.k3_partino` (boşsa parti 1), `cevrimurun` (çevrime giren ürün; satırı yoksa çevrim ana iş emrinin bütün ürünlerini kapsar) | `schema13.js` |
 | Planlama | `ayirma` (iş emrine ayrılan miktar; `k3_hmlot` bilerek boş, lot kilitleme vizyonu için); `siparis.k3_g1kontrol/k3_g1onaylayan/k3_g1zaman`; `sipariskalemi.k3_planbas/k3_ilkplanbas/k3_oncelik`; `isemri.k3_g2kaliteonaylayan/k3_g2kalitezaman` | `schema14.js` |
+| Kalanı kapat | `satinalmakalemi.k3_kapananmiktar/k3_kapamanedeni`; `sat.k3_kaynak` seçeneği "Malzeme planı" | `schema15.js`, `15_options.js` |
 | Kalite | `ncr`, `muayene` (FQC), `fai`, `olcum` | `schema3.js`, `schema4.js` |
 | İyileştirme | `capa`, `scar` | `schema5.js` |
 | Lojistik | `sevkiyat`, `coc`, `sevkkalemi` (+ `musteri.k3_adres`) | `schema6.js` |
@@ -197,7 +198,7 @@ Belgelerde ve `Kayıtlar/...` klasöründe **gerçek personel adları ve gerçek
 3. **Yazdırma çıktıları** (FR-LOG-005/006, CoC, koli etiketi, 8D formları) görsel olarak doğrulanmadı; PDF arşivleme yok.
 4. **CoC çok satırlı alanları** v=25'te düzeltildi (`white-space: pre-wrap`), ekranda tekrar kontrol edilmedi.
 5. **Yanlış açılan parti geri birleştirilemez** ve iş emri ekranında iptal düğmesi yok. Asıl uygulama ortak çevrimi yalnız ana iş emrinde gösterir ve parti açamaz.
-   **Asıl uygulama ayırmayı bilmez:** orada G2 tek onayla verilir, malzeme ayrılmaz ve başka partiye ayrılmış stok tüketilebilir. G2'si ayırmadan önce verilmiş iş emirlerinin de ayırması yoktur.
+   **Asıl uygulama ayırmayı bilmez:** orada G2 tek onayla verilir, malzeme ayrılmaz ve başka partiye ayrılmış stok tüketilebilir. G2'si ayırmadan önce verilmiş iş emirlerinin de ayırması yoktur. SA'da kapatılan kalan miktarı da bilmez, o malı beklemeye devam eder.
 6. **TEST kayıtları** ortamda duruyor (TEST siparişi ve bağlı kayıtlar, SEV-2026-1000, COC-2026-1000, FQC-2026-1001 / FAI-2026-1000 üzerindeki test değişiklikleri). Canlıya geçmeden temizlenmeli.
 7. **Canlıya geçiş** için ayrı bir üretim ortamı, çözüm (solution) taşıma ve lisans planı henüz yapılmadı.
 8. Sıradaki aday modüller: Makineler/kalibrasyon (OEE göstergesi bunu bekliyor), rol bazlı yetki, RFQ ekranı.

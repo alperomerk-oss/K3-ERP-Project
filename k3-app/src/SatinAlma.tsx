@@ -181,7 +181,7 @@ function SatEdit({ id, dolu, onDone }: { id?: string; dolu?: Dolu; onDone: (id?:
           <option value="">—</option>{sips.map(s => <option key={s.k3_siparisid} value={s.k3_siparisid} disabled={!s.k3_g1onay && s.k3_siparisid !== f.siparis}>{s.k3_siparisno}{s.k3_g1onay ? '' : ' (G1 bekliyor)'} · {byId.get(ref(s, 'k3_musteri') ?? '')?.k3_ad ?? ''} · PO {s.k3_musteripono} · {label(SIPARIS_DURUM, s.k3_durum)}</option>)}</select></Field>}
         {f.kaynak === C(1) && <Field label="İlgili iş emri"><select value={f.isemri} onChange={e => set({ isemri: e.target.value })}>
           <option value="">—</option>{ies.map(i => <option key={i.k3_isemriid} value={i.k3_isemriid}>{i.k3_iseno} · {i.k3_parcano} {i.k3_parcaadi}</option>)}</select></Field>}
-        <Field label="Gerekçe / açıklama"><textarea rows={2} value={f.gerekce} onChange={e => set({ gerekce: e.target.value })} /></Field>
+        <Field label="Gerekçe / açıklama"><textarea rows={Math.min(10, Math.max(2, f.gerekce.split("\n").length + 1))} value={f.gerekce} onChange={e => set({ gerekce: e.target.value })} /></Field>
         <label className="check"><input type="checkbox" checked={f.acil} onChange={e => set({ acil: e.target.checked })} /> Acil alım (üretim durması riski — QP-PUR-002 §11; OTL dışı tedarikçi önerilebilir, ek onay gerekir)</label>
       </section>
 

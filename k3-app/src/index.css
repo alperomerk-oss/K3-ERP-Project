@@ -244,6 +244,7 @@ table.fit td.nowrap-sm { white-space: nowrap; }
   table.fit td:first-child { grid-column: 1; grid-row: 1 / span 9; font-weight: 700; width: auto; }
   table.fit td:empty { display: none; }
   table.fit td[data-l]:not(:empty)::before { content: attr(data-l); color: var(--muted); font-size: .85em; }
+  table.dgrid tr:has(> td:first-child input[type=checkbox]) { grid-template-columns: 1fr; } table.dgrid tr:has(> td:first-child input[type=checkbox]) td { grid-column: 1; grid-row: auto; } table.dgrid tr:has(> td:first-child input[type=checkbox]) td:first-child { white-space: normal; }
 }
 
 /* ---------- list pages: summary cards, follow-up, status split, data grid ---------- */

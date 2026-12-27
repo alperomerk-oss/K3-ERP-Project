@@ -53,7 +53,7 @@ export default function Home() {
       </section>}
       {!!uyari.length && <section className="card"><div className="row-main"><h2>Malzeme uyarısı · {uyari.length} malzeme</h2><button className="link" onClick={() => go({ page: 'plan' })}>Malzeme planı →</button></div>
         <table className="follow"><thead><tr><th>Malzeme</th><th>Neden</th><th></th></tr></thead><tbody>{uyari.slice(0, 8).map(s => { const m = byId.get(s.malzeme), b = label(BIRIM, m?.k3_birim); return (
-          <tr key={s.malzeme}><td><button className="link" onClick={() => go({ page: 'plan', id: s.malzeme })}>{m?.k3_ad}</button><div className="muted small">{m?.k3_kod}</div></td>
+          <tr key={s.malzeme}><td><button className="link" style={{ textAlign: 'left', padding: 0 }} onClick={() => go({ page: 'plan', id: s.malzeme })}>{m?.k3_ad}</button><div className="muted small">{m?.k3_kod}</div></td>
             <td>{[s.eksik > 0 && `Eksik ${fmtNum(s.eksik, 3)} ${b}${s.ilkEksik ? `, başlangıç ${fmtDate(s.ilkEksik)}` : ''}`, s.minAlti && `Minimum stok: işlerden kalan ${fmtNum(s.minKalan, 3)} / ${fmtNum(s.min, 3)} ${b}`].filter(Boolean).join(' · ')}
               {s.gec.map((g, n) => <div key={n} className="warn small">{fmtNum(g.miktar, 3)} {b} {g.tarih ? `geç geliyor: ${fmtDate(g.tarih)}` : 'için geliş tarihi yok'} · {g.no}</div>)}</td>
             <td>{s.oneri > 0 && !s.pasif ? <button className="secondary" onClick={() => go({ page: 'satinalma', q: `new?plan=${s.malzeme}` })}>{fmtNum(s.oneri, 3)} {b} talep aç</button> : <Badge text={s.pasif ? 'Pasif malzeme' : s.gec.length ? 'Geç geliyor' : s.yolda ? 'Yolda' : 'Talep açılmış'} tone="amber" />}</td></tr>); })}</tbody></table>

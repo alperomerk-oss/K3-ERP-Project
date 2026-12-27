@@ -1,6 +1,6 @@
 # Stok ayırma, parti ve haftalık planlama: tasarım
 
-Tarih: 2026-12-27 · Dal: `feature/musteri-sat-teklif-onay` · Durum: **onaylandı**; aşama 1 ve 2 geliştirme uygulamasında, aşama 3 ve 4 yapılmadı
+Tarih: 2026-12-27 · Dal: `feature/musteri-sat-teklif-onay` · Durum: **onaylandı**; aşama 1, 2 ve 3 geliştirme uygulamasında, aşama 4 yapılmadı
 
 Önceki tasarım: `2026-12-27-bom-malzeme-ihtiyaci-design.md`. O belgede kapsam dışı bırakılan stok ayırma burada eklenir.
 

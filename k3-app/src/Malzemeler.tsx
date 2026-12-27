@@ -35,7 +35,7 @@ function Liste({ go }: { go: (v: View) => void }) {
   const tone = (d: string) => (d === 'Pasif' ? 'grey' as const : d === 'Aktif' ? 'green' as const : 'red' as const);
   const follow: FollowRow[] = malzeme.filter(alt).map(r => {
     const g = gel(r), s = oz!.get(r.k3_malzemeid)!, talep = s.oneri > 0 && !r.k3_pasif;
-    return { key: r.k3_malzemeid, title: r.k3_ad, sub: r.k3_kod, mid: `${fmtNum(s.minKalan, 3)} / ${fmtNum(r.k3_minstok, 3)} ${label(BIRIM, r.k3_birim)}`, midSub: g ? `${fmtNum(g, 3)} yolda / kabulde` : 'Açık talep yok',
+    return { key: r.k3_malzemeid, title: r.k3_ad, sub: r.k3_kod, mid: `${fmtNum(s.minKalan, 3)} / ${fmtNum(r.k3_minstok, 3)} ${label(BIRIM, r.k3_birim)}`, midSub: g ? `${fmtNum(g, 3)} yolda veya talepte` : 'Açık talep yok',
       badge: { text: talep ? 'Talep aç' : 'Minimum altı', tone: 'red' }, onClick: () => (talep ? nav({ page: 'satinalma', q: `new?plan=${r.k3_malzemeid}` }) : go({ v: 'kart', id: r.k3_malzemeid })) };
   });
   const cols: Col<Rec>[] = [
