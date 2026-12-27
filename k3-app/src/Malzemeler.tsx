@@ -5,7 +5,7 @@ import { Badge, Choice, Field, useAction, useMasters, useMe, YesNo, Yukleniyor }
 import { useNav } from './App';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
 import { ihtiyacHesapla, uygunLot, type Lot } from './ihtiyac';
-import { emptyMalzeme, HAREKET_MALZEME, loadStok, malzemeKullanimi, saveMalzeme, setPasif, toMalzemeForm, type MalzemeForm, type Stok } from './malzemekural';
+import { emptyMalzeme, HAREKET_MALZEME, loadStok, malzemeKullanimi, minimumDurumu, saveMalzeme, setPasif, toMalzemeForm, type MalzemeForm, type Stok } from './malzemekural';
 
 type View = { v: 'list' } | { v: 'edit'; id?: string } | { v: 'kart'; id: string };
 const KDURUM: Record<Lot['durum'], string> = { kabul: 'Kabul', bekle: 'Beklemede', diger: 'Kullanılamaz' };
@@ -29,13 +29,14 @@ function Liste({ go }: { go: (v: View) => void }) {
   useEffect(() => { loadStok(malzeme.map(m => m.k3_malzemeid), byId).then(setStok).catch(e => setErr((e as Error).message)); }, [malzeme, byId]);
   const oz = useMemo(() => new Map(stok ? malzeme.map(m => [m.k3_malzemeid, ozet(m.k3_malzemeid, stok)]) : []), [stok, malzeme]);
   const kul = (r: Rec) => oz.get(r.k3_malzemeid)?.kullanilabilir ?? 0;
-  const alt = (r: Rec) => !r.k3_pasif && (r.k3_minstok ?? 0) > 0 && kul(r) < r.k3_minstok;
+  const minD = useMemo(() => new Map((stok ? minimumDurumu(malzeme, stok) : []).map(x => [x.id, x])), [stok, malzeme]);
+  const alt = (r: Rec) => minD.has(r.k3_malzemeid);
   const durum = (r: Rec) => (r.k3_pasif ? 'Pasif' : alt(r) ? 'Minimum altı' : 'Aktif');
   const tone = (d: string) => (d === 'Pasif' ? 'grey' as const : d === 'Aktif' ? 'green' as const : 'red' as const);
   const follow: FollowRow[] = malzeme.filter(alt).map(r => {
     const g = oz.get(r.k3_malzemeid)?.gelecek ?? 0;
     return { key: r.k3_malzemeid, title: r.k3_ad, sub: r.k3_kod, mid: `${fmtNum(kul(r), 3)} / ${fmtNum(r.k3_minstok, 3)} ${label(BIRIM, r.k3_birim)}`, midSub: g ? `${fmtNum(g, 3)} yolda / kabulde` : 'Açık talep yok',
-      badge: { text: kul(r) + g < r.k3_minstok ? 'Talep aç' : 'Minimum altı', tone: 'red' }, onClick: () => (kul(r) + g < r.k3_minstok ? nav({ page: 'satinalma', q: `new?malzeme=${r.k3_malzemeid}` }) : go({ v: 'kart', id: r.k3_malzemeid })) };
+      badge: { text: minD.get(r.k3_malzemeid)?.talepGerek ? 'Talep aç' : 'Minimum altı', tone: 'red' }, onClick: () => (minD.get(r.k3_malzemeid)?.talepGerek ? nav({ page: 'satinalma', q: `new?malzeme=${r.k3_malzemeid}` }) : go({ v: 'kart', id: r.k3_malzemeid })) };
   });
   const cols: Col<Rec>[] = [
     { key: 'ad', title: 'Malzeme', value: r => `${r.k3_ad} ${r.k3_kod}`, filter: 'text', hideMobileLabel: true, render: r => <><b>{r.k3_ad}</b><div className="muted small">{r.k3_kod}</div></> },
@@ -96,7 +97,7 @@ function Edit({ id, onDone }: { id?: string; onDone: (id?: string) => void }) {
         <Field label="Raf ömrü takibi"><YesNo value={f.rafomru} onChange={v => set({ rafomru: v })} yes="Var" no="Yok" /></Field>
         <div className="grid2">
           <Field label="Out-time limiti (saat)" hint="Boş: sınır yok"><input inputMode="decimal" value={f.outtime} onChange={e => set({ outtime: e.target.value })} /></Field>
-          <Field label="Minimum stok" hint="Boş: takip edilmez"><input inputMode="decimal" value={f.minstok} onChange={e => set({ minstok: e.target.value })} /></Field>
+          <Field label="Minimum stok" hint="Kullanılabilir stok bunun altına düşerse ana sayfada uyarı çıkar. Boş: takip edilmez"><input inputMode="decimal" value={f.minstok} onChange={e => set({ minstok: e.target.value })} /></Field>
         </div>
       </section>
       <div className="actions"><button className="primary" disabled={busy} onClick={save}>Kaydet</button></div>

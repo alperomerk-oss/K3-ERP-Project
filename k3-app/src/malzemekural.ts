@@ -1,7 +1,7 @@
 // Malzeme kartı kuralları ve stok / gelecek miktar okuma. QP-MFG-004 §7 (parça/malzeme bilgisi), QP-LOG-001 §8 (kullanılabilir lot).
 // Ekran: Malzemeler.tsx. Hesap: ihtiyac.ts.
-import { C, create, KALITE, list, listAll, ref, SET, update, type Rec } from './data';
-import { sayiOku, sayiYaz, ucHane, yuvarla, type Lot } from './ihtiyac';
+import { C, create, KALITE, list, listAll, ref, SET, today, update, type Rec } from './data';
+import { minimumAltinda, sayiOku, sayiYaz, ucHane, yuvarla, type Lot, type MinDurum } from './ihtiyac';
 import { log } from './onay';
 
 export type Stok = { lotlar: Lot[]; gelecek: Map<string, number> };
@@ -50,6 +50,13 @@ export async function loadStok(malzemeIds: string[], byId: Map<string, Rec>): Pr
       limitDk: Math.round((byId.get(mz)?.k3_outtimelimitsaat ?? 0) * 60), kabul: h.k3_kabulzamani ?? h.createdon ?? '', stok: yuvarla(stok.get(h.k3_hmlotid) ?? 0) };
   });
   return { lotlar, gelecek };
+}
+
+export const minimumDurumu = (malzeme: Rec[], s: Stok): MinDurum[] => minimumAltinda(malzeme.map(m => ({ id: m.k3_malzemeid, min: m.k3_minstok, pasif: !!m.k3_pasif })), s.lotlar, s.gelecek, today());
+/** Ana sayfa uyarısı: yalnız minimum stoğu yazılmış malzemelerin stoğu okunur. */
+export async function minimumUyarilari(malzeme: Rec[], byId: Map<string, Rec>): Promise<MinDurum[]> {
+  const takip = malzeme.filter(m => !m.k3_pasif && (m.k3_minstok ?? 0) > 0);
+  return minimumDurumu(takip, await loadStok(takip.map(m => m.k3_malzemeid), byId));
 }
 
 // ---------------------------------------------------------------- kart

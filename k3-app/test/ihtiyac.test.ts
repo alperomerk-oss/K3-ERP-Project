@@ -1,7 +1,7 @@
 // Malzeme ihtiyacı kuralları (src/ihtiyac.ts). Çalıştırma: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { bomHatalari, gerekler, ihtiyacHesapla, kullanimDus, parcaAnahtari, planla, sayi, sayiOku, sayiYaz, tuketimKontrol, ucHane, uygunLot, type Gerek, type Lot, type Satir } from '../src/ihtiyac.ts';
+import { bomHatalari, gerekler, ihtiyacHesapla, kullanimDus, minimumAltinda, parcaAnahtari, planla, sayi, sayiOku, sayiYaz, tuketimKontrol, ucHane, uygunLot, type Gerek, type Lot, type Satir } from '../src/ihtiyac.ts';
 
 const s = (p: Partial<Satir> = {}): Satir => ({ id: 's', satir: 10, malzeme: 'A', miktar: 1, fire: 0, adetBirim: false, kritik: false, alternatif: [], ...p });
 const lot = (p: Partial<Lot> = {}): Lot => ({ id: 'l', no: 'HM-0', malzeme: 'A', durum: 'kabul', outDk: 0, limitDk: 0, kabul: '2026-12-01T08:00:00Z', stok: 10, ...p });
@@ -113,4 +113,10 @@ test('kopyası olmayan iş emrinde kullanılan malzeme ihtiyaçtan düşer', () 
 test('3 haneden küçük miktar yakalanır', () => {
   assert.equal(ucHane(0.0004), false); assert.equal(ucHane(0.1 + 0.2), true); assert.equal(ucHane(31.68), true);
   assert.match(bomHatalari([s({ fire: 2.0005 })], new Map([['A', 0]]))[0], /fire/i);
+});
+test('minimum stok: altına düşen malzeme bulunur, yoldaki yetiyorsa yeni talep istenmez', () => {
+  const k = (id: string, min?: number, pasif = false) => ({ id, min, pasif });
+  const lotlar = [lot({ id: 'l1', malzeme: 'A', stok: 5 }), lot({ id: 'l2', malzeme: 'B', stok: 5 }), lot({ id: 'l3', malzeme: 'C', stok: 20 }), lot({ id: 'l4', malzeme: 'F', stok: 50, durum: 'bekle' })];
+  const r = minimumAltinda([k('A', 20), k('B', 20), k('C', 20), k('D'), k('E', 20, true), k('F', 20)], lotlar, new Map([['B', 15]]), '2026-12-27');
+  assert.deepEqual(r.map(x => [x.id, x.kullanilabilir, x.gelecek, x.talepGerek]), [['A', 5, 0, true], ['B', 5, 15, false], ['F', 0, 50, false]]);
 });

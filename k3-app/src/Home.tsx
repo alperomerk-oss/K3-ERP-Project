@@ -3,6 +3,10 @@ import { MENU, useNav, type PageId } from './App';
 import { Icon } from './icons';
 import { StatTile } from './charts';
 import { kpis, loadSnapshot } from './kpi';
+import { BIRIM, fmtNum, label } from './data';
+import { minimumUyarilari } from './malzemekural';
+import { Badge, useMasters } from './ui';
+import type { MinDurum } from './ihtiyac';
 
 const DESC: Record<string, string> = {
   teklif: 'RFQ, teklif, revizyon ve kabul', siparis: 'Müşteri siparişleri, lotlar, ürün ID ve G1',
@@ -16,6 +20,10 @@ export default function Home() {
   const go = useNav();
   const [k, setK] = useState<ReturnType<typeof kpis> | null>(null);
   useEffect(() => { loadSnapshot().then(s => setK(kpis(s))).catch(() => setK(null)); }, []);
+  const { malzeme, byId } = useMasters();
+  const [min, setMin] = useState<MinDurum[] | null>(null);
+  const [minErr, setMinErr] = useState('');
+  useEffect(() => { minimumUyarilari(malzeme, byId).then(x => { setMin(x); setMinErr(''); }).catch(e => setMinErr((e as Error).message)); }, [malzeme, byId]);
   const f = (v: number | null | undefined, d = 0) => (v == null ? '—' : v.toLocaleString('tr-TR', { maximumFractionDigits: d }));
   const count: Record<string, string> = k ? {
     teklif: `${k.acikTeklif} açık`, siparis: `${k.acikSiparis} açık`, malkabul: `${k.bekleyenSak} kalem bekliyor`,
@@ -36,6 +44,13 @@ export default function Home() {
         <StatTile label="Karantinadaki lot" value={f(k?.karantina)} sub={k ? `${k.hmSayisi} HM lotu` : undefined} onClick={() => go({ page: 'lot' })} />
         <StatTile label="İz zinciri eksiksizliği" value={f(k?.izZinciri, 1)} unit="%" target="%100" onClick={() => go({ page: 'rapor' })} />
       </div>
+      {minErr && <div className="card err">Minimum stok kontrolü yapılamadı: {minErr}</div>}
+      {!!min?.length && <section className="card"><h2>Minimum stok uyarısı · {min.length} malzeme</h2>
+        <table className="follow"><thead><tr><th>Malzeme</th><th>Kullanılabilir / minimum</th><th></th></tr></thead><tbody>{min.map(x => { const m = byId.get(x.id), b = label(BIRIM, m?.k3_birim); return (
+          <tr key={x.id}><td><button className="link" onClick={() => go({ page: 'malzeme', id: x.id })}>{m?.k3_ad}</button><div className="muted small">{m?.k3_kod}</div></td>
+            <td>{fmtNum(x.kullanilabilir, 3)} / {fmtNum(x.min, 3)} {b}<div className="muted small">{x.gelecek ? `${fmtNum(x.gelecek, 3)} ${b} yolda / kabulde` : 'Açık talep yok'}</div></td>
+            <td>{x.talepGerek ? <button className="secondary" onClick={() => go({ page: 'satinalma', q: `new?malzeme=${x.id}` })}>Talep aç</button> : <Badge text="Yolda" tone="amber" />}</td></tr>); })}</tbody></table>
+      </section>}
       {MENU.slice(1).map(g => (
         <section key={g.title} className="tile-group">
           <h2>{g.title}</h2>

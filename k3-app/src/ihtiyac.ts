@@ -117,6 +117,15 @@ export function ihtiyacHesapla(g: Gerek[], lotlar: Lot[], gelecek: Map<string, n
   }));
 }
 
+export type MinDurum = { id: string; min: number; kullanilabilir: number; gelecek: number; talepGerek: boolean };
+/** Kullanılabilir stoğu kartındaki minimumun altına düşen aktif malzemeler. `talepGerek`: yoldaki miktar da minimuma yetmiyor. */
+export function minimumAltinda(kartlar: { id: string; min?: number; pasif?: boolean }[], lotlar: Lot[], gelecek: Map<string, number>, bugun: string): MinDurum[] {
+  return kartlar.filter(k => !k.pasif && (k.min ?? 0) > 0).map((k): MinDurum => {
+    const [o] = ihtiyacHesapla([{ malzeme: k.id, alternatif: [], miktar: 0, kritik: false }], lotlar.filter(l => l.malzeme === k.id), gelecek, bugun), min = k.min!;
+    return { id: k.id, min, kullanilabilir: o.kullanilabilir, gelecek: o.gelecek, talepGerek: yuvarla(o.kullanilabilir + o.gelecek) < min };
+  }).filter(x => x.kullanilabilir < x.min);
+}
+
 /** BOM onaya gitmeden önceki kontroller. `birim`: malzeme id → birim kodu. */
 export function bomHatalari(s: Satir[], birim: Map<string, number>): string[] {
   if (!s.length) return ['En az bir satır ekleyin.'];
