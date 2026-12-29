@@ -1,17 +1,17 @@
 // KPI data: loads the (small) transactional tables once and derives the K3-SUR-001 indicators available today.
-import { C, list, ref, SET, today, type Rec } from './data';
+import { C, list, listAll, ref, SET, today, type Rec } from './data';
 import { saKalan } from './ihtiyac';
 
 export type Snapshot = {
-  teklif: Rec[]; siparis: Rec[]; sk: Rec[]; urun: Rec[]; sa: Rec[]; sak: Rec[]; mk: Rec[]; mkk: Rec[]; hm: Rec[]; ie: Rec[]; ops: Rec[]; ncr: Rec[]; fqc: Rec[]; fai: Rec[]; capa: Rec[]; scar: Rec[]; sevk: Rec[]; sevkk: Rec[];
+  teklif: Rec[]; siparis: Rec[]; sk: Rec[]; urun: Rec[]; sa: Rec[]; sak: Rec[]; mk: Rec[]; mkk: Rec[]; hm: Rec[]; ie: Rec[]; ops: Rec[]; ncr: Rec[]; fqc: Rec[]; fai: Rec[]; capa: Rec[]; scar: Rec[]; sevk: Rec[]; sevkk: Rec[]; tuketim: Rec[];
 };
 
 export async function loadSnapshot(): Promise<Snapshot> {
-  const [teklif, siparis, sk, urun, sa, sak, mk, mkk, hm, ie, ops, ncr, fqc, fai, capa, scar, sevk, sevkk] = await Promise.all([
+  const [teklif, siparis, sk, urun, sa, sak, mk, mkk, hm, ie, ops, ncr, fqc, fai, capa, scar, sevk, sevkk, tuketim] = await Promise.all([
     list(SET.teklif, { select: ['k3_teklifid', 'k3_teklifno', 'k3_durum', 'k3_toplam', 'k3_parabirimi', 'createdon', '_k3_musteri_value'] }),
     list(SET.siparis, { select: ['k3_siparisid', 'k3_siparisno', 'k3_durum', 'k3_g1onay', 'k3_musteripono', 'k3_siparistarihi', '_k3_teklif_value', '_k3_musteri_value', 'createdon'] }),
     list(SET.sipariskalemi, { select: ['k3_sipariskalemiid', '_k3_siparis_value', 'k3_lot', 'k3_miktar', 'k3_termin', 'k3_musteriparcano'] }),
-    list(SET.urun, { select: ['k3_urunid', 'k3_urunkodu', 'k3_durum', '_k3_sipariskalemi_value', '_k3_musteri_value'] }),
+    list(SET.urun, { select: ['k3_urunid', 'k3_urunkodu', 'k3_durum', '_k3_sipariskalemi_value', '_k3_musteri_value', '_k3_isemri_value'] }),
     list(SET.satinalma, { select: ['k3_satinalmaid', 'k3_sano', 'k3_durum', 'k3_eslesme', '_k3_tedarikci_value'] }),
     list(SET.satinalmakalemi, { select: ['k3_satinalmakalemiid', '_k3_satinalma_value', 'k3_miktar', 'k3_teslimalinan', 'k3_kapananmiktar', 'k3_termin'] }),
     list(SET.malkabul, { select: ['k3_malkabulid', 'k3_iqcno', '_k3_satinalma_value', '_k3_tedarikci_value', 'k3_kabulzamani'] }),
@@ -26,8 +26,9 @@ export async function loadSnapshot(): Promise<Snapshot> {
     list(SET.scar, { select: ['k3_durum', 'k3_yanittermin', 'k3_yanittarih', 'k3_sonuc'] }).catch(() => []),
     list(SET.sevkiyat, { select: ['k3_sevkiyatid', 'k3_durum', 'k3_sevktarihi', 'k3_plantarih'] }).catch(() => []),
     list(SET.sevkkalemi, { select: ['_k3_sevkiyat_value', '_k3_urun_value', '_k3_sipariskalemi_value'] }).catch(() => []),
+    listAll(SET.tuketim, { select: ['_k3_isemri_value'] }),
   ]);
-  return { teklif, siparis, sk, urun, sa, sak, mk, mkk, hm, ie, ops, ncr, fqc, fai, capa, scar, sevk, sevkk };
+  return { teklif, siparis, sk, urun, sa, sak, mk, mkk, hm, ie, ops, ncr, fqc, fai, capa, scar, sevk, sevkk, tuketim };
 }
 
 const pct = (a: number, b: number) => (b ? (100 * a) / b : null);
@@ -45,9 +46,14 @@ export function kpis(s: Snapshot) {
   const karantina = s.hm.filter(h => h.k3_kalitedurumu === C(2)).length;
 
   // Trace completeness: every product ID reaches line → order → offer; every HM lot reaches receipt line → IQC → PO.
+  // Üretimi bitmiş (Serbest / Sevk edildi ya da iş emri tamamlanmış) ürün ayrıca hammadde lotuna ulaşmalı; hurdada aranmaz.
+  const lotlu = new Set(s.tuketim.map(t => ref(t, 'k3_isemri')));
+  const bitenIe = new Set(s.ie.filter(x => x.k3_durum === C(4) || x.k3_durum === C(5)).map(x => x.k3_isemriid));
+  const lotGerek = (u: Rec) => u.k3_durum !== C(5) && (u.k3_durum === C(3) || u.k3_durum === C(6) || bitenIe.has(ref(u, 'k3_isemri')));
+  const lotTam = (u: Rec) => !lotGerek(u) || lotlu.has(ref(u, 'k3_isemri'));
   const skById = new Map(s.sk.map(k => [k.k3_sipariskalemiid, k]));
   const sipById = new Map(s.siparis.map(x => [x.k3_siparisid, x]));
-  const urunTam = s.urun.filter(u => { const k = skById.get(ref(u, 'k3_sipariskalemi')); const sp = k && sipById.get(ref(k, 'k3_siparis')); return !!(sp && ref(sp, 'k3_teklif') && sp.k3_musteripono); }).length;
+  const urunTam = s.urun.filter(u => { const k = skById.get(ref(u, 'k3_sipariskalemi')); const sp = k && sipById.get(ref(k, 'k3_siparis')); return !!(sp && ref(sp, 'k3_teklif') && sp.k3_musteripono) && lotTam(u); }).length;
   const mkkById = new Map(s.mkk.map(k => [k.k3_malkabulkalemiid, k]));
   const mkById = new Map(s.mk.map(k => [k.k3_malkabulid, k]));
   const hmTam = s.hm.filter(h => { const k = mkkById.get(ref(h, 'k3_malkabulkalemi')); const m = k && mkById.get(ref(k, 'k3_malkabul')); return !!(m && ref(m, 'k3_satinalma')); }).length;

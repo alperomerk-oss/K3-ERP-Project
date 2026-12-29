@@ -6,9 +6,9 @@ import { useNav } from './App';
 import { PrintArea } from './Labels';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
 import { notifyApprovers } from './bildirim';
-import { appLink, chainText, check, current, mailto, nextMails, openMail, parseChain, splitMails, useAdmin, useUser, type Adim } from './onay';
+import { appLink, BT, chainText, check, current, mailto, MAIL_RE, nextMails, openMail, parseChain, splitMails, useAdmin, useUser, type Adim } from './onay';
 import {
-  approveSa, approveSat, cancelSa, cancelSat, checkSat, checkSaReady, createSaFromLines, eksikSatirlari, emptySat, flowFor, flowText, FLOW_ROWS, loadSa, loadSat, markSent, kalaniKapat, newLine, num, oneriTalebi, openSatLines,
+  approveSa, approveSat, cancelSa, cancelSat, checkSat, checkSaReady, createSaFromLines, eksikSatirlari, emptySat, flowFor, gecTerminler, flowText, FLOW_ROWS, loadSa, loadSat, markSent, kalaniKapat, newLine, num, oneriTalebi, openSatLines,
   PD, remaining, satEksik, satTeklif, returnSa, returnSat, saMailBody, saTotal, saveSa, saveSat, SD, submitSa, submitSat, toSaHead, toSaLines, toSatForm, type SaHead, type SaLineEdit, type SatForm, type SatLine,
 } from './satinalmakural';
 import { isemriIhtiyaci, planOku, siparisIhtiyaci } from './isler';
@@ -36,7 +36,7 @@ export default function SatinAlma({ initialId, q }: { initialId?: string; q?: st
 /* ================================================================ lists */
 function Lists({ tab, go }: { tab: 'sat' | 'sa'; go: (v: View) => void }) {
   const { byId } = useMasters();
-  const [d, setD] = useState<{ sat: Rec[]; satk: Rec[]; sa: Rec[] } | null>(null);
+  const [d, setD] = useState<{ sat: Rec[]; satk: Rec[]; sa: Rec[]; sak: Rec[] } | null>(null);
   const [st, setSt] = useState<number | string | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => {
@@ -44,7 +44,8 @@ function Lists({ tab, go }: { tab: 'sat' | 'sa'; go: (v: View) => void }) {
       list(SET.sat, { orderBy: ['createdon desc'], top: 2000 }),
       list(SET.satkalemi, { select: ['k3_satkalemiid', '_k3_sat_value', 'k3_miktar', 'k3_saedilen', 'k3_ihtiyactarihi'], top: 5000 }),
       list(SET.satinalma, { orderBy: ['createdon desc'], top: 2000 }),
-    ]).then(([sat, satk, sa]) => setD({ sat, satk, sa })).catch(e => setErr(e.message));
+      list(SET.satinalmakalemi, { select: ['k3_satinalmakalemiid', '_k3_satinalma_value', 'k3_termin'], filter: 'k3_termin ne null', top: 5000 }),
+    ]).then(([sat, satk, sa, sak]) => setD({ sat, satk, sa, sak })).catch(e => setErr(e.message));
   }, []);
   const ks = useMemo(() => { const m = new Map<string, Rec[]>(); (d?.satk ?? []).filter(k => (k.k3_miktar ?? 0) > 0).forEach(k => { const id = ref(k, 'k3_sat') ?? ''; m.set(id, [...(m.get(id) ?? []), k]); }); return m; }, [d]);
   const head = (
@@ -62,7 +63,7 @@ function Lists({ tab, go }: { tab: 'sat' | 'sa'; go: (v: View) => void }) {
     const kalan = (s: Rec) => (ks.get(s.k3_satid) ?? []).filter(k => remaining(k) > 0).length;
     const follow: FollowRow[] = [];
     for (const s of all.filter(open)) {
-      const base = { title: s.k3_satno, sub: `${s.k3_talepeden ?? ''} · ${s.k3_birim ?? ''}`, mid: label(SAT_KAYNAK, s.k3_kaynak), midSub: s.k3_gerekce?.slice(0, 80), onClick: () => go({ v: 'sat', id: s.k3_satid }) };
+      const base = { tarih: (ks.get(s.k3_satid) ?? []).filter(k => remaining(k) > 0).map(k => k.k3_ihtiyactarihi).filter(Boolean).sort()[0] as string | undefined, title: s.k3_satno, sub: `${s.k3_talepeden ?? ''} · ${s.k3_birim ?? ''}`, mid: label(SAT_KAYNAK, s.k3_kaynak), midSub: s.k3_gerekce?.slice(0, 80), onClick: () => go({ v: 'sat', id: s.k3_satid }) };
       if (s.k3_durum === SD.onayda) follow.push({ ...base, key: s.k3_satid + 'o', badge: { text: `Onay bekliyor · ${current(parseChain(s.k3_onayzinciri))?.rol ?? ''}`, tone: 'amber' } });
       if ((s.k3_durum === SD.onayli || s.k3_durum === SD.kismi) && kalan(s)) follow.push({ ...base, key: s.k3_satid + 's', badge: { text: `${kalan(s)} kalem SA bekliyor`, tone: 'blue' } });
       if (s.k3_acil && open(s)) follow.push({ ...base, key: s.k3_satid + 'a', badge: { text: 'Acil alım', tone: 'red' } });
@@ -94,8 +95,10 @@ function Lists({ tab, go }: { tab: 'sat' | 'sa'; go: (v: View) => void }) {
   const all = d.sa;
   const ted = (r: Rec) => byId.get(ref(r, 'k3_tedarikci') ?? '')?.k3_ad ?? '';
   const follow: FollowRow[] = [];
+  const terminler = new Map<string, string>();
+  for (const k of d.sak) { const id = ref(k, 'k3_satinalma') ?? '', t = terminler.get(id); if (!t || k.k3_termin < t) terminler.set(id, k.k3_termin); }
   for (const s of all) {
-    const base = { title: s.k3_sano, sub: ted(s), mid: `${fmtNum(s.k3_toplam)} ${label(PARA, s.k3_parabirimi)}`, midSub: chainText(parseChain(s.k3_onayzinciri)), onClick: () => go({ v: 'sa', id: s.k3_satinalmaid }) };
+    const base = { tarih: terminler.get(s.k3_satinalmaid), title: s.k3_sano, sub: ted(s), mid: `${fmtNum(s.k3_toplam)} ${label(PARA, s.k3_parabirimi)}`, midSub: chainText(parseChain(s.k3_onayzinciri)), onClick: () => go({ v: 'sa', id: s.k3_satinalmaid }) };
     if (s.k3_durum === PD.taslak) follow.push({ ...base, key: s.k3_satinalmaid + 't', badge: { text: 'Taslak — fiyat / şartları tamamla', tone: 'grey' } });
     if (s.k3_durum === PD.onayda) follow.push({ ...base, key: s.k3_satinalmaid + 'o', badge: { text: `Onay bekliyor · ${current(parseChain(s.k3_onayzinciri))?.rol ?? ''}`, tone: 'amber' } });
     if (s.k3_durum === PD.onayli) follow.push({ ...base, key: s.k3_satinalmaid + 'g', badge: { text: 'Onaylandı — tedarikçiye gönder', tone: 'blue' } });
@@ -126,6 +129,7 @@ function Lists({ tab, go }: { tab: 'sat' | 'sa'; go: (v: View) => void }) {
 }
 
 /* ================================================================ SAT edit */
+const BIRIMLER = ['Üretim', 'Kalite', 'Satın alma', 'Depo / Lojistik', 'Mühendislik', 'Satış', 'Bakım', 'İdari işler'];
 function SatEdit({ id, dolu, onDone }: { id?: string; dolu?: Dolu; onDone: (id?: string) => void }) {
   const { malzeme, tedarikci, byId } = useMasters();
   const u = useUser();
@@ -177,7 +181,7 @@ function SatEdit({ id, dolu, onDone }: { id?: string; dolu?: Dolu; onDone: (id?:
         <h2>Talep</h2>
         <div className="grid3">
           <Field label="Talep eden"><input value={f.talepeden} onChange={e => set({ talepeden: e.target.value })} /></Field>
-          <Field label="Talep eden birim"><input value={f.birim} placeholder="ör. Üretim, Kalite, Bakım" onChange={e => set({ birim: e.target.value })} /></Field>
+          <Field label="Talep eden birim"><input list="sat-birim" value={f.birim} placeholder="Listeden seçin veya yazın" onChange={e => set({ birim: e.target.value })} /><datalist id="sat-birim">{BIRIMLER.map(b => <option key={b} value={b} />)}</datalist></Field>
           <Field label="Talep tarihi"><input type="date" value={f.tarih} onChange={e => set({ tarih: e.target.value })} /></Field>
         </div>
         <Field label="Talep kaynağı (QP-PUR-002 §6)"><Choice options={SAT_KAYNAK} value={f.kaynak} onChange={v => set({ kaynak: v })} /></Field>
@@ -204,10 +208,11 @@ function SatEdit({ id, dolu, onDone }: { id?: string; dolu?: Dolu; onDone: (id?:
               <Field label="Birim"><select value={l.birimi ?? ''} onChange={e => setLine(i, { birimi: e.target.value ? Number(e.target.value) : undefined })}><option value="">—</option>{BIRIM.map((b, k) => <option key={b} value={C(k)}>{b}</option>)}</select></Field>
               <Field label="İhtiyaç tarihi"><input type="date" value={l.ihtiyac} min={today()} onChange={e => setLine(i, { ihtiyac: e.target.value })} /></Field>
             </div>
+            <label className="check"><input type="checkbox" checked={l.tedVar ?? !!l.tedarikci} onChange={e => setLine(i, e.target.checked ? { tedVar: true } : { tedVar: false, tedarikci: '', tedteklif: '', tedtekliftarih: '' })} /> Önerilen tedarikçi var</label>
             <div className="grid2">
-              <Field label="Önerilen tedarikçi" hint={f.acil ? 'Acil: OTL dışı tedarikçi de listelenir' : 'Yalnız OTL\'de onaylı tedarikçiler'}><Ara value={l.tedarikci} onChange={v => setLine(i, { tedarikci: v })} secenekler={otl.map(t => ({ id: t.k3_tedarikciid, ad: `${t.k3_ad}${t.k3_onaydurumu !== C(0) ? ' (OTL dışı)' : ''}`, alt: t.k3_kod }))} /></Field>
+              {(l.tedVar ?? !!l.tedarikci) && <><Field label="Önerilen tedarikçi" hint={f.acil ? 'Acil: OTL dışı tedarikçi de listelenir' : 'Yalnız OTL\'de onaylı tedarikçiler'}><Ara value={l.tedarikci} onChange={v => setLine(i, { tedarikci: v })} secenekler={otl.map(t => ({ id: t.k3_tedarikciid, ad: `${t.k3_ad}${t.k3_onaydurumu !== C(0) ? ' (OTL dışı)' : ''}`, alt: t.k3_kod }))} /></Field>
               <Field label="Tedarikçi teklif no" hint="Tedarikçiden teklif aldıysanız yazın; onaylı talepten SA'ya otomatik gelir"><input value={l.tedteklif} maxLength={60} onChange={e => setLine(i, { tedteklif: e.target.value })} /></Field>
-              <Field label="Tedarikçi teklif tarihi"><input type="date" value={l.tedtekliftarih} onChange={e => setLine(i, { tedtekliftarih: e.target.value })} /></Field>
+              <Field label="Tedarikçi teklif tarihi"><input type="date" value={l.tedtekliftarih} onChange={e => setLine(i, { tedtekliftarih: e.target.value })} /></Field></>}
               {f.siparis && <Field label="İlgili sipariş kalemi"><select value={l.sipariskalemi} onChange={e => setLine(i, { sipariskalemi: e.target.value })}>
                 <option value="">—</option>{sipKs.map(k => <option key={k.k3_sipariskalemiid} value={k.k3_sipariskalemiid}>Satır {k.k3_k3satir} · {k.k3_musteriparcano} · {fmtNum(k.k3_miktar)} adet</option>)}</select></Field>}
             </div>
@@ -236,7 +241,7 @@ function SatEdit({ id, dolu, onDone }: { id?: string; dolu?: Dolu; onDone: (id?:
 }
 
 /** Talep onay bildirimi (Outlook bağlantısı). */
-const satBildir = (s: Rec, ks: Rec[], c: Adim[], who: string, hatirlatma = false) => notifyApprovers({ set: SET.sat, id: s.k3_satid, page: 'satinalma', belge: `Satın alma talebi ${s.k3_satno}`, chain: c, who, hatirlatma,
+const satBildir = (s: Rec, ks: Rec[], c: Adim[], who: string, hatirlatma = false) => notifyApprovers({ set: SET.sat, id: s.k3_satid, page: 'satinalma', belge: `Satın alma talebi ${s.k3_satno}`, chain: c, belgetipi: BT.sat, who, hatirlatma,
   ozet: [['Talep eden', s.k3_talepeden ?? ''], ['Kalem', String(ks.length)], ['Acil', s.k3_acil ? 'Evet' : ''], ['Gerekçe', s.k3_gerekce ?? '']] }).then(n => n.text);
 
 /** Yeni talebin ilk hali: kaynak ve eksik malzemeler doldurulur. */
@@ -262,14 +267,15 @@ async function doldur(d: Dolu | undefined, who: string, malzeme: Rec[], byId: Ma
 }
 
 /* ================================================================ approval block (SAT + SA) */
-export function ApprovalCard({ chain, hazirlayan, busy, onApprove, onReturn, onReject, onRemind, title, link }: {
-  chain: Adim[]; hazirlayan?: string; busy: boolean; onApprove: (adminGerekce?: string) => void; onRemind: () => void; onReturn: (note: string) => void; onReject?: (note: string) => void; title: string; link: () => Promise<string>;
+export function ApprovalCard({ chain, belgetipi, hazirlayan, busy, onApprove, onReturn, onReject, onRemind, title, link }: {
+  chain: Adim[]; belgetipi: number; hazirlayan?: string; busy: boolean; onApprove: (adminGerekce?: string) => void; onRemind: () => void; onReturn: (note: string) => void; onReject?: (note: string) => void; title: string; link: () => Promise<string>;
 }) {
   const u = useUser(), admin = useAdmin(u);
+  const { run } = useAction();
   const [note, setNote] = useState('');
   const cur = current(chain);
   const chk = u.name && cur ? check(chain, u, hazirlayan) : {};
-  const remind = async () => { const l = await link(); openMail(mailto(nextMails(chain), [], `Onay talebi: ${title}`, [`Merhaba,`, '', `${title} onayınızı bekliyor${cur ? ` (seviye ${cur.seviye} — ${cur.rol})` : ''}.`, '', l ? `Uygulamada aç: ${l}` : '', '', u.name].join('\n'))); };
+  const remind = () => run(async () => { const [l, to] = await Promise.all([link(), nextMails(chain, belgetipi)]); openMail(mailto(to, [], `Onay talebi: ${title}`, [`Merhaba,`, '', `${title} onayınızı bekliyor${cur ? ` (seviye ${cur.seviye} — ${cur.rol})` : ''}.`, '', l ? `Uygulamada aç: ${l}` : '', '', u.name].join('\n'))); });
   return (
     <section className="card accent">
       <h3>Onay — seviye {cur?.seviye} · {cur?.rol}</h3>
@@ -353,7 +359,7 @@ function SatDetail({ id, go }: { id: string; go: (v: View) => void }) {
         <button className="secondary" onClick={() => go({ v: 'satEdit', id })}>Düzenle</button>
         <button className="primary" disabled={busy || eksik.length > 0} onClick={() => act(async () => bild(await submitSat(s, ks, byId, u)), 'Talep onaya gönderildi')}>Onaya gönder</button>
       </div>}
-      {d === SD.onayda && <ApprovalCard chain={chain} hazirlayan={s.k3_talepeden} busy={busy} title={`Satın alma talebi ${s.k3_satno}`} link={() => appLink('satinalma', id)}
+      {d === SD.onayda && <ApprovalCard chain={chain} belgetipi={BT.sat} hazirlayan={s.k3_talepeden} busy={busy} title={`Satın alma talebi ${s.k3_satno}`} link={() => appLink('satinalma', id)}
         onRemind={() => act(() => bild(chain, true), '')}
         onApprove={g => act(async () => { const r = await approveSat(s, u, g); return r.tamam ? 'Talep onaylandı' : bild(r.chain); }, 'Onay verildi')} onReturn={n => act(() => returnSat(s, n, false, u.name), 'Talep düzeltmeye iade edildi')} onReject={n => act(() => returnSat(s, n, true, u.name), 'Talep reddedildi')} />}
       {[SD.taslak, SD.onayda, SD.onayli].includes(d) && <details className="card"><summary>Talebi iptal et</summary>
@@ -435,10 +441,10 @@ function SaDetail({ id, go }: { id: string; go: (v: View) => void }) {
   const miss = edit ? checkSaReady(sa, ks) : [];
   const act = (f: () => Promise<unknown>, msg: string) => run(async () => { const r = await f(); await load(); return [msg, typeof r === 'string' ? r : ''].filter(Boolean).join('. '); });
   const para = label(PARA, h.parabirimi ?? C(0));
-  const bild = (c: Adim[], hatirlatma = false) => notifyApprovers({ set: SET.satinalma, id, page: 'satinalma', q: 'sa', belge: `Satın alma siparişi ${sa.k3_sano}`, chain: c, who: u.name, hatirlatma,
+  const bild = (c: Adim[], hatirlatma = false) => notifyApprovers({ set: SET.satinalma, id, page: 'satinalma', q: 'sa', belge: `Satın alma siparişi ${sa.k3_sano}`, chain: c, belgetipi: BT.sa, who: u.name, hatirlatma,
     ozet: [['Tedarikçi', `${ted?.k3_kod ?? ''} ${ted?.k3_ad ?? ''}`.trim()], ['Tutar', `${fmtNum(sa.k3_toplam)} ${label(PARA, sa.k3_parabirimi)}${sa.k3_tlkarsiligi ? ` (≈ ${fmtNum(sa.k3_tlkarsiligi)} TL)` : ''}`], ['Hazırlayan', sa.k3_hazirlayan ?? u.name], ['Acil / kritik', [sa.k3_acil && 'Acil', sa.k3_kritik && 'Kritik'].filter(Boolean).join(', ')]] }).then(n => n.text);
   const send = () => act(async () => {
-    const to = splitMails(sa.k3_ilgilikisi ?? '');
+    const to = splitMails(sa.k3_ilgilikisi ?? '').filter(x => MAIL_RE.test(x)); // alanda kişi adı da olabilir
     openMail(mailto(to, [], `Satın alma siparişi ${sa.k3_sano} — K3 Kompozit`, saMailBody(sa, ks, byId, u.name)));
     await markSent(sa, u.name, to.join(', '));
   }, 'E-posta taslağı açıldı; SA "Gönderildi" olarak kaydedildi. Teyit mal kabul ekranından girilir.');
@@ -456,7 +462,7 @@ function SaDetail({ id, go }: { id: string; go: (v: View) => void }) {
       </div>
 
       <section className="card">
-        <h2>Sipariş bilgisi (FR-PUR-002-01)</h2>
+        <h2>Satın alma siparişi (FR-PUR-002-01)</h2>
         {edit ? <>
           <Field label="Para birimi"><Choice options={PARA} value={h.parabirimi} onChange={v => setH({ ...h, parabirimi: v })} /></Field>
           <div className="grid3">
@@ -476,7 +482,7 @@ function SaDetail({ id, go }: { id: string; go: (v: View) => void }) {
               <td><b>{k.k3_satir} · {mz?.k3_kod}</b><div className="muted small">{mz?.k3_ad}</div></td>
               <td data-alan="Miktar">{edit ? <input inputMode="decimal" style={{ maxWidth: 90 }} value={l.miktar} onChange={e => setLine(i, { miktar: e.target.value })} /> : fmtNum(k.k3_miktar, 3)} <span className="muted small">{label(BIRIM, mz?.k3_birim)}</span>{!edit && (k.k3_teslimalinan ?? 0) > 0 && <div className="muted small">{fmtNum(k.k3_teslimalinan, 3)} teslim alındı</div>}{(k.k3_kapananmiktar ?? 0) > 0 && <div className="muted small">{fmtNum(k.k3_kapananmiktar, 3)} kapatıldı: {k.k3_kapamanedeni}</div>}</td>
               <td data-alan="Birim fiyat">{edit ? <input inputMode="decimal" style={{ maxWidth: 110 }} value={l.birimfiyat} onChange={e => setLine(i, { birimfiyat: e.target.value })} /> : fmtNum(k.k3_birimfiyat)}</td>
-              <td data-alan="Termin">{edit ? <input type="date" value={l.termin} onChange={e => setLine(i, { termin: e.target.value })} /> : fmtDate(k.k3_termin)}</td>
+              <td data-alan="Termin">{edit ? <input type="date" min={today()} value={l.termin} onChange={e => setLine(i, { termin: e.target.value })} /> : fmtDate(k.k3_termin)}{k._ihtiyac && ((edit ? l.termin : k.k3_termin) ?? '') > k._ihtiyac && <div className="warn small">İhtiyaç {fmtDate(k._ihtiyac)}: geç kalıyor</div>}</td>
               <td data-alan="Şartname">{edit ? <input value={l.sartname} onChange={e => setLine(i, { sartname: e.target.value })} /> : k.k3_sartname}</td>
               <td className="num">{fmtNum(edit ? num(l.miktar) * num(l.birimfiyat) : (k.k3_miktar ?? 0) * (k.k3_birimfiyat ?? 0))}</td>
             </tr>); })}
@@ -498,7 +504,8 @@ function SaDetail({ id, go }: { id: string; go: (v: View) => void }) {
         <button className="primary" disabled={busy || dirty} onClick={() => act(async () => bild(await submitSa(sa, ks, ted, u)), 'SA onaya gönderildi')}>Onaya gönder</button>
       </div>}
       {chain.length > 0 && d !== PD.onayda && <section className="card"><h3>Onay zinciri (QP-PUR-002 §8)</h3><ChainTable chain={chain} /></section>}
-      {d === PD.onayda && <ApprovalCard chain={chain} hazirlayan={sa.k3_hazirlayan} busy={busy} title={`Satın alma siparişi ${sa.k3_sano} (${fmtNum(sa.k3_toplam)} ${label(PARA, sa.k3_parabirimi)})`} link={() => appLink('satinalma', id).then(l => l && `${l}&q=sa`)}
+      {d === PD.onayda && gecTerminler(ks).length > 0 && <p className="warn small">Termin ihtiyaç tarihinden geç: {gecTerminler(ks).join('; ')}.</p>}
+      {d === PD.onayda && <ApprovalCard chain={chain} belgetipi={BT.sa} hazirlayan={sa.k3_hazirlayan} busy={busy} title={`Satın alma siparişi ${sa.k3_sano} (${fmtNum(sa.k3_toplam)} ${label(PARA, sa.k3_parabirimi)})`} link={() => appLink('satinalma', id).then(l => l && `${l}&q=sa`)}
         onRemind={() => act(() => bild(chain, true), '')}
         onApprove={g => act(async () => { const r = await approveSa(sa, u, g); return r.tamam ? 'Onay zinciri tamamlandı' : bild(r.chain); }, 'Onay verildi')} onReturn={n => act(() => returnSa(sa, n, u.name), 'SA düzeltmeye iade edildi')} />}
       {d === PD.onayli && <section className="card accent">

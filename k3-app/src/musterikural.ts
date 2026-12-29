@@ -35,16 +35,16 @@ export async function usage(musteriId: string) {
 export type MusteriForm = {
   kod: string; ad: string; kisaad: string; vergidairesi: string; vergino: string; ulke: string; sektor?: number;
   eposta: string; telefon: string; adres: string; faturaadresi: string;
-  parabirimi?: number; odemesarti: string; incoterms?: number; parcaliteslim: boolean; notlar: string;
+  parabirimi?: number; odemesarti: string; parcaliteslim: boolean; notlar: string;
 };
 export const emptyForm = (kod = ''): MusteriForm => ({
   kod, ad: '', kisaad: '', vergidairesi: '', vergino: '', ulke: 'Türkiye', sektor: undefined, eposta: '', telefon: '', adres: '', faturaadresi: '',
-  parabirimi: undefined, odemesarti: '', incoterms: undefined, parcaliteslim: false, notlar: '',
+  parabirimi: undefined, odemesarti: '', parcaliteslim: false, notlar: '',
 });
 export const toForm = (m: Rec): MusteriForm => ({
   kod: m.k3_kod ?? '', ad: m.k3_ad ?? '', kisaad: m.k3_kisaad ?? '', vergidairesi: m.k3_vergidairesi ?? '', vergino: m.k3_vergino ?? '', ulke: m.k3_ulke ?? '',
   sektor: m.k3_sektor ?? undefined, eposta: m.k3_eposta ?? '', telefon: m.k3_telefon ?? '', adres: m.k3_adres ?? '', faturaadresi: m.k3_faturaadresi ?? '',
-  parabirimi: m.k3_parabirimi ?? undefined, odemesarti: m.k3_odemesarti ?? '', incoterms: m.k3_incoterms ?? undefined, parcaliteslim: !!m.k3_parcaliteslim, notlar: m.k3_notlar ?? '',
+  parabirimi: m.k3_parabirimi ?? undefined, odemesarti: m.k3_odemesarti ?? '', parcaliteslim: !!m.k3_parcaliteslim, notlar: m.k3_notlar ?? '',
 });
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -61,7 +61,7 @@ const body = (v: MusteriForm) => ({
   k3_ad: v.ad.trim(), k3_kisaad: v.kisaad.trim() || null, k3_vergidairesi: v.vergidairesi.trim() || null, k3_vergino: v.vergino.trim() || null,
   k3_ulke: v.ulke.trim() || null, k3_sektor: v.sektor ?? null, k3_eposta: v.eposta.trim() || null, k3_telefon: v.telefon.trim() || null,
   k3_adres: v.adres.trim() || null, k3_faturaadresi: v.faturaadresi.trim() || null, k3_parabirimi: v.parabirimi ?? null,
-  k3_odemesarti: v.odemesarti.trim() || null, k3_incoterms: v.incoterms ?? null, k3_parcaliteslim: v.parcaliteslim, k3_notlar: v.notlar.trim() || null,
+  k3_odemesarti: v.odemesarti.trim() || null, k3_parcaliteslim: v.parcaliteslim, k3_notlar: v.notlar.trim() || null,
 });
 
 /** Yeni müşteri doğrudan aktif açılır. Kod çakışırsa (aynı anda başka kayıt) hata verir; kullanıcı yeni öneriyi alır. */

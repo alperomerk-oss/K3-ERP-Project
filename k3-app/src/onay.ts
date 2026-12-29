@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { getContext } from '@microsoft/power-apps/app';
 import { C, list, ONAY_KOSUL, SET, type Rec } from './data';
-import { adimlariKur, adminGec, akisOku, approveStep, current, isMe, type Adim, type Kosul, type Kullanici, type OnaySonuc, type Seviye } from './zincir';
+import { adimlariKur, adminGec, akisOku, approveStep, guncelAdaylar, isMe, type Adim, type Kosul, type Kullanici, type OnaySonuc, type Seviye } from './zincir';
 export { approveStep, check, current, done, type Adim, type Kullanici } from './zincir';
 
 export const BT = { teklif: C(0), sat: C(1), sa: C(2), musteri: C(3), isemri: C(4), bom: C(5), admin: C(6) };
@@ -91,8 +91,8 @@ export async function onayla(chain: Adim[], u: Kullanici, hazirlayan?: string, g
   await adminMi(u, gerekce);
   return adminGec(chain, u, gerekce);
 }
-/** Sıradaki adımın e-posta adresleri (bildirim için). */
-export const nextMails = (chain: Adim[]) => (current(chain)?.adaylar ?? []).map(a => a.eposta).filter(e => MAIL_RE.test(e));
+/** Sıradaki onaylayanların e-postaları: gönderim anında onay matrisinden okunur, belgedeki kopyadan değil. */
+export const nextMails = async (chain: Adim[], belgetipi: number): Promise<string[]> => [...new Set(guncelAdaylar(chain, await loadRules(belgetipi)).map(a => a.eposta).filter(e => MAIL_RE.test(e)))];
 export const chainText = (chain: Adim[]) => chain.map(a => `S${a.seviye} ${a.rol}: ${a.onaylayan ? `${a.onaylayan} ✓` : 'bekliyor'}`).join(' · ');
 
 // ---------------------------------------------------------------- geçmiş satırı

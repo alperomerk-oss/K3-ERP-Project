@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adimlariKur as kur, adminGec, akisMi, akisOku, approveStep, check, current, HERZAMAN, TUTAR, type Kosul, type MatrisSatiri, type Seviye } from '../src/zincir.ts';
+import { adimlariKur as kur, adminGec, akisMi, akisOku, approveStep, check, current, guncelAdaylar, HERZAMAN, TUTAR, type Kosul, type MatrisSatiri, type Seviye } from '../src/zincir.ts';
 
 const A = { ad: 'Test A', eposta: 'a@ornek.test' }, B = { ad: 'Test B', eposta: 'b@ornek.test' }, Z = { ad: 'Test Z', eposta: '' };
 const KRITIK = HERZAMAN + 3;
@@ -43,4 +43,12 @@ test('admin bekleyen adımları gerekçeyle geçer, verilmiş onaya dokunmaz', (
   const r = adminGec(c, { name: 'Test Admin', upn: '' }, 'deneme');
   assert.equal(r.tamam, true); assert.deepEqual(r.chain.map(a => a.onaylayan), ['Test A', 'Test Admin', 'Test Admin']);
   assert.match(r.yazi, /ADMİN.*Test B.*Test Z.*deneme/); assert.equal(r.chain[0].uyari, undefined);
+});
+
+test('bildirim adresi matrisin güncel halinden gelir, belgedeki eski kopyadan değil', () => {
+  const c = adimlariKur([s([A, Z])]);
+  const yeni = { ...A, eposta: 'yeni@ornek.test' }, baska = { ...A, eposta: 'baska@ornek.test' };
+  assert.deepEqual(guncelAdaylar(c, [s([baska], undefined, 'Diğer'), s([yeni])]).map(x => x.eposta), ['yeni@ornek.test', '']);
+  // matristen çıkarılan kişi: onay yetkisi zincirde olduğu için belgedeki adres kalır, yerine gelen eklenmez
+  assert.deepEqual(guncelAdaylar(c, [s([B])]), [A, Z]);
 });

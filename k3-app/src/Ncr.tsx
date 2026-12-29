@@ -43,7 +43,7 @@ function NcrList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: () =>
   const avg = closed.length ? Math.round(closed.reduce((a, r) => a + days(r.k3_tespit ?? r.createdon, r.k3_kapanis), 0) / closed.length) : null;
   const follow: FollowRow[] = [];
   for (const r of acik) {
-    const base = { title: r.k3_ncrno, sub: `${label(NCR_KAYNAK, r.k3_kaynak)} · ${fmtDate(r.k3_tespit?.slice(0, 10))}`, mid: konu(r), midSub: String(r.k3_bulgu ?? '').slice(0, 90), right: `${days(r.k3_tespit ?? r.createdon)} gün`, onClick: () => onOpen(r.k3_ncrid) };
+    const base = { tarih: r.k3_tespit, title: r.k3_ncrno, sub: `${label(NCR_KAYNAK, r.k3_kaynak)} · ${fmtDate(r.k3_tespit?.slice(0, 10))}`, mid: konu(r), midSub: String(r.k3_bulgu ?? '').slice(0, 90), right: `${days(r.k3_tespit ?? r.createdon)} gün`, onClick: () => onOpen(r.k3_ncrid) };
     const late = r.k3_durum <= C(1) && Date.now() - Date.parse(r.k3_tespit ?? r.createdon) > mrbHours(r) * 36e5;
     if (r.k3_durum === C(0)) follow.push({ ...base, key: r.k3_ncrid, badge: { text: late ? 'MRB süresi aşıldı' : 'Karantina / acil önlem', tone: 'red' } });
     else if (r.k3_durum === C(1)) follow.push({ ...base, key: r.k3_ncrid, badge: { text: late ? `MRB süresi aşıldı (${mrbHours(r)} sa)` : 'MRB kararı bekliyor', tone: 'red' } });

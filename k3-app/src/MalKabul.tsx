@@ -13,8 +13,11 @@ import { DocPrint, Fr007Print } from './IqcPrint';
 import {
   attachDoc, DOC_ACCEPT, DOC_MAX_MB, docAd, fileError, BELGE_ROWS, coldOk, decideDoc, docErrors, docNcr, docsOf, FORMS, frozen, GBD, GHS, lineBlockers, lineErrors, loadReceipt, lotOf, num, overall, parseJson,
   receiptErrors, requiredDocs, sameKeyLots, saveDoc, saveReceipt, signReceipt, suggest, TEST_SUGGEST, trackKey, type Ans3, type BelgeKontrol, type DocData, type FDef, type Line, type Receipt, type TestRow,
-  sonMusteriNo,
+  belgeOf, satirBelge, sonMusteriNo,
 } from './iqc';
+import { rafOmru } from './uretimkural';
+import { listByIds } from './malzemekural';
+import { parseFlow } from './satinalmakural';
 
 let seq = 0;
 
@@ -62,7 +65,7 @@ function PickPo({ onPick, onOpen }: { onPick: (sa: Rec) => void; onOpen: (id: st
   const follow: FollowRow[] = [];
   for (const r of open) {
     const i = info.get(r.k3_satinalmaid)!;
-    const base = { title: r.k3_sano, sub: fmtDate(r.k3_tarih), mid: ted(r), midSub: i.mz, right: i.termin ? fmtDate(i.termin) : '', onClick: () => onPick(r) };
+    const base = { tarih: i.termin, title: r.k3_sano, sub: fmtDate(r.k3_tarih), mid: ted(r), midSub: i.mz, right: i.termin ? fmtDate(i.termin) : '', onClick: () => onPick(r) };
     if (r.k3_eslesme === C(2)) follow.push({ ...base, key: r.k3_satinalmaid + 'u', badge: { text: 'PO eşleşmesi uyumsuz', tone: 'red' } });
     else if (r.k3_eslesme !== C(1)) follow.push({ ...base, key: r.k3_satinalmaid + 'e', badge: { text: 'Tedarikçi teyidi eksik', tone: 'amber' } });
     if (i.termin) {
@@ -133,6 +136,21 @@ const lotTone = (v?: number): Tone => (v === C(1) ? 'green' : v === C(2) ? 'red'
 const docTone = (v?: number): Tone => (v === GBD.dogru ? 'green' : v === GBD.uygunsuz ? 'red' : 'amber');
 const kv = (k: string, val: React.ReactNode) => (val ? <div><dt>{k}</dt><dd>{val}</dd></div> : null);
 
+const sade = (s?: string) => (s ?? '').toLocaleUpperCase('tr').replace(/\s+/g, '');
+/** Etikette yazan ile malzeme kartı karşılaştırması. Kartı kopyalamak kişinin bilinçli seçimidir. */
+function EtiketKarsilastir({ r, mz, onAyni }: { r: Line; mz: Rec; onAyni: (p: Partial<Line>) => void }) {
+  const no: string = mz.k3_ureticiurunkodu || mz.k3_kod || '', ad: string = mz.k3_ad || '';
+  const fark = [r.etMalzno.trim() && sade(r.etMalzno) !== sade(no) && 'malzeme no', r.etMalzad.trim() && sade(r.etMalzad) !== sade(ad) && 'malzeme adı'].filter(Boolean);
+  return <div className="small">Malzeme kartı: <b>{no}</b> · {ad} {(!r.etMalzno.trim() || !r.etMalzad.trim()) && <button type="button" className="link" onClick={() => onAyni({ etMalzno: no, etMalzad: ad })}>Etikette de aynısı yazıyor</button>}
+    {fark.length > 0 && <div className="warn">Etiketteki {fark.join(' ve ')} karttakinden farklı. Doğru malzeme mi, kontrol edin.</div>}</div>;
+}
+/** Siparişteki asgari kalan raf ömrü şartının sonucu. */
+function RafDurumu({ r }: { r: Line }) {
+  if (!r.sart?.rafomru) return null;
+  const s = rafOmru(r.sart.rafomru, r.skt, r.uretim, today());
+  return <div className="small"><span className="muted">Raf ömrü şartı: {r.sart.rafomru}.</span> {s.hata ? <span className="neg">Karşılanmıyor: {s.hata}.</span> : s.okunamadi ? <span className="warn">Şart otomatik denetlenemiyor; siz değerlendirin.</span> : r.skt && !s.uretimGerek ? <span className="ok">Karşılanıyor.</span> : null}</div>;
+}
+
 /* ================================================================== FR-QMS-007 formu */
 function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: (id: string) => void }) {
   const me = useMe();
@@ -149,20 +167,20 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
   const [genel, setGenel] = useState('');
   const [tbilgi, setTbilgi] = useState(false);
   const [tried, setTried] = useState(false);
+  const [hata, setHata] = useState('');
   const [now] = useState(() => new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' }));
   useEffect(() => {
-    list(SET.satinalmakalemi, { filter: `_k3_satinalma_value eq ${sa.k3_satinalmaid}`, orderBy: ['k3_satir asc'] }).then(ks =>
+    list(SET.satinalmakalemi, { filter: `_k3_satinalma_value eq ${sa.k3_satinalmaid}`, orderBy: ['k3_satir asc'] }).then(async ks => {
+      const sat = await listByIds(SET.satkalemi, 'k3_satkalemiid', ks.map(k => ref(k, 'k3_satkalemi') ?? ''), { select: ['k3_satkalemiid', 'k3_flowdown'] });
       setRows(ks.filter(k => saKalan(k) > 0).map(k => {
         const kalan = sayiYaz(saKalan(k));
-        return { key: ++seq, sak: k, include: true, ureticilotu: '', seri: '', etMusno: '', etMalzno: '', etMalzad: '', miktar: kalan, irsaliyemiktar: kalan, skt: '', sicaklik: '', aciklama: '', kimyasal: false };
-      })));
+        const talep = sat.find(x => x.k3_satkalemiid === ref(k, 'k3_satkalemi'));
+        return { key: ++seq, sak: k, include: true, uretim: '', sart: talep && parseFlow(talep.k3_flowdown), ureticilotu: '', seri: '', etMusno: '', etMalzno: '', etMalzad: '', miktar: kalan, irsaliyemiktar: kalan, skt: '', sicaklik: '', aciklama: '', kimyasal: false };
+      }));
+    }).catch(e => setHata((e as Error).message));
   }, [sa]);
 
-  // supplier label: material no / name start from the material master (editable, must match the package label)
-  useEffect(() => {
-    if (!byId.size) return;
-    setRows(rs => rs?.map(r => { const mz = byId.get(ref(r.sak, 'k3_malzeme') ?? ''); return r.etMalzno || r.etMalzad || !mz ? r : { ...r, etMalzno: mz.k3_ureticiurunkodu || mz.k3_kod || '', etMalzad: mz.k3_ad || '' }; }) ?? rs);
-  }, [byId, rows?.length]);
+  // Etiketteki malzeme no ve adı karttan kendiliğinden dolmaz: kişi etiketi okuyup yazar, kartla farkı ekran gösterir.
   // tedarikçinin K3'e verdiği müşteri no: aynı tedarikçiden son teslim alınan etiketten gelir
   const [sonMusNo, setSonMusNo] = useState('');
   useEffect(() => { const t = ref(sa, 'k3_tedarikci'); if (t) sonMusteriNo(t).then(setSonMusNo).catch(() => undefined); }, [sa]);
@@ -187,13 +205,13 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
   });
   const setRow = (key: number, p: Partial<Line>) => setRows(rs => rs!.map(r => {
     if (r.key !== key) return r;
-    const n = { ...r, ...p };
+    const n = { ...r, ...p }; n.belge = belgeOf(n);
     // follow the three checks with the suggested decision until the user picks one that differs
-    if (('belge' in p || 'fiziksel' in p || 'teknik' in p) && (r.karar == null || r.karar === suggest(r))) n.karar = suggest(n);
+    if (('belgeler' in p || 'kimyasal' in p || 'fiziksel' in p || 'teknik' in p) && (r.karar == null || r.karar === suggest(r))) n.karar = suggest(n);
     return n;
   }));
-  const splitRow = (r: Line) => setRows(rs => { const i = rs!.indexOf(r); const n = [...rs!]; n.splice(i + 1, 0, { ...r, key: ++seq, ureticilotu: '', seri: '', miktar: '', irsaliyemiktar: '', skt: '', sicaklik: '', aciklama: '', belge: undefined, fiziksel: undefined, teknik: undefined, karar: undefined }); return n; });
-  const pickTip = (v: number) => { setTip(v); setRows(rs => rs?.map(r => ({ ...r, kimyasal: v === C(1) ? true : r.kimyasal })) ?? rs); };
+  const splitRow = (r: Line) => setRows(rs => { const i = rs!.indexOf(r); const n = [...rs!]; n.splice(i + 1, 0, { ...r, key: ++seq, ureticilotu: '', seri: '', miktar: '', irsaliyemiktar: '', skt: '', uretim: '', sicaklik: '', aciklama: '', files: undefined, belgeler: undefined, belge: undefined, fiziksel: undefined, teknik: undefined, karar: undefined }); return n; });
+  const pickTip = (v: number) => { setTip(v); setRows(rs => rs?.map(r => { const n = { ...r, kimyasal: v === C(1) ? true : r.kimyasal }; return { ...n, belge: belgeOf(n) }; }) ?? rs); };
   const active = (rows ?? []).filter(r => r.include);
   const genelKarar = overall(active.filter(r => r.karar), false);
   const anyNotOk = active.some(r => r.karar === C(2) || r.karar === C(3));
@@ -210,11 +228,11 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
     const ret = active.filter(r => r.karar === C(3)).length;
     return `Mal kabul kaydedildi${ret ? `; ${ret} ret için NCR açıldı` : ''}. Belgeleri (CoC / SDS / CoA) doldurun.`;
   });
-  const bErrs = tried ? receiptErrors({ sa, lines: rows ?? [], irsaliye, tip, teyitsiz, bk, genel, tedarikcibilgi: tbilgi, byId }).filter(e => e.startsWith('Belge kontrolü') || e.startsWith('Kimyasal') || e.startsWith('Raf')) : [];
+  const bErrs = tried ? receiptErrors({ sa, lines: rows ?? [], irsaliye, tip, teyitsiz, bk, genel, tedarikcibilgi: tbilgi, byId }).filter(e => e.startsWith('Belge kontrolü') || e.startsWith('Raf')) : [];
 
   return (
     <div className="page">
-      <div className="page-head"><button className="back" onClick={onBack}>‹ Geri</button><div><h1>{sa.k3_sano}</h1><p className="muted small">FR-QMS-007 · Girdi muayene ve kabul formu</p></div></div>
+      <div className="page-head"><button className="back" onClick={onBack}>‹ Geri</button><div><h1>{sa.k3_sano}</h1><p className="muted small">Girdi muayene ve kabul formu</p></div></div>
 
       <div className={`card ${matched ? 'ok' : eslesme === C(2) ? 'err' : 'warn'}`}>
         <h3>PO eşleşme kontrolü <Badge text={label(ESLESME, eslesme)} tone={matched ? 'green' : eslesme === C(2) ? 'red' : 'amber'} /></h3>
@@ -237,7 +255,8 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
       </section>
 
       <h2>B · Girdi muayene tablosu</h2>
-      {!rows && <Yukleniyor satir />}
+      {hata && <div className="card err">Kalemler okunamadı: {hata}</div>}
+      {!rows && !hata && <Yukleniyor satir />}
       {rows && !rows.length && <div className="card">Bu siparişte teslim bekleyen kalem yok.</div>}
       {rows?.map((r, idx) => {
         const mz = byId.get(ref(r.sak, 'k3_malzeme') ?? '');
@@ -263,15 +282,19 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
                 <div className="grid2">
                   <Field label="Lot no *"><input value={r.ureticilotu} onChange={e => setRow(r.key, { ureticilotu: e.target.value })} placeholder="Etiketteki lot / batch" /></Field>
                   <Field label={`SKT${mz?.k3_rafomruzorunlu ? ' *' : ''}`} hint={r.skt && r.skt < today() ? 'Tarihi geçmiş: lot "Tarihi geçmiş" olarak açılır' : undefined}><input type="date" value={r.skt} onChange={e => setRow(r.key, { skt: e.target.value })} /></Field>
+                  {(r.uretim || rafOmru(r.sart?.rafomru, r.skt || '9999-12-31', '', today()).uretimGerek || mz?.k3_rafomruzorunlu) && <Field label="Üretim tarihi" hint={rafOmru(r.sart?.rafomru, r.skt || '9999-12-31', '', today()).uretimGerek ? 'Raf ömrü şartı yüzde olduğu için tam kabulde zorunlu' : undefined}><input type="date" max={today()} value={r.uretim} onChange={e => setRow(r.key, { uretim: e.target.value })} /></Field>}
                   <Field label="Müşteri no" hint={sonMusNo ? 'Bu tedarikçinin son etiketinden geldi; etiketle karşılaştırın' : 'Etikette K3 için yazan müşteri no; yoksa boş. Sonraki teslimatta otomatik gelir'}><input value={r.etMusno} onChange={e => setRow(r.key, { etMusno: e.target.value })} /></Field>
-                  <Field label="Malzeme no *"><input value={r.etMalzno} onChange={e => setRow(r.key, { etMalzno: e.target.value })} /></Field>
-                  <Field label="Malzeme adı *"><input value={r.etMalzad} onChange={e => setRow(r.key, { etMalzad: e.target.value })} /></Field>
+                  <Field label="Malzeme no *" hint="Etiketten okuyup yazın"><input value={r.etMalzno} onChange={e => setRow(r.key, { etMalzno: e.target.value })} /></Field>
+                  <Field label="Malzeme adı *" hint="Etiketten okuyup yazın"><input value={r.etMalzad} onChange={e => setRow(r.key, { etMalzad: e.target.value })} /></Field>
                 </div>
+                {mz && <EtiketKarsilastir r={r} mz={mz} onAyni={p => setRow(r.key, p)} />}
+                <RafDurumu r={r} />
                 {r.ureticilotu.trim() && (() => { const k = trackKey({ malzno: r.etMalzno, lot: r.ureticilotu, skt: r.skt, musno: r.etMusno }).key; const dup = dups.get(k);
                   return <div className="small">Takip anahtarı <b className="mono">{k}</b>{dup ? <> · <span className="warn">Bu etiket daha önce {dup} olarak alındı; aynı lotun ikinci teslimatı mı kontrol edin.</span></> : <span className="muted"> · iç etikete ve lot kaydına yazılır</span>}</div>; })()}
               </fieldset>
               <label className="check"><input type="checkbox" checked={r.kimyasal} onChange={e => setRow(r.key, { kimyasal: e.target.checked })} /> Kimyasal / reçine: SDS ve CoA zorunlu</label>
-              <Field label="Belge uygunluğu (CoC / CoA / SDS)"><YesNo value={r.belge} onChange={v => setRow(r.key, { belge: v })} no="Eksik" /></Field>
+              {(r.sart?.coa || r.sart?.sds) && !r.kimyasal && <p className="muted small">Satın alma şartında istenen belge: {[r.sart.coa && 'CoA', r.sart.sds && 'SDS'].filter(Boolean).join(', ')}</p>}
+              <div className="grid3">{requiredDocs(r.kimyasal, r.sart).map(t => <Field key={t} label={`${docAd(t)} belgesi`}><YesNo value={r.belgeler?.[t]} onChange={v => setRow(r.key, { belgeler: { ...r.belgeler, [t]: v } })} yes="Var" no="Eksik" /></Field>)}</div>
               <Field label="Fiziksel durum (ambalaj / hasar)"><YesNo value={r.fiziksel} onChange={v => setRow(r.key, { fiziksel: v })} no="Hasarlı" /></Field>
               <Field label="Teknik uygunluk (şartname)"><YesNo value={r.teknik} onChange={v => setRow(r.key, { teknik: v })} no="Değil" /></Field>
               <Field label="Kabul türü *"><Choice options={KALEM_KARAR} only={KABUL_ONLY} value={r.karar} onChange={v => setRow(r.key, { karar: v })} /></Field>
@@ -279,7 +302,7 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
               {r.karar && r.karar !== C(3) && <fieldset className="vlabel">
                 <legend>Tedarikçi belgeleri {r.karar === C(1) ? '(tam kabulde zorunlu)' : '(gelmediyse sonra IQC sayfasından yüklenir)'}</legend>
                 <p className="muted small">Belgeyi tedarikçi düzenler; burada taranmış hali (PDF / JPG, en fazla {DOC_MAX_MB} MB) yüklenir. Kontrol alanları kayıttan sonra doldurulup doğrulanır.</p>
-                {requiredDocs(r.kimyasal).map(t => { const f = r.files?.[t]; const fe = f && fileError(f);
+                {requiredDocs(r.kimyasal, r.sart).map(t => { const f = r.files?.[t]; const fe = f && fileError(f);
                   return <div key={t} className="file-row">
                     <b>{docAd(t)}</b>
                     {f ? <span className={fe ? 'neg small' : 'small'}>{f.name} · {Math.ceil(f.size / 1024)} KB</span> : <span className="muted small">yüklenmedi</span>}
@@ -290,7 +313,7 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
               {errs.map(e => <div key={e} className="neg small">✗ {e.replace(/^[^:]*: /, '')}</div>)}
               <div className="line-foot">
                 {r.karar === C(3) ? <Badge text="Ret: lot karantinaya, NCR (FR-QMS-002-F01) açılır" tone="red" />
-                  : r.karar ? <Badge text={`Doldurulacak: ${requiredDocs(r.kimyasal).map(t => GB_KISA[t - C(0)]).join(', ')}${r.karar === C(2) ? ' + KK onayı' : ''}`} tone={r.karar === C(1) ? 'green' : 'amber'} /> : null}
+                  : r.karar ? <Badge text={`Doldurulacak: ${requiredDocs(r.kimyasal, r.sart).map(t => GB_KISA[t - C(0)]).join(', ')}${r.karar === C(2) ? ' + KK onayı' : ''}`} tone={r.karar === C(1) ? 'green' : 'amber'} /> : null}
                 <button className="link" onClick={() => splitRow(r)}>+ Aynı malzemeden başka üretici lotu</button>
               </div>
             </>}
@@ -318,7 +341,7 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
       <section className="card">
         <h2>D · Kabul kararı</h2>
         <p>{active.some(r => r.karar) ? <Badge text={teyitsiz ? 'Beklemede — teyit yok, karantina' : label(KARAR, genelKarar)} tone={teyitsiz ? 'grey' : kararTone(genelKarar)} /> : <span className="muted small">Kalemlerin kabul türü seçilince hesaplanır.</span>}</p>
-        <Field label="Genel açıklama / fotoğraf referansı"><textarea rows={2} value={genel} onChange={e => setGenel(e.target.value)} /></Field>
+        <Field label="Not (isteğe bağlı)" hint="Teslimatın genelini ilgilendiren açıklama veya çekilen fotoğrafın dosya adı"><textarea rows={2} value={genel} onChange={e => setGenel(e.target.value)} /></Field>
         {anyNotOk && <label className="check"><input type="checkbox" checked={tbilgi} onChange={e => setTbilgi(e.target.checked)} /> Tedarikçi bilgilendirildi (şartlı kabul / ret)</label>}
         {tried && anyNotOk && !tbilgi && genelKarar === C(2) && <div className="neg small">✗ Tedarikçinin bilgilendirildiğini işaretleyin</div>}
       </section>
@@ -332,6 +355,7 @@ function Receive({ sa, onBack, onDone }: { sa: Rec; onBack: () => void; onDone: 
         <div><small>{active.length} lot</small><b>{active.filter(r => r.karar === C(1)).length} kabul · {active.filter(r => r.karar === C(2)).length} şartlı · {active.filter(r => r.karar === C(3)).length} ret</b></div>
         <button className="primary" disabled={busy || !rows?.length} onClick={save}>{busy ? 'Kaydediliyor…' : 'Formu kaydet'}</button>
       </div>
+      <p className="muted small" style={{ textAlign: 'right' }}>FR-QMS-007 r01</p>
     </div>
   );
 }
@@ -381,7 +405,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
       </div>
       <div className="card">
         <div className="row-main"><h1 style={{ margin: 0 }}>{mk.k3_iqcno}</h1><Badge text={label(KARAR, mk.k3_karar)} tone={kararTone(mk.k3_karar)} /></div>
-        <div className="row-sub"><span>FR-QMS-007 girdi muayene ve kabul</span><span>{byId.get(ref(mk, 'k3_tedarikci') ?? '')?.k3_ad}</span><span>{d.sa?.k3_sano}</span><span>İrsaliye {mk.k3_irsaliyeno}</span><span>{label(TESLIM_TIPI, mk.k3_teslimtipi)}</span><span>{fmtDateTime(mk.k3_kabulzamani)}</span></div>
+        <div className="row-sub"><span>Girdi muayene ve kabul</span><span>{byId.get(ref(mk, 'k3_tedarikci') ?? '')?.k3_ad}</span><span>{d.sa?.k3_sano}</span><span>İrsaliye {mk.k3_irsaliyeno}</span><span>{label(TESLIM_TIPI, mk.k3_teslimtipi)}</span><span>{fmtDateTime(mk.k3_kabulzamani)}</span></div>
       </div>
 
       <section className={`card ${todo.length ? 'accent' : 'ok'}`}>
@@ -400,7 +424,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
               <td>{i + 1}</td>
               <td><b>{mz?.k3_ad}</b><div className="muted small">{l.k3_etiketmalzemeno ? `${l.k3_etiketmalzemeno} · ` : ''}{l.k3_etiketmusterino ? `müşteri no ${l.k3_etiketmusterino} · ` : ''}Lot {l.k3_ureticilotu}{l.k3_seri ? ` · seri ${l.k3_seri}` : ''}{l.k3_skt ? ` · SKT ${fmtDate(l.k3_skt)}` : ''}{l.k3_sicaklik != null ? ` · ${fmtNum(l.k3_sicaklik, 1)} °C` : ''}{l.k3_kimyasal ? ' · kimyasal' : ''}</div>{l.k3_aciklama && <div className="small">{l.k3_aciklama}</div>}</td>
               <td>{fmtNum(l.k3_miktar, 3)} {birim}<div className="muted small">irsaliye {fmtNum(l.k3_irsaliyemiktar, 3)}</div></td>
-              <td>{ck(!!l.k3_belgeuygun, 'Belge|Belge eksik')}{ck(!!l.k3_fizikseluygun, 'Fiziksel|Hasarlı')}{ck(!!l.k3_teknikuygun, 'Teknik|Teknik değil')}</td>
+              <td>{[C(0), C(1), C(2)].some(t => bk[satirBelge(l.k3_satir, t)]) ? [C(0), C(1), C(2)].filter(t => bk[satirBelge(l.k3_satir, t)]).map(t => <div key={t}>{ck(bk[satirBelge(l.k3_satir, t)].m === 'E', `${docAd(t)}|${docAd(t)} eksik`)}</div>) : ck(!!l.k3_belgeuygun, 'Belge|Belge eksik')}{ck(!!l.k3_fizikseluygun, 'Fiziksel|Hasarlı')}{ck(!!l.k3_teknikuygun, 'Teknik|Teknik değil')}</td>
               <td><Badge text={label(KALEM_KARAR, l.k3_karar)} tone={kararTone(l.k3_karar)} /></td>
               <td>{lot ? <><b>{lot.k3_hmlotno}</b>{lot.k3_takipkey && <div className="muted small mono">{lot.k3_takipkey}</div>}<div><Badge text={label(KALITE, lot.k3_kalitedurumu)} tone={lotTone(lot.k3_kalitedurumu)} /></div></> : '—'}</td>
               <td><div className="chips">{docsOf(d, l.k3_malkabulkalemiid).map(x => <button key={x.k3_girisbelgeid} onClick={() => setDoc(x.k3_girisbelgeid)} title={label(GB_DURUM, x.k3_durum)}>
@@ -439,7 +463,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
 
       <section className="card">
         <h2>D · Kabul kararı</h2>
-        <dl className="kvgrid">{kv('Karar', label(KARAR, mk.k3_karar))}{kv('Tedarikçi bilgilendirildi', mk.k3_tedarikcibilgi ? 'Evet' : mk.k3_karar === C(1) ? '' : 'Hayır')}{kv('Genel açıklama / fotoğraf referansı', mk.k3_aciklama)}</dl>
+        <dl className="kvgrid">{kv('Karar', label(KARAR, mk.k3_karar))}{kv('Tedarikçi bilgilendirildi', mk.k3_tedarikcibilgi ? 'Evet' : mk.k3_karar === C(1) ? '' : 'Hayır')}{kv('Not', mk.k3_aciklama)}</dl>
       </section>
 
       <section className="card">
@@ -454,6 +478,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
       </section>
 
       {mk.k3_gecmis && <section className="card"><h2>Geçmiş</h2><div className="small pre">{mk.k3_gecmis}</div></section>}
+      <p className="muted small" style={{ textAlign: 'right' }}>FR-QMS-007 r01</p>
       {print === 'labels' && <PrintArea>{labels.map(l => <LotLabelView key={l.hmNo} l={l} />)}</PrintArea>}
       {print === 'forms' && <PrintArea><Fr007Print d={d} byId={byId} />{d.docs.map(x => <DocPrint key={x.k3_girisbelgeid} doc={x} d={d} byId={byId} />)}</PrintArea>}
     </div>

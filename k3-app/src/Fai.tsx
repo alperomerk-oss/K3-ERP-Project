@@ -28,7 +28,7 @@ function FaiList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (ie?:
   useEffect(() => {
     Promise.all([
       list(SET.fai, { orderBy: ['createdon desc'], top: 1000 }),
-      list(SET.isemri, { filter: `k3_durum lt ${C(5)} and k3_faigerekli eq true`, select: ['k3_isemriid', 'k3_iseno', 'k3_parcano', 'k3_parcarev', 'k3_parcaadi', '_k3_fai_value', '_k3_musteri_value', 'k3_durum', 'k3_partino', '_k3_sipariskalemi_value'] }),
+      list(SET.isemri, { filter: `k3_durum lt ${C(5)} and k3_faigerekli eq true`, select: ['k3_isemriid', 'k3_iseno', 'k3_parcano', 'k3_parcarev', 'k3_parcaadi', '_k3_fai_value', '_k3_musteri_value', 'k3_durum', 'k3_partino', '_k3_sipariskalemi_value', 'k3_plabit'] }),
     ]).then(([a, b]) => { setRows(a); setIes(b); }).catch(e => setErr(e.message));
   }, []);
   const all = rows ?? [];
@@ -37,8 +37,8 @@ function FaiList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (ie?:
   const sirasiGelen = (i: Rec) => !ref(i, 'k3_sipariskalemi') || !faiSirasi(ies.filter(x => ref(x, 'k3_sipariskalemi') === ref(i, 'k3_sipariskalemi')).map(partiOf), i.k3_isemriid);
   const noFai = ies.filter(sirasiGelen).filter(i => !faiOf(i) || faiOf(i)!.k3_durum === C(4) || faiOf(i)!.k3_durum === C(5));
   const follow: FollowRow[] = [
-    ...noFai.map(i => ({ key: i.k3_isemriid, title: i.k3_iseno, sub: byId.get(ref(i, 'k3_musteri') ?? '')?.k3_ad, mid: `${i.k3_parcano ?? ''} ${i.k3_parcarev ?? ''}`, midSub: i.k3_parcaadi, badge: { text: 'G3: FAI başlatılmadı', tone: 'red' as Tone }, onClick: () => onNew(i.k3_isemriid) })),
-    ...all.filter(f => [C(0), C(1), C(2)].includes(f.k3_durum)).map(f => ({ key: f.k3_faiid, title: f.k3_faino, sub: label(FAI_TUR, f.k3_tur), mid: `${f.k3_parcano} ${f.k3_parcarev ?? ''}`, midSub: label(FAI_NEDEN, f.k3_neden), right: fmtDate(f.createdon?.slice(0, 10)), badge: { text: label(FAI_DURUM, f.k3_durum), tone: faiTone(f.k3_durum) }, onClick: () => onOpen(f.k3_faiid) })),
+    ...noFai.map(i => ({ key: i.k3_isemriid, tarih: i.k3_plabit, title: i.k3_iseno, sub: byId.get(ref(i, 'k3_musteri') ?? '')?.k3_ad, mid: `${i.k3_parcano ?? ''} ${i.k3_parcarev ?? ''}`, midSub: i.k3_parcaadi, badge: { text: 'G3: FAI başlatılmadı', tone: 'red' as Tone }, onClick: () => onNew(i.k3_isemriid) })),
+    ...all.filter(f => [C(0), C(1), C(2)].includes(f.k3_durum)).map(f => ({ key: f.k3_faiid, tarih: ies.find(i => ref(i, 'k3_fai') === f.k3_faiid)?.k3_plabit, title: f.k3_faino, sub: label(FAI_TUR, f.k3_tur), mid: `${f.k3_parcano} ${f.k3_parcarev ?? ''}`, midSub: label(FAI_NEDEN, f.k3_neden), right: fmtDate(f.createdon?.slice(0, 10)), badge: { text: label(FAI_DURUM, f.k3_durum), tone: faiTone(f.k3_durum) }, onClick: () => onOpen(f.k3_faiid) })),
   ];
   const cols: Col<Rec>[] = [
     { key: 'no', title: 'FAI', value: r => r.k3_faino, filter: 'text', hideMobileLabel: true, render: r => <><b>{r.k3_faino}</b><div className="muted small">{fmtDate(r.createdon?.slice(0, 10))}</div></> },
@@ -83,7 +83,7 @@ function NewFai({ ieId, onDone }: { ieId?: string; onDone: (id?: string) => void
   useEffect(() => {
     if (!ie) return;
     list(SET.urun, { filter: `_k3_isemri_value eq ${ie.k3_isemriid}`, orderBy: ['k3_urunkodu asc'], select: ['k3_urunid', 'k3_urunkodu', 'k3_durum'] }).then(us => { setUrun(us); setV(s => ({ ...s, urun: us[0]?.k3_urunid ?? '' })); });
-    faiNeed(ie.k3_parcano, ie.k3_parcarev).then(x => { setNeed(x); if (x.neden != null) setV(s => ({ ...s, neden: x.neden!, tur: fullFaiOnly(x.neden) ? C(0) : s.tur })); });
+    faiNeed(ie.k3_parcano, ie.k3_parcarev, ref(ie, 'k3_musteri')).then(x => { setNeed(x); if (x.neden != null) setV(s => ({ ...s, neden: x.neden!, tur: fullFaiOnly(x.neden) ? C(0) : s.tur })); });
   }, [ie]);
   return (
     <div className="page">

@@ -1,12 +1,14 @@
 # K3 İzlenebilirlik — devir notu (Claude ve geliştiriciler için)
 
-Bu dosya, projeye yeni katılan bir geliştiricinin ya da onun Claude oturumunun kaldığı yerden devam edebilmesi için yazıldı. Claude Code bu dosyayı proje klasöründe otomatik okur. Durum: **2026-12-27**.
+Bu dosya, projeye yeni katılan bir geliştiricinin ya da onun Claude oturumunun kaldığı yerden devam edebilmesi için yazıldı. Claude Code bu dosyayı proje klasöründe otomatik okur. Durum: **2026-12-28**.
+
+> **Tarayıcıda test yapacak Claude:** doğrudan **§12**'ye gidin. Uygulama linki, kurallar, adımlar ve rapor biçimi oradadır. Depoya erişim gerekmez.
 
 **Kısa durum (önce bunu okuyun):**
 - Güncel geliştirme dalı **`feature/musteri-sat-teklif-onay`** (`main`'in içeriğini kapsar, `main`'e henüz birleştirilmedi). Müşteri, satın alma, onay, BOM, G1, ayırma, parti ve malzeme planı yalnız bu dalda ve geliştirme uygulamasında; asıl uygulamada yok.
 - Asıl uygulamanın belgelenen son sürümü **v=30**. İki uygulama aynı veritabanını kullanır (bkz. §6).
 - Sıradaki büyük iş: planlama **aşama 4, makine doluluğu ve haftalık plan** (tasarım: `docs/superpowers/specs/2026-12-27-planlama-ayirma-parti-design.md` §5.9). Süreler ve çalışma saatleri müşteriden bekleniyor.
-- Yeni bilgisayarda çalışmaya başlıyorsanız §2'deki kurulum adımlarını izleyin.
+- Yeni bilgisayarda çalışmaya başlıyorsanız §2'deki kurulum adımlarını izleyin. Her `git pull` sonrasında `k3-app` içinde `npm install` çalıştırın (son eklenen paket: `pdfmake`).
 
 Ekranların kullanımı ve iş akışı diyagramı için ayrıca geliştirici dokümanı var (`docs/`, Word/PDF). Ayrıca müşteriye gönderilen ekran özeti `docs/K3_ERP_Sistemi_Ekran_Ozeti.pdf`.
 
@@ -28,9 +30,11 @@ K3 Kompozit için AS9100 uyumlu bir **izlenebilirlik uygulaması**. Bir müşter
 | Environment ID | `24b1797e-445c-e579-9691-d2adba04bffe` |
 | Org URL | `https://k3izlenebilirlikdev.crm12.dynamics.com` |
 | Tenant | `4e2527d3-519c-4af4-bb97-408111a2a219` |
-| App ID | `900ddc38-8af5-4f1f-80f4-db0290c87143` |
+| App ID (asıl uygulama) | `900ddc38-8af5-4f1f-80f4-db0290c87143` |
+| App ID (geliştirme uygulaması) | `e9df6a06-9d51-46da-b569-7f46a60d9f2f` |
 | Yayıncı öneki | `k3_` |
-| Uygulama linki | `https://apps.powerapps.com/play/e/24b1797e-445c-e579-9691-d2adba04bffe/app/900ddc38-8af5-4f1f-80f4-db0290c87143?tenantId=4e2527d3-519c-4af4-bb97-408111a2a219&v=30` |
+| **Geliştirme uygulaması linki (testler burada)** | `https://apps.powerapps.com/play/e/24b1797e-445c-e579-9691-d2adba04bffe/app/e9df6a06-9d51-46da-b569-7f46a60d9f2f?tenantId=4e2527d3-519c-4af4-bb97-408111a2a219` |
+| Asıl uygulama linki | `https://apps.powerapps.com/play/e/24b1797e-445c-e579-9691-d2adba04bffe/app/900ddc38-8af5-4f1f-80f4-db0290c87143?tenantId=4e2527d3-519c-4af4-bb97-408111a2a219&v=30` |
 
 **Yeni geliştiricinin erişimi:** Ortam sahibi sizi ortama **System Customizer** (veya System Administrator) rolüyle eklemeli. Sonra kendi hesabınızla `pac auth create --environment 24b1797e-445c-e579-9691-d2adba04bffe` çalıştırın. Ortam ayarlarında "code apps" açık olmalı (zaten açık).
 
@@ -46,7 +50,7 @@ K3 Kompozit için AS9100 uyumlu bir **izlenebilirlik uygulaması**. Bir müşter
    git ls-files -v k3-app/power.config.json   # başında S olmalı
    ```
    Uzaktan `power.config.json` değişikliği gelince `git pull` durur: yerel kopyayı yedekleyin, `--no-skip-worktree` + `git checkout -- k3-app/power.config.json` yapıp çekin, sonra bu adımı yeniden uygulayın. Yeni gelen `databaseReferences` satırlarını kaybetmeyin.
-6. Kontrol: `npm test` (99 test geçmeli) ve `npx tsc -b` (hatasız olmalı). `npm run lint` bugün 50 hata veriyor; yayın koşulu değildir.
+6. Kontrol: `npm test` (114 test geçmeli) ve `npx tsc -b` (hatasız olmalı). `npm run lint` bugün 56 hata veriyor; yayın koşulu değildir.
 
 **Git'e girmeyen, elle taşınacak dosyalar:** `CLAUDE.local.md` (kişisel not), `K3_QMS_Guncel/` (QMS belgeleri), yerel `k3-app/power.config.json`. Token önbelleklerini taşımayın; yeni bilgisayarda yeniden oturum açın.
 
@@ -87,8 +91,10 @@ Kural: **ekran dosyası** (`X.tsx`) yalnız arayüzdür; iş kuralları ayrı **
 | `alan.ts` | Hata mesajından ilgili form alanını bulma (testleri `test/alan.test.ts`). `useAction` hata alınca alanı kırmızı yapıp oraya kayar; bu yüzden hata metni alanın etiketini içermeli |
 | `para.ts` | Teklifin ana para birimi: başka birimdeki kalem kurla ana birime çevrilir, tek toplam olur (`genelToplam`, `anaTutar`, `tlTutari`; testleri `test/para.test.ts`). Kurlar her zaman "1 döviz kaç TL" saklanır (`teklif.k3_kurlar` JSON: tarih, kaynak, tl, cevrim) |
 | `kur.ts` | Güncel kuru okur: TCMB'nin resmî günlük bülteni, döviz satış (kullanıcı kararı, 2026-12-27). Tarayıcı TCMB'ye doğrudan bağlanamadığı için "TCMB Kur" özel bağlayıcısı kullanılır (kaynağı `tools/tcmb/`; XML'i JSON'a `script.csx` çevirir). Okunamazsa ekranda kur elle yazılır |
+| `teklifkural.ts`, `uretimkural.ts`, `bakim.ts` | Saf kurallar (testleri aynı adla `test/` altında): teklif miktar/tarih kontrolü ve değişiklik özeti; eksik malzeme tüketimi ve kür kontrolleri; kalıp bakım tarihi ve durumu |
+| `operasyonkural.ts`, `kalipkural.ts` | Operasyon tanımları ve kalıp kartı kayıtları. KK, malzeme ve kür işaretleri açık iş emirlerini de etkiler. Bakımı geçmiş kalıp engellemez, UYARI yazılır |
 | `teklifpdf.ts` | Müşteri mailine eklenen teklif PDF'i (pdfmake, yalnız gerektiğinde yüklenir). Teklif formu baskısı değişirse bu da değişmeli |
-| `bildirim.ts` | Otomatik onay e-postası: `notifyApprovers` (teklif, SAT, SA, BOM), `sendMail` (Outlook bağlantısı). Hata iş akışını durdurmaz; ekranda e-posta taslağı düğmesi yedek kalır |
+| `bildirim.ts` | Otomatik onay e-postası: `notifyApprovers` (teklif, SAT, SA, BOM), `sendMail` (Outlook bağlantısı). Hata iş akışını durdurmaz; ekranda e-posta taslağı düğmesi yedek kalır. Koda adres yazılmaz: onaylayanın adresi gönderim anında onay matrisinden okunur (`onay.ts nextMails`), belgedeki zincir kopyasından değil |
 | `teklifonaykural.ts`, `TeklifOnay.tsx` | Teklif iç onayı, müşteriye gönderim penceresi (To/CC/konu/ileti), `k3_teklifgonderim` kaydı, teklif formu baskısı |
 | `musterikural.ts` | Müşteri kartı: kod önerisi (`nextKod`) ve kilidi, iletişim kişileri, teklif alıcıları (`recipients`) |
 | `satinalmakural.ts` | SAT ve SA: doğrulama, flowdown şartları, onay, SAT → SA (`createSaFromLines`, tedarikçiye göre gruplar), gönderim, iptal, `oneriTalebi`, `kalaniKapat` |
@@ -103,7 +109,7 @@ Kural: **ekran dosyası** (`X.tsx`) yalnız arayüzdür; iş kuralları ayrı **
 | `cevrim.ts` | Kür çevrimine giren iş emirleri ve ürünler. Çevrimi okuyan her yer `cevrimlerOf` kullanır; `kurcevrimi`'ni doğrudan `_k3_isemri_value` ile sorgulamayın, ortak çevrimler görünmez |
 | `bomkural.ts` | Parça BOM'u: versiyon, ECO, onay; iş emrine BOM kopyası. Liste müşteri + parça no ile bulunur, revizyon alanı yoktur; aynı parçanın revizyonlu eski kayıtları varsa sıra: aynı revizyon, revizyonsuz, en yeni versiyon |
 | `kpi.ts` | Ana sayfa ve KPI panosu sayıları (`loadSnapshot`, `kpis`), OTD hesabı |
-| Ekranlar | `Home`, `Teklif`, `Siparisler`, `Musteri`, `SatinAlma` (SAT ve SA sekmeleri), `OnayMatrisi`, `PartiListe` (siparişin partileri), `MalKabul`, `HmLotlar`, `Malzemeler`, `Bom`, `IhtiyacTablo` (ortak tablo), `MalzemePlani` (menü: Malzeme planı), `SiparisG1` (G1 kartı), `PlanEtki` (etki listesi, plan tarihi, aktarma; adı `Planlama.tsx` olamaz, `planlama.ts` ile çakışır), `IsEmirleri`, `Uretim` (operatör), `Ncr`, `Fqc`, `Fai`, `KaliteIe`, `Capa`, `Scar`, `Sevkiyat`, `Izlenebilirlik`, `Rapor` |
+| Ekranlar | `Home`, `Teklif`, `Siparisler`, `Musteri`, `SatinAlma` (SAT ve SA sekmeleri), `OnayMatrisi`, `PartiListe` (siparişin partileri), `MalKabul`, `HmLotlar`, `Malzemeler`, `Operasyonlar`, `Kaliplar` (ürün başına kalıp no bileşeni `UrunKalip` da burada), `Bom`, `IhtiyacTablo` (ortak tablo), `MalzemePlani` (menü: Malzeme planı), `SiparisG1` (G1 kartı), `PlanEtki` (etki listesi, plan tarihi, aktarma; adı `Planlama.tsx` olamaz, `planlama.ts` ile çakışır), `IsEmirleri`, `Uretim` (operatör), `Ncr`, `Fqc`, `Fai`, `KaliteIe`, `Capa`, `Scar`, `Sevkiyat`, `Izlenebilirlik`, `Rapor` |
 
 ## 4. İş akışı ve kapılar
 
@@ -165,11 +171,12 @@ Zincirin anahtarı `k3_urun` (ürün ID), hammaddede `k3_hmlot`. Bağlantı `k3_
 | Kalanı kapat | `satinalmakalemi.k3_kapananmiktar/k3_kapamanedeni`; `sat.k3_kaynak` seçeneği "Malzeme planı" | `schema15.js`, `15_options.js` |
 | Para birimi, sıralı onay, tedarikçi teklifi | `teklif.k3_toplamlar` (artık yazılmaz), `teklifkalemi.k3_parabirimi`, `onaymatrisi.k3_onaylayanlar`, `satkalemi.k3_tedteklifno/k3_tedtekliftarihi`; belge tipi "Admin" | `schema16.js`, `16_options.js` |
 | Teklif kuru | `teklif.k3_kurlar` | `schema17.js` |
+| Kalıp ve sevkiyat şartı | `kalip` (kart, bakım), `urun.k3_kalipno`, `teklif.k3_sevksarti` | `schema18.js` |
 | Kalite | `ncr`, `muayene` (FQC), `fai`, `olcum` | `schema3.js`, `schema4.js` |
 | İyileştirme | `capa`, `scar` | `schema5.js` |
 | Lojistik | `sevkiyat`, `coc`, `sevkkalemi` (+ `musteri.k3_adres`) | `schema6.js` |
 
-Şema betikleri 1–17 kullanıldı; yeni şema **`schema18.js`**. Her zaman yalnız ekleme yapın: asıl uygulama aynı tabloları kullanır.
+Şema betikleri 1–18 kullanıldı; yeni şema **`schema19.js`**. `k3_kalip` veri kaynağı `power.config.json`'da olmalı; git'teki dosyada yoktur, her geliştirici `pac code add-data-source -a dataverse -t k3_kalip` çalıştırır. Bu komut yerel yapılandırmada TCMB Kur bağlantısı yoksa onun bloğunu `dataSourcesInfo.ts`'ten siler; `git diff` ile kontrol edin. Her zaman yalnız ekleme yapın: asıl uygulama aynı tabloları kullanır.
 
 **Kurallar:**
 - **Choice değeri = `313000000 + i`** (`C(i)` yardımcı fonksiyonu). Etiketler `data.ts` dizilerinde. Yeni seçenek **dizinin sonuna** eklenir; araya eklemek eski kayıtların anlamını bozar. Formdaki sırayı değiştirmek için `*_FORM` dizileri, eski seçenekleri gizlemek için `Choice`'un `only` prop'u kullanılır.
@@ -215,6 +222,7 @@ npm run build
 
 - Her modül yayından sonra tarayıcıda uçtan uca denenir: önce **engeller** (eksik onay, yanlış paket no, gerekçesiz N/A …) hata vermeli, sonra mutlu yol, sonra veritabanında durum ve geçmiş satırları doğrulanır.
 - **Yalnız TEST verisi:** TEST siparişi `03926121501` (PO `TEST-PO-4501`, ürünler `039-001-000-001/002/003`), tedarikçiler `TEST-T01` / `TEST-T02`, `TEST-KP-01` kontrol planı, sevkiyat `SEV-2026-1000`, `COC-2026-1000`.
+- **Diğer TEST ana verisi:** müşteriler `042 TEST Müşteri 01`, `043 TEST Müşteri 02`; malzemeler `MAL-001017 TEST Prepreg 01`, `MAL-001018 TEST Prepreg 02`; `TEST-PANEL-01` rev `A` için onaylı FAI (`FAI-2026-1000`). Tek rota: "Standart prepreg kalıplama". Uçtan uca senaryo: §12.
 - **Dokunulmayacak gerçek kayıtlar:** TEST ile başlamayan teklif, sipariş, PO ve parça kayıtları gerçektir; değiştirmeyin. Teste yazdığınız her bilgiyi geri alın.
 - **Public depo:** Bu depo herkese açık. Log dosyalarını, token veya şifre içeren hiçbir dosyayı commit etmeyin.
 - **Tarayıcı otomasyonu:** uygulama çapraz kökenli bir iframe içindedir, yalnız koordinatla tıklama çalışır. Önce ekran görüntüsü alıp sonra tıklayın. Geliştirici uyarı şeridi menü tıklamasını engeller, önce kapatın. Tarih alanlarına tuş tuş yazın. Yazdırma düğmeleri tarayıcının yazdırma penceresini açar (önizlenemez, Escape). **"Oturumu kapat"a tıklamayın.**
@@ -287,3 +295,91 @@ Belgelerde ve `Kayıtlar/...` klasöründe **gerçek personel adları ve gerçek
 - Gerçek kayıtları değiştirmeyin; yalnız TEST kayıtlarıyla çalışın ve testten sonra yan etkileri geri alın.
 - **Asıl uygulamaya (`900ddc38…`) push etmeyin**; geliştirme `e9df6a06…` üzerindedir. Asıl uygulamaya yayın yalnız proje ekibinin açık kararıyla yapılır.
 - Her değişiklikten sonra `npm test` + `tsc -b` + build + (geliştirme uygulamasına) push yapın ve tarayıcıda doğrulayın; doğrulanamayan şeyi (ör. yazdırma) açıkça söyleyin.
+
+## 12. Uçtan uca tarayıcı testi (Claude için senaryo)
+
+**Görev:** Geliştirme uygulamasında bir ürünü müşteri kartından sevkiyata ve izlenebilirlik zincirine kadar götürün. Her adımda önce engeli, sonra mutlu yolu deneyin. Sonunda §12.5'teki raporu Türkçe yazın. Kod değiştirmeyin; hatayı yalnız raporlayın.
+
+**Link:** `https://apps.powerapps.com/play/e/24b1797e-445c-e579-9691-d2adba04bffe/app/e9df6a06-9d51-46da-b569-7f46a60d9f2f?tenantId=4e2527d3-519c-4af4-bb97-408111a2a219`
+
+Adresteki uygulama kimliği `e9df6a06…` ile başlamalı. `900ddc38…` asıl uygulamadır; orada test yapmayın.
+
+### 12.1 Kurallar
+
+1. **Oturumu kullanıcı açar.** Giriş ekranı gelirse durup isteyin. Şifre yazmayın, "Oturumu kapat"a tıklamayın.
+2. **Yalnız bu testte açtığınız kayıtları değiştirin.** Aynı veritabanında başkaları da çalışıyor. Ortak TEST kayıtlarını (`TEST-T01`, `MAL-001017` …) seçebilir, düzenleyemezsiniz.
+3. Açtığınız her kaydın adı ya da notu `TEST E2E <tarih>` içersin. Kaydın numarasını hemen not edin.
+4. **E-posta gerçektir.** Teklif, SAT, SA ve BOM'daki "Onaya gönder", onay matrisindeki adreslere gerçek e-posta yollar. Başlamadan önce "Ana veri → Onay matrisi"ne bakın; test kişisi dışında biri görünüyorsa durup kullanıcıya sorun.
+5. "PDF ekiyle gönder"i kullanmayın. "E-posta taslağını aç…" düğmesi posta programını açar; taslağı göndermeden kapatın. Yeni kişi kaydında `test@example.com` yazın.
+6. Onay matrisini değiştirmeyin, kendinizi admin yapmayın. Onay yetkisi çıkmazsa durup sorun.
+7. Dosya yükleyemiyor ya da bir adımda ikinci kişi gerekiyorsa kullanıcıdan isteyin; kontrolü dolanmayın.
+8. Aynı hata iki denemede de çıkarsa ekran görüntüsünü ve mesajın tam metnini kaydedin. O adıma bağlı olmayan testlere devam edin.
+
+**Kullanım ipuçları:**
+- Uygulama iframe içindedir: ekran görüntüsü alın, koordinatla tıklayın. Üstteki geliştirici şeridini önce kapatın.
+- Tarihleri tuş tuş yazın. Aranan listelerde yazıp açılan satıra tıklayın.
+- Miktar ve fiyatta ondalık virgüldür; `1.250` bilerek reddedilir. FQC, FAI ve kür değerlerinde ondalık noktadır.
+- Yazdırma penceresi açılırsa Escape ile kapatın.
+- Hatalı alan kırmızı olur ve ekran oraya kayar. Bunun çalışıp çalışmadığını da not edin.
+
+### 12.2 Test verisi
+
+| Alan | Değer |
+|---|---|
+| Müşteri | yeni: `TEST E2E <tarih>` (kod: önerilen) |
+| Parça no / revizyon | `TEST-PANEL-01` / `A` (onaylı FAI'si var; ana yolda FAI istenmez) |
+| Adet | 2 |
+| Malzeme | `MAL-001017 TEST Prepreg 01` (m², −18 °C, raf ömürlü), parça başına 1 m² |
+| Satın alma | 5 m², tedarikçi `TEST-T01`, toplam 5.000 TL altında |
+| Müşteri PO no | `TEST-E2E-<tarih>` |
+| Sevkiyat termini | bugünden 30 gün sonra |
+
+### 12.3 Ana yol
+
+"Engel" sütunundaki denemede uygulama kaydı reddetmeli ve anlaşılır bir mesaj vermelidir.
+
+| # | Ekran ve işlem | Engel denemesi | Beklenen sonuç |
+|---|---|---|---|
+| 1 | **Ana veri → Müşteriler → "+ Yeni müşteri"**: ad yazın, "Müşteriyi kaydet". "İletişim kişileri" → "+ Kişi ekle", "Teklif alıcısı (To)" | Boş ad; kullanılan bir kod; e-postasız teklif alıcısı | Müşteri onay beklemeden "Onaylı" |
+| 2 | **Malzeme listeleri (BOM) → "+ Yeni BOM"**: müşteri, parça no, malzeme, miktar 1 → "Taslağı kaydet" → "Onaya gönder" → "Onayla" | Malzemesiz BOM'u onaya gönderme | "Yürürlükte" |
+| 3 | **Teklifler → "+ Yeni teklif"**: müşteri, ana para birimi TRY, "+ Kalem ekle" (parça no, 2 adet, birim fiyat, sevkiyat termini) → "Kaydet" | Müşterisiz; kalemsiz; miktar ya da fiyatta `1.250` | `TKL-…-r00`, "Taslak" |
+| 4 | Teklifi EUR kalemle deneyin: "Güncel kuru al" ya da kuru elle yazma. Sonra kalemi TRY'ye çevirin | Kursuz döviz kalemi | Tek toplam, ana para biriminde |
+| 5 | "PDF gör" | – | Kalemler, toplam ve Türkçe harfler doğru |
+| 6 | "Onaya gönder" → "Reddet" → düzeltip yeniden "Onaya gönder" → bütün seviyelerde "Onayla" | Gerekçesiz ret | Ret taslağa döndürür. Yeni müşteride 2 seviye; sonunda "Onaylandı" |
+| 7 | "Müşteriye gönder…" → **"Başka kanalla gönderildi olarak kaydet"** | Boş alıcı; geçersiz e-posta | "Gönderildi", gönderim kaydı oluşur |
+| 8 | "Kabul edildi → sipariş oluştur": PO no, sipariş tarihi → "Siparişi oluştur" | Boş PO no | Sipariş ve 2 ürün ID (`MMM-LLL-PPP-AAA`) |
+| 9 | **Siparişler → sipariş → G1**: revizyon `A`, planlanan üretim başlangıcı, sipariş türü yeni müşteri, 17 madde "Evet", karar "Kabul" → "Kaydet" → 4 onay | Önce G1'siz sipariş için talep açma; terminden sonraki başlangıç; açıklamasız "Hayır"; eksik maddeyle onay | G1 onaylı |
+| 10 | **Satın alma → "+ Yeni talep (SAT)"** (siparişe bağlı): malzeme, şartname rev., 5 m², ihtiyaç tarihi, `TEST-T01`, asgari kalan raf ömrü → "Kaydet ve onaya gönder" → "Onayla" | Miktarsız; asgari raf ömrü boş | `SAT-…`, "Onaylandı" |
+| 11 | "SA'ya aktar →": fiyat, termin, ödeme şartı → "Kaydet" → "Onaya gönder" → bütün seviyeler → "E-posta taslağını aç ve gönderildi kaydet" (taslağı kapatın) | Fiyatsız onaya gönderme | `SA-…`, "Gönderildi" |
+| 12 | **Mal kabul**: SA no → "Teslim al"; SA teyidi "Kontrol et", irsaliye, 5 m², sıcaklık −18, lot `TEST-E2E-LOT`, SKT bir yıl sonra, uygunluklar, kabul türü "Tam kabul" → "Formu kaydet". Her belge için ayrı "Var / Eksik" seçin; etiketteki değerleri kendiniz girin ya da "Etikette de aynısı yazıyor" deyin. **Belge yüklemesi (PDF/JPG) gerekir: kullanıcıdan isteyin** | Yanlış SA no; lotsuz; belgesiz tam kabul; geçmiş SKT | `HM-…` lotu açılır, henüz serbest değil |
+| 13 | Lotun belgeleri: "Doldur" → belge no, tarih → "Doğrula — uygun". Formun istediği kalite ve satın alma imzalarını da verin | Belge no boş | Bütün belgeler doğrulanınca lot "Serbest"; SA "Kısmi" ya da "Tamamlandı" |
+| 14 | **İş emirleri → "+ Yeni iş emri"**: kalem, 2 adet, parça adı, rota → "İş emrini aç" → "BOM'u iş emrine al" → G2 listesi → "Kaydet" → operasyon onayı → kalite onayı | BOM almadan G2; kanıtsız "Tamam" | İkinci onayla malzeme ayrılır, iş emri üretime açılır. FAI istenmez |
+| 15 | "Operatör ekranında aç": istasyon → "Başlat" → HM lotu, 2 m², dışarıda kalınan süre → "Kontrol et" → "Lotu kaydet" → "Bitir". Bütün adımları sırayla bitirin | KK onayı vermeden sonraki adımı başlatma; plan üstü miktarı gerekçesiz kaydetme; çevrim kaydı olmadan kürü bitirme; malzeme adımını lot kaydetmeden bitirme | Adımlar tamam, tüketim lottan düşer. Stokta daha eski lot varsa FIFO gerekçesi istenir; bu doğru davranıştır |
+| 16 | KK adımlarında "KK onayı ver". Kürde reçete, sıcaklık, süre, basınç, zamanlar, karar "Parametreler uygun" → "Çevrimi kaydet". Uygulanmayan adım: gerekçe → "Uygulanmadı olarak kaydet" | Gerekçesiz "Uygulanmadı" | Bütün adımlar bitmiş ya da gerekçeli. "Final muayene" adımı 17. sıradaki FQC tamamlanmadan bitirilemez; önce FQC'yi yapıp buraya dönün |
+| 17 | **Final muayene (FQC) → "Muayene başlat"**: karakteristik ekleyin (alt/üst sınır), iki ürünü sınır içinde ölçün, 10 madde → "Muayeneyi tamamla" → "Değişiklik yok" → "Kalite onayı ver (serbest bırak)" → "Lojistik / sevkiyat onayı ver" | FQC'den **önce** iş emrini kapatma | FQC "Kabul", iki onay da var |
+| 18 | İş emri: iki ürün "Serbest" → "Üretimi tamamla" | Bir ürünü sonuçsuz bırakma | İş emri tamamlandı |
+| 19 | **Sevkiyat ve CoC → "+ Yeni sevkiyat"**: sipariş, 2 ürün → adres, ambalaj sınıfı, 1 paket → "Ambalaj listesi hazır" → "CoC oluştur" → "Beyanı onayla ve imzala" → "Sevkiyat kontrolüne gönder (FR-LOG-005)" | Adressiz ambalaj listesi; imzasız CoC ile gönderme | `SEV-…`, imzalı `COC-…` |
+| 20 | 13 madde, kargo `TEST Kargo`, "Değişiklik yok" → "ONAY — sevkiyat yapılabilir" → takip no, irsaliye → "Sevk et" | Cevapsız madde; gerekçesiz "N/A"; taşıyıcısız onay; takip nosuz sevk | "Sevk edildi"; sipariş durumu güncellenir |
+| 21 | **İzlenebilirlik**: ürün ID → "Sorgula"; sonra HM lotu ile ters sorgu; "CSV indir" | Olmayan numara | 11 adım: teklif, sipariş, lot, iş emri, kür, FQC, CoC ve sevkiyat numaraları notlarınızla aynı |
+| 22 | **Ana sayfa** ve **KPI panosu** | – | Açık iş kalmadı, sayılar tutarlı, sayfa hatasız |
+
+Ekran görünümünü de kontrol edin: yatay kaydırma, taşan metin, bozuk Türkçe harf. Bir liste ve bir detay sayfasına dar pencerede (yaklaşık 400 px) de bakın.
+
+### 12.4 Ek yollar (ana yol bittikten sonra, kullanıcı isterse)
+
+1. **FAI (G3):** yeni bir parça noyla (`TEST-E2E-FAI`) ilerleyin; onaylı FAI olmadan ürün serbest bırakılamamalı. FAI'yi hazırlayan kalite onayını **veremez** (kural, hata değil). Onay için ikinci bir kullanıcı gerekir; kullanıcıdan isteyin.
+2. **Uygunsuzluk:** ayrı bir test iş emrinde sınır dışı ölçüm girin → NCR → MRB kararı → CAPA / SCAR. NCR kapanmadan ürün serbest bırakılamamalı.
+3. **Parti:** 2 adetlik, üretimi başlamamış iş emrini 1 + 1 bölün; ürün ID'ler doğru dağılmalı. Bölme geri alınamaz.
+4. **Kalıp ve operasyon:** "Ana veri → Kalıplar"da `TEST E2E` adlı kalıp açın, geçmiş bir bakım tarihiyle "Bakımı geçti"yi görün; iş emrinde ürüne kalıp no yazın ve İzlenebilirlik'te kontrol edin. "Operasyonlar"daki mevcut kayıtları değiştirmeyin: bütün iş emirleri kullanır.
+5. **Malzeme planı:** stoktan fazla isteyen ikinci bir test siparişiyle eksiği görün ve "Talep aç"ı deneyin.
+
+### 12.5 Rapor
+
+Önce tek cümlelik sonuç yazın: zincir tamamlandı mı, tamamlanmadıysa hangi adımda durdu. Sonra:
+
+1. **Adım tablosu:** `# | Adım | Engel denemesi | Mutlu yol | Geçti / Kaldı / Denenmedi | Not`. Denemediğiniz adımı "Geçti" yazmayın.
+2. **Hatalar** (önem sırasıyla): ekran, yapılan, beklenen, görülen, hata metni, kayıt no, ekran görüntüsü.
+3. **Görünüm ve kullanım notları.**
+4. **Açılan kayıtlar:** bütün numaralar. Temizliği kullanıcı kararlaştırır; kayıtları kendiliğinizden iptal etmeyin.
+
+**Hata saymayın:** aynı kişi hazırlayıp onayladığında geçmişe düşen "UYARI" satırı; §10'daki bilinen kısıtlar; "K3 Teknoloji" / "K3 Kompozit" ad farkı; menüdeki "Sıradaki modüller".

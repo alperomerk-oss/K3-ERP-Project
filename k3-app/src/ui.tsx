@@ -8,13 +8,15 @@ import { virgulle } from './ihtiyac';
 // ---------- messages ----------
 type Msg = { kind: 'ok' | 'err'; text: string } | null;
 const MsgCtx = createContext<(m: Msg) => void>(() => {});
-export function MsgProvider({ children }: { children: ReactNode }) {
+/** `sayfa`: değişince ekrandaki hata silinir (başka sayfanın hatası yanıltmasın); başarı mesajı kendi süresince kalır. */
+export function MsgProvider({ sayfa, children }: { sayfa: number; children: ReactNode }) {
   const [msg, setMsg] = useState<Msg>(null);
   useEffect(() => { if (msg?.kind === 'ok') { const t = setTimeout(() => setMsg(null), 3500); return () => clearTimeout(t); } }, [msg]);
+  useEffect(() => { setMsg(m => (m?.kind === 'err' ? null : m)); }, [sayfa]);
   return (
     <MsgCtx.Provider value={setMsg}>
       {children}
-      {msg && <div className={`toast ${msg.kind}`} role="status" onClick={() => setMsg(null)}>{msg.text}</div>}
+      {msg && <div className={`toast ${msg.kind}`} role={msg.kind === 'err' ? 'alert' : 'status'}><span>{msg.text}</span><button onClick={() => setMsg(null)} aria-label="Bildirimi kapat">✕</button></div>}
     </MsgCtx.Provider>
   );
 }

@@ -5,6 +5,8 @@
 import { bind, BIRIM, C, create, DEPO, fmtNum, get, label, list, nowIso, ref, SET, today, update, uploadFile, type Rec } from './data';
 import { saKalan, sayi, sayiOku, yuvarla } from './ihtiyac';
 import { openNcr } from './kalite';
+import type { Flow } from './satinalmakural';
+import { rafOmru } from './uretimkural';
 
 const stamp = (who: string) => `${new Date().toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })} · ${who}`;
 const log = (r: Rec | undefined, who: string, text: string) => [r?.k3_gecmis, `${stamp(who)}: ${text}`].filter(Boolean).join('\n');
@@ -40,6 +42,8 @@ const rowOk = (bk: BelgeKontrol, k: string) => bk[k]?.m === 'E' && bk[k]?.u === 
 export type Line = {
   key: number; sak: Rec; include: boolean;
   ureticilotu: string; seri: string; etMusno: string; etMalzno: string; etMalzad: string; miktar: string; irsaliyemiktar: string; skt: string; sicaklik: string; aciklama: string;
+  /** `belgeler`: her gerekli belge geldi mi (CoC / SDS / CoA ayrı); `belge` bunların özetidir (belgeOf). `sart`: SAT'taki flowdown. `uretim`: etiketteki üretim tarihi. */
+  belgeler?: Partial<Record<number, boolean>>; sart?: Flow; uretim: string;
   belge?: boolean; fiziksel?: boolean; teknik?: boolean; karar?: number; kimyasal: boolean;
   /** Scanned supplier documents chosen at receipt, by document type (GB.coc / sds / coa). */
   files?: Partial<Record<number, File>>;
@@ -64,7 +68,16 @@ export async function sameKeyLots(keys: string[]) {
 export const frozen = (mz?: Rec) => mz?.k3_depolamasarti === C(0);
 /** QP-QUA-001 7.6: transport temperature must be −18 °C ± 2. */
 export const coldOk = (t: string) => t.trim() !== '' && num(t) >= -20 && num(t) <= -16;
-export const requiredDocs = (kimyasal: boolean) => (kimyasal ? [GB.coc, GB.sds, GB.coa] : [GB.coc]);
+/** CoC her zaman; SDS ve CoA kimyasalda veya satın alma şartında (flowdown) istenmişse. */
+export const requiredDocs = (kimyasal: boolean, sart?: { sds?: boolean; coa?: boolean }) => [GB.coc, ...(kimyasal || sart?.sds ? [GB.sds] : []), ...(kimyasal || sart?.coa ? [GB.coa] : [])];
+/** Bütün gerekli belgeler geldiyse true, biri eksikse false, cevaplanmamış varsa boş. */
+export function belgeOf(l: Line): boolean | undefined {
+  const v = requiredDocs(l.kimyasal, l.sart).map(t => l.belgeler?.[t]);
+  return v.some(x => x == null) ? undefined : v.every(Boolean);
+}
+/** Belge kontrolü JSON'unda satırın belge cevabı: "satir10.CoC". */
+export const satirBelge = (satir: number, tur: number) => `satir${satir}.${docAd(tur)}`;
+const BK_ANAHTAR = ['coc', 'sds', 'coa'];
 export const DOC_AD = ['CoC', 'SDS', 'CoA'];
 export const docAd = (tur: number) => DOC_AD[tur - C(0)];
 /** Supplier documents are scans or PDFs; Dataverse file column limit set to 32 MB. */
@@ -91,9 +104,14 @@ export function lineErrors(l: Line, mz: Rec | undefined, bk: BelgeKontrol): stri
   if (l.karar === KABUL) {
     if (!(l.belge && l.fiziksel && l.teknik)) e.push(`${n}: uygun olmayan kontrol varken "Kabul" seçilemez; şartlı kabul veya ret seçin`);
     if (frozen(mz) && l.sicaklik.trim() && !coldOk(l.sicaklik)) e.push(`${n}: sıcaklık −18 °C ± 2 dışında; HOLD gerekir, "Kabul" seçilemez`);
-    if (!rowOk(bk, 'irsaliye') || !rowOk(bk, 'coc')) e.push(`${n}: irsaliye ve CoC belge kontrolü uygun değilken "Kabul" seçilemez`);
-    if (l.kimyasal && (!rowOk(bk, 'sds') || !rowOk(bk, 'coa'))) e.push(`${n}: kimyasalda SDS ve CoA mevcut ve uygun olmalı; değilse şartlı kabul seçin`);
-    const miss = requiredDocs(l.kimyasal).filter(t => !l.files?.[t]).map(docAd);
+    if (!rowOk(bk, 'irsaliye')) e.push(`${n}: irsaliye belge kontrolü uygun değilken "Kabul" seçilemez`);
+    const uygunsuz = requiredDocs(l.kimyasal, l.sart).filter(t => !rowOk(bk, BK_ANAHTAR[t - C(0)])).map(docAd);
+    if (uygunsuz.length) e.push(`${n}: ${uygunsuz.join(', ')} belge kontrolünde mevcut ve uygun olmalı; değilse şartlı kabul seçin`);
+    if (l.skt && l.skt < today()) e.push(`${n}: son kullanma tarihi geçmiş; "Kabul" seçilemez`);
+    const ro = rafOmru(l.sart?.rafomru, l.skt, l.uretim, today());
+    if (ro.hata) e.push(`${n}: ${ro.hata}; "Kabul" seçilemez, şartlı kabul veya ret seçin`);
+    if (ro.uretimGerek) e.push(`${n}: üretim tarihi zorunlu (siparişteki raf ömrü şartı yüzde: ${l.sart!.rafomru})`);
+    const miss = requiredDocs(l.kimyasal, l.sart).filter(t => !l.files?.[t]).map(docAd);
     if (miss.length) e.push(`${n}: tam kabulde tedarikçi belgesi yüklenmeli (${miss.join(', ')}); belge gelmediyse şartlı kabul seçin`);
   }
   if (l.karar !== RET) for (const f of Object.values(l.files ?? {})) { const fe = f && fileError(f); if (fe) e.push(`${n}: ${fe}`); }
@@ -110,7 +128,8 @@ export function belgeErrors(bk: BelgeKontrol, lines: Line[], byId: Map<string, R
     else if (x.m === 'UD' && !x.not?.trim()) e.push(`Belge kontrolü: "${r.ad}" uygulanamaz ise gerekçe yazın`);
     else if (x.m === 'E' && x.u == null) e.push(`Belge kontrolü: "${r.ad}" uygun mu işaretleyin`);
   }
-  if (lines.some(l => l.kimyasal) && (bk.sds?.m === 'UD' || bk.coa?.m === 'UD')) e.push('Kimyasal kalem var: SDS ve CoA "uygulanamaz" olamaz');
+  const gerekli = new Set(lines.flatMap(l => requiredDocs(l.kimyasal, l.sart)));
+  for (const t of gerekli) if (bk[BK_ANAHTAR[t - C(0)]]?.m === 'UD') e.push(`Belge kontrolü: ${docAd(t)} bu teslimatta gerekli (kimyasal kalem veya satın alma şartı); "uygulanamaz" olamaz`);
   if (lines.some(l => byId.get(ref(l.sak, 'k3_malzeme') ?? '')?.k3_rafomruzorunlu) && bk.skt?.m === 'UD') e.push('Raf ömürlü malzeme var: son kullanma tarihi kontrolü "uygulanamaz" olamaz');
   return e;
 }
@@ -149,7 +168,7 @@ export async function saveReceipt(p: ReceiptIn, who: string): Promise<string> {
   const mk = await create(SET.malkabul, {
     'k3_satinalma@odata.bind': bind(SET.satinalma, sa.k3_satinalmaid), ...(tedId ? { 'k3_tedarikci@odata.bind': bind(SET.tedarikci, tedId) } : {}),
     k3_irsaliyeno: p.irsaliye.trim(), k3_kabulzamani: at, k3_teslimtipi: p.tip, k3_karar: karar, k3_teslimalan: who,
-    k3_belgekontrol: JSON.stringify(p.bk), k3_tedarikcibilgi: p.tedarikcibilgi,
+    k3_belgekontrol: JSON.stringify({ ...p.bk, ...Object.fromEntries(act.flatMap((l, i) => requiredDocs(l.kimyasal, l.sart).map(t => [satirBelge((i + 1) * 10, t), { m: l.belgeler?.[t] ? 'E' : 'H' }]))) }), k3_tedarikcibilgi: p.tedarikcibilgi,
     k3_aciklama: [p.genel.trim(), p.teyitsiz && 'Tedarikçi teyidi olmadan teslim alındı; lotlar karantinada.'].filter(Boolean).join('\n') || null,
     k3_gecmis: `${stamp(who)}: FR-QMS-007 girdi muayenesi kaydedildi (${act.length} kalem).`,
   });
@@ -177,7 +196,7 @@ export async function saveReceipt(p: ReceiptIn, who: string): Promise<string> {
     const hmId: string = hm.k3_hmlotid, hmNo: string = hm.k3_hmlotno ?? (await get(SET.hmlot, hmId)).k3_hmlotno;
     await create(SET.hmhareket, { 'k3_hmlot@odata.bind': bind(SET.hmlot, hmId), k3_tur: C(0), k3_miktar: miktar, k3_zaman: at, k3_aciklama: `${iqc} mal kabul · ${tk.key}` });
     if (l.karar === RET) {
-      const neden = [l.belge === false && 'belge eksik (CoC / CoA / SDS)', l.fiziksel === false && 'ambalaj / fiziksel hasar', l.teknik === false && 'şartnameye uygun değil'].filter(Boolean).join(', ');
+      const neden = [l.belge === false && `belge eksik (${requiredDocs(l.kimyasal, l.sart).filter(t => !l.belgeler?.[t]).map(docAd).join(', ')})`, l.fiziksel === false && 'ambalaj / fiziksel hasar', l.teknik === false && 'şartnameye uygun değil'].filter(Boolean).join(', ');
       const ncr = await openNcr({
         kaynak: C(0), kategori: l.belge === false ? C(3) : l.teknik === false ? C(2) : C(1), kapsam: C(2), holdetiket: iqc, hmlotId: hmId, malkabulId: mkId, tedarikciId: tedId,
         miktar, parcano: `${mz.k3_kod} ${mz.k3_ad} · ${hmNo}`, gereksinim: mz.k3_sartname || 'Satın alma şartları', ayirma: true, ayirmayeri: 'Karantina',
@@ -186,11 +205,11 @@ export async function saveReceipt(p: ReceiptIn, who: string): Promise<string> {
       await update(SET.malkabulkalemi, mkkId, { 'k3_ncr@odata.bind': bind(SET.ncr, ncr.k3_ncrid) });
       ncrs++;
     } else {
-      for (const tur of requiredDocs(l.kimyasal)) {
+      for (const tur of requiredDocs(l.kimyasal, l.sart)) {
         const gb = await create(SET.girisbelge, {
           k3_tur: tur, k3_durum: GBD.bekliyor, 'k3_malkabul@odata.bind': bind(SET.malkabul, mkId), 'k3_malkabulkalemi@odata.bind': bind(SET.malkabulkalemi, mkkId),
           'k3_hmlot@odata.bind': bind(SET.hmlot, hmId), ...(tedId ? { 'k3_tedarikci@odata.bind': bind(SET.tedarikci, tedId) } : {}),
-          k3_icerik: JSON.stringify(prefill(tur, { mz, lot, seri: l.seri.trim(), miktar, birim: label(BIRIM, mz.k3_birim), skt: l.skt, saNo: sa.k3_sano, satir: l.sak.k3_satir, ted: byId.get(tedId ?? '')?.k3_ad })),
+          k3_icerik: JSON.stringify(prefill(tur, { mz, lot, seri: l.seri.trim(), miktar, birim: label(BIRIM, mz.k3_birim), skt: l.skt, uretim: l.uretim, saNo: sa.k3_sano, satir: l.sak.k3_satir, ted: byId.get(tedId ?? '')?.k3_ad })),
           k3_gecmis: `${stamp(who)}: ${iqc} kabulünde açıldı.`,
         });
         const f = l.files?.[tur];
@@ -236,7 +255,8 @@ export const docsOf = (d: Receipt, lineId: string) => d.docs.filter(x => ref(x, 
 export function lineBlockers(d: Receipt, line: Rec): string[] {
   if (line.k3_karar === RET) return [];
   const b: string[] = [];
-  for (const tur of requiredDocs(!!line.k3_kimyasal)) {
+  // satın alma şartıyla istenen SDS / CoA kabulde kayıt olarak açılır; o kayıtlar da beklenir
+  for (const tur of new Set([...requiredDocs(!!line.k3_kimyasal), ...docsOf(d, line.k3_malkabulkalemiid).map(x => x.k3_tur as number)])) {
     const doc = docsOf(d, line.k3_malkabulkalemiid).find(x => x.k3_tur === tur);
     const ad = ['CoC', 'SDS', 'CoA'][tur - C(0)];
     if (!doc) b.push(`${ad} kaydı yok`);
@@ -380,13 +400,13 @@ export const FORMS: Record<number, { title: string; std: string; sections: Secti
   },
 };
 
-type Pre = { mz: Rec; lot: string; seri: string; miktar: number; birim: string; skt?: string; saNo: string; satir?: number; ted?: string };
+type Pre = { mz: Rec; lot: string; seri: string; miktar: number; birim: string; skt?: string; uretim?: string; saNo: string; satir?: number; ted?: string };
 function prefill(tur: number, p: Pre): DocData {
   const parca = [p.mz.k3_ureticiurunkodu || p.mz.k3_kod, p.mz.k3_ad].filter(Boolean).join(' · ');
   if (tur === GB.coc) return { duzenleyen: p.mz.k3_uretici || p.ted || '', po: `${p.saNo}${p.satir ? ' / ' + p.satir : ''}`, parca, miktar: `${fmtNum(p.miktar)} ${p.birim}`,
-    lot: [p.lot, p.seri].filter(Boolean).join(' / '), sartname: p.mz.k3_sartname || '', skt: p.skt || '' };
+    lot: [p.lot, p.seri].filter(Boolean).join(' / '), sartname: p.mz.k3_sartname || '', skt: p.skt || '', uretimtarihi: p.uretim || '' };
   if (tur === GB.sds) return { urunadi: p.mz.k3_ad, urunkodu: p.mz.k3_ureticiurunkodu || '', uretici: p.mz.k3_uretici || p.ted || '', ghs: [] };
-  return { urunadi: p.mz.k3_ad, urunkodu: p.mz.k3_ureticiurunkodu || '', uretici: p.mz.k3_uretici || '', lot: p.lot, skt: p.skt || '', standart: p.mz.k3_sartname || '',
+  return { urunadi: p.mz.k3_ad, urunkodu: p.mz.k3_ureticiurunkodu || '', uretici: p.mz.k3_uretici || '', lot: p.lot, skt: p.skt || '', uretimtarihi: p.uretim || '', standart: p.mz.k3_sartname || '',
     tests: [{ p: '', y: '', min: '', max: '', birim: '', s: '' }] };
 }
 

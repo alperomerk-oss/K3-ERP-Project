@@ -1,6 +1,6 @@
 // G1 kayıtları: kontrol listesi, sipariş türüne göre onaylar, planlanan üretim başlangıcı (FR-SAL-001-01 r03, QP-SAL-001 §7.2, QP-MFG-001 §3). Saf kurallar: g1.ts. Ekran: SiparisG1.tsx.
-import { bind, C, get, list, listAll, nowIso, ref, SET, update, type Rec } from './data';
-import { G1_ROL_AD, g1Eksik, g1Onaylar, g1Tamam, parseG1, turOner, type G1, type G1Rol } from './g1';
+import { bind, C, get, list, listAll, nowIso, ref, SET, today, update, type Rec } from './data';
+import { G1_ROL_AD, g1Eksik, g1Onaylar, g1SiraHatasi, g1Tamam, parseG1, turOner, type G1, type G1Rol } from './g1';
 import { approvedFai, faiNeed } from './kalite';
 import { listByIds } from './malzemekural';
 import { adminNotu, stamp, type Kullanici } from './onay';
@@ -34,17 +34,17 @@ export async function g1Kaydet(sipId: string, form: G1, plan: Record<string, Kal
 }
 
 /** Kalemin revizyonunu, G2'si verilmemiş iş emirlerine yazar ve FAI gereğini yeniden belirler (iş emri G1'den önce açılmış olabilir). */
-async function revizyonuYay(sk: Rec) {
+async function revizyonuYay(sk: Rec, musteri?: string) {
   const rev = sk.k3_teknikresimrev ?? '';
   const ies = (await list(SET.isemri, { filter: `_k3_sipariskalemi_value eq ${sk.k3_sipariskalemiid} and k3_durum eq ${C(0)}`, select: ['k3_isemriid', 'k3_parcarev', 'k3_tur', 'k3_g2onay', '_k3_fai_value'] })).filter(i => !i.k3_g2onay && (i.k3_parcarev ?? '') !== rev);
   if (!ies.length) return;
-  const need = (await faiNeed(sk.k3_musteriparcano, rev)).need, fai = need ? undefined : await approvedFai(sk.k3_musteriparcano, rev);
+  const need = (await faiNeed(sk.k3_musteriparcano, rev, musteri)).need, fai = need ? undefined : await approvedFai(sk.k3_musteriparcano, rev, musteri);
   for (const i of ies) await update(SET.isemri, i.k3_isemriid, { k3_parcarev: rev, k3_faigerekli: need || i.k3_tur === C(2), ...(fai ? { 'k3_fai@odata.bind': bind(SET.fai, fai.k3_faiid) } : ref(i, 'k3_fai') ? { 'k3_fai@odata.bind': null } : {}) });
 }
 /** Bütün koşullar tamamsa G1'i verir ve ilk üretim planını saklar. */
 async function bitir(sip: Rec, g: G1, ks: Rec[]): Promise<boolean> {
   const tamam = g1Tamam(g);
-  if (tamam) for (const k of ks) await revizyonuYay(k);
+  if (tamam) for (const k of ks) await revizyonuYay(k, ref(sip, 'k3_musteri'));
   if (tamam) for (const k of ks) if (!k.k3_ilkplanbas) await update(SET.sipariskalemi, k.k3_sipariskalemiid, { k3_ilkplanbas: k.k3_planbas });
   await update(SET.siparis, sip.k3_siparisid, { k3_g1kontrol: JSON.stringify(g), ...(tamam ? { k3_g1onay: true, k3_g1zaman: nowIso(), k3_g1onaylayan: g1Onaylar(g).map(r => `${G1_ROL_AD[r]}: ${g.onay![r]!.ad}`).join(', ').slice(0, 400), ...(sip.k3_durum === C(0) ? { k3_durum: C(1) } : {}) } : {}) });
   return tamam;
@@ -52,9 +52,10 @@ async function bitir(sip: Rec, g: G1, ks: Rec[]): Promise<boolean> {
 /** `etki`: onay sırasında ekranda görünen, eksiğe düşecek işler (geçmişe yazılır). Dönen değer: G1 tamamlandı mı. */
 export async function g1Onayla(sipId: string, rol: G1Rol, who: string, etki: string): Promise<boolean> {
   const [{ sip, g }, ks] = await Promise.all([oku(sipId), satirlari(sipId)]);
-  const e = g1Eksik(g, kalemler(ks)); if (e.length) throw new Error(e.join(' '));
+  const e = g1Eksik(g, kalemler(ks), today(), !onayVar(g)); if (e.length) throw new Error(e.join(' '));
   if (g.karar === 'R') throw new Error('Karar ret; onay verilemez.');
   if (!g1Onaylar(g).includes(rol)) throw new Error('Bu sipariş türünde bu onay gerekmiyor.');
+  const sira = g1SiraHatasi(g, rol); if (sira) throw new Error(sira);
   if (g.onay?.[rol]) throw new Error(`${G1_ROL_AD[rol]} onayı verilmiş. Sayfayı yenileyin.`);
   const ayni = Object.values(g.onay ?? {}).some(o => o?.ad === who);
   return bitir(sip, yaz({ ...g, onay: { ...g.onay, [rol]: { ad: who, zaman: nowIso() } } }, who, `${G1_ROL_AD[rol]} onayı verildi.${ayni ? ' UYARI: aynı kişi birden çok onay verdi.' : ''}${etki ? ` Etki: ${etki}` : ''}`), ks);
@@ -62,7 +63,7 @@ export async function g1Onayla(sipId: string, rol: G1Rol, who: string, etki: str
 /** Admin, sipariş türünün bekleyen bütün onaylarını geçer. Liste, plan ve karar yine tam olmalı; şartlı kabulde koşul yine kapatılmalı. */
 export async function g1Admin(sipId: string, u: Kullanici, gerekce: string, etki: string): Promise<boolean> {
   const [{ sip, g }, ks] = await Promise.all([oku(sipId), satirlari(sipId)]);
-  const e = g1Eksik(g, kalemler(ks)); if (e.length) throw new Error(e.join(' '));
+  const e = g1Eksik(g, kalemler(ks), today(), !onayVar(g)); if (e.length) throw new Error(e.join(' '));
   if (g.karar === 'R') throw new Error('Karar ret; onay verilemez.');
   const acik = g1Onaylar(g).filter(r => !g.onay?.[r]);
   if (!acik.length) throw new Error(g.karar === 'S' ? 'Onaylar tamam; şartlı kabulün koşulunu kapatın.' : 'Bekleyen onay yok. Sayfayı yenileyin.');
@@ -89,7 +90,7 @@ export async function g1Ret(sipId: string, who: string) {
 
 /** G1'den sonra kalemin başlangıcını veya önceliğini değiştirir. İlk plan korunur (QP-MFG-001 §3.3). */
 export async function kalemPlani(sipId: string, skId: string, p: KalemPlan, gerekce: string, who: string) {
-  const [sip, sk] = await Promise.all([get(SET.siparis, sipId, ['k3_g1kontrol']), get(SET.sipariskalemi, skId)]);
+  const [sip, sk] = await Promise.all([get(SET.siparis, sipId, ['k3_g1kontrol', '_k3_musteri_value']), get(SET.sipariskalemi, skId)]);
   if (!p.planbas) throw new Error('Planlanan üretim başlangıcı zorunlu.');
   if (!p.rev.trim()) throw new Error('Teknik resim / model rev zorunlu.');
   const revDegisti = p.rev.trim() !== (sk.k3_teknikresimrev ?? '');
@@ -97,10 +98,11 @@ export async function kalemPlani(sipId: string, skId: string, p: KalemPlan, gere
     const g2 = (await list(SET.isemri, { filter: `_k3_sipariskalemi_value eq ${skId} and k3_durum ne ${C(6)}`, select: ['k3_iseno', 'k3_g2onay'] })).find(i => i.k3_g2onay);
     if (g2) throw new Error(`Teknik resim / model rev değiştirilemez: ${g2.k3_iseno} iş emrine G2 verilmiş.`);
   }
-  if (sk.k3_termin && p.planbas > sk.k3_termin) throw new Error('Planlanan üretim başlangıcı terminden sonra olamaz.');
+  if (p.planbas !== sk.k3_planbas && p.planbas < today()) throw new Error('Planlanan üretim başlangıcı geçmişte olamaz.');
+  if (sk.k3_termin && sk.k3_termin >= today() && p.planbas > sk.k3_termin) throw new Error('Planlanan üretim başlangıcı terminden sonra olamaz.');
   if (!gerekce.trim()) throw new Error('Gerekçe zorunlu.');
   await update(SET.sipariskalemi, skId, { k3_teknikresimrev: p.rev.trim(), k3_planbas: p.planbas, k3_oncelik: p.oncelik ?? null, ...(sk.k3_ilkplanbas ? {} : { k3_ilkplanbas: sk.k3_planbas ?? p.planbas }) });
-  if (revDegisti) await revizyonuYay({ ...sk, k3_teknikresimrev: p.rev.trim() });
+  if (revDegisti) await revizyonuYay({ ...sk, k3_teknikresimrev: p.rev.trim() }, ref(sip, 'k3_musteri'));
   await update(SET.siparis, sipId, { k3_g1kontrol: JSON.stringify(yaz(parseG1(sip.k3_g1kontrol), who, `Satır ${sk.k3_k3satir} üretim başlangıcı ${sk.k3_planbas ?? '—'} → ${p.planbas}${sk.k3_oncelik !== (p.oncelik ?? null) ? ', öncelik değişti' : ''}${revDegisti ? `, revizyon ${sk.k3_teknikresimrev || '—'} → ${p.rev.trim()}` : ''}. ${gerekce.trim()}`)) });
 }
 

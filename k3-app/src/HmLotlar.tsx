@@ -24,7 +24,7 @@ export default function HmLotlar() {
   const iz = (r: Rec) => go({ page: 'iz', q: r.k3_hmlotno });
   const follow: FollowRow[] = [];
   for (const r of all) {
-    const base = { title: r.k3_hmlotno, sub: r.k3_ureticilotu && `Üretici lotu ${r.k3_ureticilotu}`, mid: mz(r)?.k3_ad, midSub: r.k3_konum, right: r.k3_skt ? fmtDate(r.k3_skt) : '', onClick: () => iz(r) };
+    const base = { tarih: r.k3_skt, title: r.k3_hmlotno, sub: r.k3_ureticilotu && `Üretici lotu ${r.k3_ureticilotu}`, mid: mz(r)?.k3_ad, midSub: r.k3_konum, right: r.k3_skt ? fmtDate(r.k3_skt) : '', onClick: () => iz(r) };
     if (r.k3_kalitedurumu === C(2)) follow.push({ ...base, key: r.k3_hmlotid + 'q', badge: { text: 'Karantinada', tone: 'red' } });
     if (r.k3_kalitedurumu === C(0)) follow.push({ ...base, key: r.k3_hmlotid + 'b', badge: { text: 'Giriş kontrolü bekliyor', tone: 'amber' } });
     if (r.k3_skt && r.k3_kalitedurumu !== C(3)) {

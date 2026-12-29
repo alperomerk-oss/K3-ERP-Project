@@ -66,13 +66,13 @@ function ShipList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (sip
   const follow: FollowRow[] = [
     ...[...bySp.entries()].map(([id, us]) => {
       const sp = d?.sp.find(x => x.k3_siparisid === id);
-      return { key: 'sp' + id, title: sp?.k3_siparisno ?? '', sub: byId.get(ref(sp ?? {}, 'k3_musteri') ?? '')?.k3_ad, mid: `${us.length} ürün ID serbest`, midSub: us.slice(0, 4).map(u => u.k3_urunkodu).join(', ') + (us.length > 4 ? '…' : ''), right: sp?.k3_musteripono ? `PO ${sp.k3_musteripono}` : '', badge: { text: 'Sevkiyat açılmadı', tone: 'red' as Tone }, onClick: () => onNew(id) };
+      return { key: 'sp' + id, tarih: us.map(u => d?.sk.find(k => k.k3_sipariskalemiid === ref(u, 'k3_sipariskalemi'))?.k3_termin).filter(Boolean).sort()[0] as string | undefined, title: sp?.k3_siparisno ?? '', sub: byId.get(ref(sp ?? {}, 'k3_musteri') ?? '')?.k3_ad, mid: `${us.length} ürün ID serbest`, midSub: us.slice(0, 4).map(u => u.k3_urunkodu).join(', ') + (us.length > 4 ? '…' : ''), right: sp?.k3_musteripono ? `PO ${sp.k3_musteripono}` : '', badge: { text: 'Sevkiyat açılmadı', tone: 'red' as Tone }, onClick: () => onNew(id) };
     }),
     ...acik.map(r => {
       const late = r.k3_plantarih && r.k3_plantarih < today();
       const badge = r.k3_durum === C(0) ? { text: r.k3_kararnot ? 'BEKLE — eksik giderilecek' : 'Hazırlanıyor', tone: (r.k3_kararnot ? 'red' : 'amber') as Tone }
         : r.k3_durum === C(1) ? { text: 'Kalite onayı bekliyor', tone: 'amber' as Tone } : { text: 'Sevke hazır', tone: 'blue' as Tone };
-      return { key: r.k3_sevkiyatid, title: r.k3_sevkno, sub: mus(r), mid: `${spOf(r)?.k3_siparisno ?? ''} · ${items(r).length} ürün ID`, midSub: r.k3_kararnot ?? '', right: late ? `Plan ${fmtDate(r.k3_plantarih)} geçti` : fmtDate(r.k3_plantarih), badge, onClick: () => onOpen(r.k3_sevkiyatid) };
+      return { key: r.k3_sevkiyatid, tarih: r.k3_plantarih, title: r.k3_sevkno, sub: mus(r), mid: `${spOf(r)?.k3_siparisno ?? ''} · ${items(r).length} ürün ID`, midSub: r.k3_kararnot ?? '', right: late ? `Plan ${fmtDate(r.k3_plantarih)} geçti` : fmtDate(r.k3_plantarih), badge, onClick: () => onOpen(r.k3_sevkiyatid) };
     }),
   ];
   const cols: Col<Rec>[] = [
@@ -93,7 +93,7 @@ function ShipList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: (sip
           { label: 'Sevke hazır, sevkiyatı yok', value: String(waiting.length), sub: `${bySp.size} sipariş · serbest ürün ID`, tone: waiting.length ? 'red' : 'green' },
           { label: 'Açık sevkiyat', value: String(acik.length), sub: `${acik.filter(r => r.k3_durum === C(1)).length} kalite onayında`, tone: acik.length ? 'amber' : 'green', onClick: () => { setF('acik'); setSt(null); } },
           { label: 'Bu ay sevk edilen', value: String(shipped.filter(r => r.k3_sevktarihi?.slice(0, 7) === month).length), sub: `${shippedItems.length} ürün ID toplam`, tone: 'blue' },
-          { label: 'Zamanında teslimat (OTD)', value: otd == null ? '—' : `%${otd}`, sub: 'Sevk ≤ sipariş kalemi termini', tone: 'purple' },
+          { label: 'Zamanında sevk edilen ürün', value: otd == null ? '—' : `%${otd}`, sub: 'Ürün adedine göre; resmî OTD KPI panosunda', tone: 'purple' },
         ]} />
         <div className="dash2">
           <FollowUp rows={follow} head={['Sevkiyat / sipariş', 'İçerik', 'Plan']} empty="Bekleyen sevkiyat işi yok." />
@@ -333,13 +333,17 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
           </tbody></table>
           {dur === C(1) ? <>
             <Field label="Değişiklik yönetimi bağlantısı: ECR/ECO no, geçiş lotu, FR-QMS-021 doğrulama, müşteri kabulü (yoksa “Değişiklik yok” ve gerekçe)"><textarea rows={2} value={onay.degisiklik} onChange={e => setOnay({ ...onay, degisiklik: e.target.value })} /></Field>
+            <div className="grid2">
+              <Field label="Kargo firması / taşıyıcı *" hint="Listedeki taşıyıcı uygunluğu bu firma içindir; sevk adımına aynen gelir"><input value={sh.kargo} onChange={e => setSh({ ...sh, kargo: e.target.value })} /></Field>
+              <Field label="Müşteriye sevkiyat bildirimi (e-posta / yazı ref.)"><input value={sh.musteribildirim} onChange={e => setSh({ ...sh, musteribildirim: e.target.value })} /></Field>
+            </div>
             <Field label="Eksik / not (BEKLE için zorunlu)"><input value={onay.kararnot} onChange={e => setOnay({ ...onay, kararnot: e.target.value })} /></Field>
             {me === s.k3_hazirlayan && <p className="warn small">Ambalaj listesini siz hazırladınız; sevkiyat onayı Kalite Mühendisi imzasıdır. Onaylarsanız kayda not düşülür.</p>}
             <div className="actions">
-              <button className="primary" disabled={busy} onClick={() => act(() => decideShipment(d, { kontrol, ...onay }, true, me), 'ONAY — sevkiyat yapılabilir')}>ONAY — sevkiyat yapılabilir</button>
-              <button className="secondary" disabled={busy} onClick={() => act(() => decideShipment(d, { kontrol, ...onay }, false, me), 'BEKLE — hazırlığa geri gönderildi')}>BEKLE — eksik var</button>
+              <button className="primary" disabled={busy} onClick={() => act(() => decideShipment(d, { kontrol, ...onay, kargo: sh.kargo, musteribildirim: sh.musteribildirim }, true, me), 'ONAY — sevkiyat yapılabilir')}>ONAY — sevkiyat yapılabilir</button>
+              <button className="secondary" disabled={busy} onClick={() => act(() => decideShipment(d, { kontrol, ...onay, kargo: sh.kargo, musteribildirim: sh.musteribildirim }, false, me), 'BEKLE — hazırlığa geri gönderildi')}>BEKLE — eksik var</button>
             </div>
-            <AdminOnay admin={admin} busy={busy} ne="Sevkiyat onayı verilir. Cevapsız ve olumsuz maddeler yine engeller." onGec={g => act(async () => decideShipment(d, { kontrol, ...onay }, true, `${me} (admin)`, await adminNotu(u, g, 'FR-LOG-005 sevkiyat onayı')), 'ONAY — sevkiyat yapılabilir')} />
+            <AdminOnay admin={admin} busy={busy} ne="Sevkiyat onayı verilir. Cevapsız ve olumsuz maddeler yine engeller." onGec={g => act(async () => decideShipment(d, { kontrol, ...onay, kargo: sh.kargo, musteribildirim: sh.musteribildirim }, true, `${me} (admin)`, await adminNotu(u, g, 'FR-LOG-005 sevkiyat onayı')), 'ONAY — sevkiyat yapılabilir')} />
           </> : <dl className="kvgrid">{kv('Değişiklik kontrolü', s.k3_degisiklik)}{kv('Sevkiyat onayı (Kalite Mühendisi)', s.k3_kaliteonay && `${s.k3_kaliteonay} · ${fmtDateTime(s.k3_kaliteonayzamani)}`)}{kv('Not', s.k3_kararnot)}</dl>}
         </> : <p className="muted small">Ürünler, ambalaj listesi ve imzalı CoC hazır olunca.</p>}
       </section>

@@ -52,6 +52,14 @@ export function adimlariKur(akis: Seviye[], uygun: (k: Kosul) => boolean, metin:
 }
 
 export const current = (chain: Adim[]) => chain.find(a => !a.onaylayan);
+/** Sıradaki adımın onaylayanları, matristeki GÜNCEL e-postalarıyla. Zincir belgede saklanır; matriste adres sonradan değişirse belgedeki kopya eskir.
+ * Kişi adıyla bulunur (önce aynı rolde). Matriste artık olmayan kişi belgedeki haliyle kalır: onay yetkisi de zincirdedir. */
+export function guncelAdaylar(chain: Adim[], akis: Seviye[]): Aday[] {
+  const a = current(chain);
+  if (!a) return [];
+  const sirali = [...akis.filter(s => s.rol === a.rol), ...akis.filter(s => s.rol !== a.rol)].flatMap(s => s.kisiler);
+  return a.adaylar.map(x => sirali.find(k => sameName(k.ad, x.ad) && k.eposta) ?? x);
+}
 export const done = (chain: Adim[]) => chain.length > 0 && chain.every(a => a.onaylayan);
 
 /** Bu kullanıcı zincirdeki sıradaki adımı onaylayabilir mi? err: engel, warn: geçmişe yazılacak uyarı. */

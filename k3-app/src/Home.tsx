@@ -8,6 +8,7 @@ import { planOku, type Plan } from './isler';
 import { Badge, useMasters } from './ui';
 
 const DESC: Record<string, string> = {
+  operasyon: 'Üretim adımları: iş talimatı, KK onayı, malzeme, kür, KKD', kalip: 'Kalıp kartları ve bakım takibi',
   plan: 'Açık işlerin malzeme eksiği, minimum stok ve talep önerisi',
   teklif: 'RFQ, teklif, revizyon ve kabul', siparis: 'Müşteri siparişleri, lotlar, ürün ID ve G1',
   malkabul: 'PO eşleşme, giriş kontrolü, HM lotu ve etiket', lot: 'Lot durumu, karantina, SKT, hareketler',

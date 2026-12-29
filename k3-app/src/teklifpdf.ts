@@ -13,6 +13,7 @@ export async function teklifPdf(t: Rec, ks: Rec[], m?: Rec): Promise<string> {
       { margin: [0, 16, 0, 12], table: { widths: [90, '*', 70, 80], body: [
         [b('Müşteri'), m?.k3_ad ?? '', b('Geçerlilik'), fmtDate(t.k3_gecerlilik)],
         [b('Ödeme şartı'), { text: t.k3_odemesarti ?? '', colSpan: 3 }, '', ''],
+        ...(t.k3_sevksarti ? [[b('Sevkiyat şartı'), { text: t.k3_sevksarti, colSpan: 3 }, '', '']] : []),
       ] } },
       { table: { headerRows: 1, widths: [30, '*', 45, 85, 90, 75], body: [
         ['Satır', 'Müşteri parça no', 'Miktar', 'Birim fiyat', 'Tutar', 'Sevkiyat termini'].map((x, i) => b(x, { fillColor: '#eef2f7', alignment: i > 1 && i < 5 ? 'right' : 'left' })),

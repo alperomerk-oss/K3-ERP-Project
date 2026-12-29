@@ -32,7 +32,7 @@ export async function g3Kontrol(ie: Rec): Promise<{ hata?: string; fai?: string 
   const { ies, partiler } = await kalemPartileri(sk);
   const no = partiOf(ie).no;
   if (!partiler.some(p => p.no < no && p.durum !== 6)) return {};
-  const [fai, need] = await Promise.all([approvedFai(ie.k3_parcano, ie.k3_parcarev), faiNeed(ie.k3_parcano, ie.k3_parcarev)]);
+  const [fai, need] = await Promise.all([approvedFai(ie.k3_parcano, ie.k3_parcarev, ref(ie, 'k3_musteri')), faiNeed(ie.k3_parcano, ie.k3_parcarev, ref(ie, 'k3_musteri'))]);
   if (fai && !need.need) return { fai: fai.k3_faiid };
   const once = faiSirasi(partiler, ie.k3_isemriid);
   return once ? { hata: `G3: ilk parça onayı (FAI) Parti ${once.no} (${ies.find(i => i.k3_isemriid === once.id)?.k3_iseno}) üzerinde yapılır. FAI onaylanmadan bu partiye G2 verilemez.` } : {};

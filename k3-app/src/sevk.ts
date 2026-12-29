@@ -324,13 +324,14 @@ export async function submitForApproval(d: Ship, who: string) {
 }
 
 /** FR-LOG-005 §C: ONAY → sevke hazır; BEKLE → hazırlığa geri, eksik yazılır. Kalite Mühendisi imzası zorunlu. */
-export async function decideShipment(d: Ship, p: { kontrol: Kontrol; degisiklik: string; kararnot: string }, onay: boolean, who: string, admin = '') {
+export async function decideShipment(d: Ship, p: { kontrol: Kontrol; degisiklik: string; kararnot: string; kargo: string; musteribildirim: string }, onay: boolean, who: string, admin = '') {
   if (d.s.k3_durum !== C(1)) throw new Error('Sevkiyat kalite onayı aşamasında değil.');
   const all = mergedChecks(d, p.kontrol);
+  const tasima = { k3_kargo: p.kargo.trim() || null, k3_musteribildirim: p.musteribildirim.trim() || null };
   const manual = Object.fromEntries(LOG005.filter(r => !autoChecks(d)[r.key]).map(r => [r.key, p.kontrol[r.key] ?? {}]));
   if (!onay) {
     if (!p.kararnot.trim()) throw new Error('BEKLE kararında eksik yazılmalı.');
-    await update(SET.sevkiyat, d.s.k3_sevkiyatid, { k3_durum: C(0), k3_kontrol: JSON.stringify(manual), k3_kararnot: p.kararnot.trim(),
+    await update(SET.sevkiyat, d.s.k3_sevkiyatid, { k3_durum: C(0), k3_kontrol: JSON.stringify(manual), k3_kararnot: p.kararnot.trim(), ...tasima,
       k3_gecmis: log(d.s, who, `BEKLE: ${p.kararnot.trim()}`) });
     return;
   }
@@ -341,10 +342,11 @@ export async function decideShipment(d: Ship, p: { kontrol: Kontrol; degisiklik:
   if (no.length) throw new Error(`Olumsuz madde varken sevkiyat yapılamaz: ${no.map(r => r.ad).join('; ')}. BEKLE ile eksik yazın.`);
   const udNo = LOG005.filter(r => !r.auto && all[r.key]?.s === 'UD' && !all[r.key]?.not?.trim());
   if (udNo.length) throw new Error(`"N/A" için gerekçe yazılmalı: ${udNo.map(r => r.ad).join('; ')}`);
+  if (!p.kargo.trim()) throw new Error('Kargo firması / taşıyıcı yazılmalı: kontrol listesi taşıyıcının uygunluğunu onaylıyor.');
   if (!p.degisiklik.trim()) throw new Error('Değişiklik yönetimi bağlantısı doldurulmalı: ECR/ECO ve FR-QMS-021 no, ya da "Değişiklik yok" (FR-LOG-005).');
   if (d.s.k3_tehlikeli && !d.s.k3_tehlikeliref) throw new Error('Tehlikeli madde sevkiyatı FR-LOG-008 kaydı ve Kalite Müdürü onayı ile yapılır.');
   const self = admin ? ` ${admin}` : d.s.k3_hazirlayan === who ? ' UYARI: ambalaj listesini hazırlayan kişi sevkiyat onayı verdi.' : '';
-  await update(SET.sevkiyat, d.s.k3_sevkiyatid, { k3_durum: C(2), k3_kontrol: JSON.stringify(manual), k3_degisiklik: p.degisiklik.trim(), k3_kararnot: p.kararnot.trim() || null,
+  await update(SET.sevkiyat, d.s.k3_sevkiyatid, { k3_durum: C(2), k3_kontrol: JSON.stringify(manual), k3_degisiklik: p.degisiklik.trim(), k3_kararnot: p.kararnot.trim() || null, ...tasima,
     k3_kaliteonay: who, k3_kaliteonayzamani: nowIso(), k3_gecmis: log(d.s, who, `FR-LOG-005 ONAY: sevkiyat yapılabilir.${self}`) });
 }
 

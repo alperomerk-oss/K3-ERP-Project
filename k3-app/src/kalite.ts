@@ -240,7 +240,7 @@ export async function saveValue(def: Rec, urunId: string | undefined, rows: Rec[
 // FR-QMS-007 final muayene / sevkiyat onayı + QP-QUA-003. Section B checklist is per lot; items 1 and 3 come from the
 // per-product measurements (dimensional / attribute), the other eight are answered once for the lot.
 
-export type CheckItem = { key: string; ad: string; kriter: string; auto?: 'boyut' | 'gorsel'; kategori: number };
+export type CheckItem = { key: string; ad: string; kriter: string; /** `sevk`: muayenede henüz var olamaz (CoC FQC onayından sonra düzenlenir); FR-LOG-005'te doğrulanır. */ auto?: 'boyut' | 'gorsel' | 'sevk'; kategori: number };
 export const FQC_LISTE: CheckItem[] = [
   { key: 'boyut', ad: 'Boyutsal uygunluk', kriter: 'Çizim toleransları', auto: 'boyut', kategori: C(0) },
   { key: 'yuzey', ad: 'Yüzey kalitesi', kriter: 'Spesifikasyon sınırları', kategori: C(1) },
@@ -250,8 +250,8 @@ export const FQC_LISTE: CheckItem[] = [
   { key: 'etiket', ad: 'Etiketleme (parça no, lot, rev)', kriter: 'Doğru ve okunabilir', kategori: C(6) },
   { key: 'fod', ad: 'FOD kontrolü', kriter: 'Yabancı cisim yok', kategori: C(5) },
   { key: 'ambalaj', ad: 'Ambalaj uygunluğu', kriter: 'QP-LOG-002 ambalaj sınıfı', kategori: C(6) },
-  { key: 'coc', ad: 'CoC hazır ve imzalı', kriter: 'Müşteri gereksinimi', kategori: C(3) },
-  { key: 'packing', ad: 'Packing list doğruluğu', kriter: 'Miktar, lot, parça no eşleşmesi', kategori: C(3) },
+  { key: 'coc', ad: 'CoC hazır ve imzalı', kriter: 'Müşteri gereksinimi', auto: 'sevk', kategori: C(3) },
+  { key: 'packing', ad: 'Packing list doğruluğu', kriter: 'Miktar, lot, parça no eşleşmesi', auto: 'sevk', kategori: C(3) },
 ];
 /** E = evet (uygun), H = hayır, UD = uygulanamaz (gerekçe "gözlem" alanında). */
 export type CheckAns = { s?: 'E' | 'H' | 'UD'; not?: string };
@@ -282,7 +282,7 @@ export async function startFqc(ie: Rec, who: string): Promise<string> {
     'k3_isemri@odata.bind': bind(SET.isemri, ie.k3_isemriid), k3_parcano: ie.k3_parcano, k3_parcarev: ie.k3_parcarev,
     k3_durum: C(0), k3_muayeneci: who, k3_baslangic: nowIso(), k3_gorsel: JSON.stringify({ v: 2, items: {} }),
   });
-  const fai = await approvedFai(ie.k3_parcano, ie.k3_parcarev);
+  const fai = await approvedFai(ie.k3_parcano, ie.k3_parcarev, ref(ie, 'k3_musteri'));
   let n = 0;
   if (fai) {
     const defs = await list(SET.olcum, { filter: `_k3_fai_value eq ${fai.k3_faiid}`, orderBy: ['k3_balon asc'] });
@@ -313,6 +313,8 @@ export function fqcChecklist(d: Awaited<ReturnType<typeof loadFqc>>) {
   const li = fqcListe(d.m);
   return FQC_LISTE.map(it => {
     if (!it.auto) return { it, ...li.items[it.key] };
+    // önceki sürümde tamamlanmış kayıtta verilen cevap korunur
+    if (it.auto === 'sevk') { const eski = d.m.k3_durum === C(0) ? undefined : li.items[it.key]; return { it, not: 'Sevkiyat kontrolünde doğrulanır (FR-LOG-005)', ...eski } as { it: CheckItem } & CheckAns; }
     const defs = d.defs.filter(def => (it.auto === 'gorsel') === isAttr(def));
     if (!defs.length) return { it, s: it.auto === 'boyut' ? undefined : undefined, not: 'Karakteristik tanımlı değil' } as { it: CheckItem } & CheckAns;
     const vals = res.flatMap(r => defs.map(def => d.vals.find(v => ref(v, 'k3_urun') === r.u.k3_urunid && v.k3_ad === def.k3_ad)));
@@ -336,6 +338,8 @@ export async function fqcPrecheck(ie: Rec, defs: Rec[], ist: Map<string, Rec>) {
   const noCoc = lots.filter(l => !l.k3_cocref);
   const cyBad = cy.filter(c => c.k3_sonuc !== C(1));
   const gauges = defs.map(d => ist.get(ref(d, 'k3_cihaz') ?? '')).filter(Boolean) as Rec[];
+  const boyut = defs.filter(d => !isAttr(d)), cihazsiz = boyut.filter(d => !ist.get(ref(d, 'k3_cihaz') ?? '')).length, tarihsiz = [...new Set(gauges.filter(g => !g.k3_kalibrasyonbitis).map(g => g.k3_kod))];
+  const daqsiz = cy.filter(c => !String(c.k3_daqdosya ?? '').trim());
   const expired = gauges.filter(g => g.k3_kalibrasyonbitis && g.k3_kalibrasyonbitis < today());
   let fai: [boolean, string] = [true, 'FAI gerekmiyor'];
   if (ie.k3_faigerekli) { const f = ref(ie, 'k3_fai') ? await get(SET.fai, ref(ie, 'k3_fai')!, ['k3_faino', 'k3_durum']) : undefined; fai = [f?.k3_durum === C(3), f ? `${f.k3_faino}: ${f.k3_durum === C(3) ? 'onaylı' : 'onaylı değil'}` : 'FAI yok']; }
@@ -343,8 +347,8 @@ export async function fqcPrecheck(ie: Rec, defs: Rec[], ist: Map<string, Rec>) {
     { ad: 'Yolculuk kartı tüm adımlarda tamam', ok: !openOps && ops.length > 0, not: ops.length ? (openOps ? `${openOps} adım açık` : `${ops.length} adım tamam`) : 'Rota yok' },
     { ad: 'Bu lot / parça için açık NCR yok', ok: !ncrs.length, not: ncrs.map(n => n.k3_ncrno).join(', ') || 'Yok' },
     { ad: 'Kullanılan malzemelerin CoC / CoA’ları mevcut', ok: lots.length > 0 && !noCoc.length, not: lots.length ? (noCoc.length ? `CoC eksik: ${noCoc.map(l => l.k3_hmlotno).join(', ')}` : `${lots.length} lot`) : 'Tüketim kaydı yok' },
-    { ad: 'Kür datalogger kaydı incelendi ve uygun', ok: cy.length > 0 && !cyBad.length, not: cy.length ? (cyBad.length ? `İncelenmemiş / sapmalı: ${cyBad.map(c => c.k3_cyno).join(', ')}` : `${cy.length} çevrim uygun`) : 'Kür çevrimi yok' },
-    { ad: 'Ölçüm cihazları kalibre', ok: !expired.length, not: expired.length ? `Süresi geçmiş: ${expired.map(g => g.k3_kod).join(', ')}` : gauges.length ? `${new Set(gauges.map(g => g.k3_kod)).size} cihaz` : 'Cihaz seçilmemiş' },
+    { ad: 'Kür datalogger kaydı incelendi ve uygun', ok: cy.length > 0 && !cyBad.length && !daqsiz.length, not: cy.length ? (cyBad.length ? `İncelenmemiş / sapmalı: ${cyBad.map(c => c.k3_cyno).join(', ')}` : daqsiz.length ? `DAQ dosyası yazılmamış: ${daqsiz.map(c => c.k3_cyno).join(', ')}` : `${cy.length} çevrim uygun`) : 'Kür çevrimi yok' },
+    { ad: 'Ölçüm cihazları kalibre', ok: boyut.length > 0 && !cihazsiz && !tarihsiz.length && !expired.length, not: expired.length ? `Süresi geçmiş: ${expired.map(g => g.k3_kod).join(', ')}` : !boyut.length ? 'Boyutsal karakteristik yok' : cihazsiz ? `${cihazsiz} ölçüde cihaz seçilmemiş` : tarihsiz.length ? `Kalibrasyon tarihi tanımlı değil: ${tarihsiz.join(', ')}` : `${new Set(gauges.map(g => g.k3_kod)).size} cihaz` },
     { ad: 'FAI tetikleyicisi kontrol edildi', ok: fai[0], not: fai[1] },
   ];
 }
@@ -423,20 +427,22 @@ export type Form2 = {
 /** New part and the 2-year gap need a full FAI (QP-QUA-005 7.1). */
 export const fullFaiOnly = (neden?: number) => neden === C(0) || neden === C(5);
 
-export async function approvedFai(parcano?: string, rev?: string) {
+/** Parça no müşteriye aittir: başka müşterinin aynı numaralı parçasının FAI'si geçmez. Müşterisi yazılmamış eski FAI kabul edilir. */
+const faiMusteri = (musteri?: string) => (f: Rec) => !musteri || !ref(f, 'k3_musteri') || ref(f, 'k3_musteri') === musteri;
+export async function approvedFai(parcano?: string, rev?: string, musteri?: string) {
   if (!parcano) return undefined;
   const r = await list(SET.fai, { filter: `k3_parcano eq '${parcano.replace(/'/g, "''")}' and k3_durum eq ${C(3)}`, orderBy: ['k3_onayzamani desc'] });
-  return r.find(f => (f.k3_parcarev ?? '') === (rev ?? ''));
+  return r.filter(faiMusteri(musteri)).find(f => (f.k3_parcarev ?? '') === (rev ?? ''));
 }
 
 /** G3: is a (new) FAI required for this part number / revision, and why. */
-export async function faiNeed(parcano?: string, rev?: string): Promise<{ need: boolean; neden?: number; why: string }> {
+export async function faiNeed(parcano?: string, rev?: string, musteri?: string): Promise<{ need: boolean; neden?: number; why: string }> {
   if (!parcano) return { need: false, why: 'Parça no yok' };
-  const all = await list(SET.fai, { filter: `k3_parcano eq '${parcano.replace(/'/g, "''")}' and k3_durum eq ${C(3)}`, select: ['k3_faino', 'k3_parcarev', 'k3_onayzamani'] });
+  const all = (await list(SET.fai, { filter: `k3_parcano eq '${parcano.replace(/'/g, "''")}' and k3_durum eq ${C(3)}`, select: ['k3_faino', 'k3_parcarev', 'k3_onayzamani', '_k3_musteri_value'] })).filter(faiMusteri(musteri));
   const same = all.filter(f => (f.k3_parcarev ?? '') === (rev ?? ''));
   if (!all.length) return { need: true, neden: C(0), why: 'Bu parça için onaylı FAI yok (yeni P/N).' };
   if (!same.length) return { need: true, neden: C(1), why: `Onaylı FAI başka revizyon için (${all.map(f => f.k3_parcarev || '—').join(', ')}).` };
-  const ies = await list(SET.isemri, { filter: `k3_parcano eq '${parcano.replace(/'/g, "''")}' and k3_durum eq ${C(5)}`, select: ['k3_kapanis'], orderBy: ['k3_kapanis desc'], top: 1 });
+  const ies = await list(SET.isemri, { filter: `k3_parcano eq '${parcano.replace(/'/g, "''")}' and k3_durum eq ${C(5)}${musteri ? ` and _k3_musteri_value eq ${musteri}` : ''}`, select: ['k3_kapanis'], orderBy: ['k3_kapanis desc'], top: 1 });
   const last = ies[0]?.k3_kapanis ?? same[0].k3_onayzamani;
   if (last && Date.now() - Date.parse(last) > 2 * 365 * 864e5) return { need: true, neden: C(5), why: 'Son üretimden bu yana 2 yıldan uzun süre geçti.' };
   return { need: false, why: `Geçerli FAI: ${same[0].k3_faino}. Malzeme veya proses değişikliği varsa kısmi FAI gerekir.` };

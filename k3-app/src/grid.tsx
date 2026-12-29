@@ -22,10 +22,11 @@ export function SummaryCards({ items }: { items: Summary[] }) {
 }
 
 /* ---------- follow-up list ("Takip edilecekler") ---------- */
-export type FollowRow = { key: string; title: string; sub?: string; mid?: string; midSub?: string; right?: string; badge: { text: string; tone: Tone }; onClick?: () => void };
+export type FollowRow = { key: string; title: string; sub?: string; mid?: string; midSub?: string; right?: string; /** ISO tarih: liste termine göre sıralanır, tarihsizler sonda kalır. */ tarih?: string | null; badge: { text: string; tone: Tone }; onClick?: () => void };
 export function FollowUp({ title = 'Takip edilecekler', rows, empty = 'Takip gerektiren kayıt yok.', head }: { title?: string; rows: FollowRow[]; empty?: string; head: [string, string, string?] }) {
   const [all, setAll] = useState(false);
-  const shown = all ? rows : rows.slice(0, 6);
+  const sirali = [...rows].sort((a, b) => (a.tarih?.slice(0, 10) || '9999').localeCompare(b.tarih?.slice(0, 10) || '9999'));
+  const shown = all ? sirali : sirali.slice(0, 6);
   return (
     <section className="panel">
       <div className="panel-head"><h3>{title} <span className={`count${rows.length ? '' : ' zero'}`}>{rows.length}</span></h3>
