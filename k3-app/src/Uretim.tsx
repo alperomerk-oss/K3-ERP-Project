@@ -13,6 +13,7 @@ import { durumTone } from './IsEmirleri';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow } from './grid';
 import { bomAdi } from './bomkural';
 import { isemriListesi, type IeListe } from './isler';
+import { UrunKalip } from './Kaliplar';
 import { blockingHold, checkConsume, consume, finishOp, kkApprove, loadWorkOrder, saveCycle, skipOp, startOp, urunlerOf, type ConsumeCheck } from './mfg';
 
 export default function Uretim({ initialId }: { initialId?: string }) {
@@ -59,7 +60,7 @@ function Select({ onPick }: { onPick: (id: string) => void }) {
   const running = ops.filter(o => o.k3_durum === C(1));
   const follow: FollowRow[] = [];
   for (const r of all) {
-    const base = { title: r.k3_iseno, sub: `${r.k3_parcano ?? ''} · ${r.k3_planlanan ?? ''} adet`, onClick: () => onPick(r.k3_isemriid) };
+    const base = { tarih: r.k3_plabit, title: r.k3_iseno, sub: `${r.k3_parcano ?? ''} · ${r.k3_planlanan ?? ''} adet`, onClick: () => onPick(r.k3_isemriid) };
     if (r.k3_durum === C(3)) follow.push({ ...base, key: r.k3_isemriid + 'h', mid: 'Kalite kararı bekleniyor', badge: { text: 'HOLD', tone: 'red' } });
     for (const o of kkWait(r)) follow.push({ ...base, key: o.k3_isemriopid, mid: `${o.k3_sira / 10}. ${o.k3_ad}`, midSub: o.k3_operator, badge: { text: 'KK onayı bekliyor', tone: 'amber' } });
     for (const o of mine(r).filter(o => o.k3_durum === C(1))) follow.push({ ...base, key: o.k3_isemriopid, mid: `${o.k3_sira / 10}. ${o.k3_ad}`, midSub: [stName(o), o.k3_operator].filter(Boolean).join(' · '), right: dur(sinceMin(o.k3_baslangic)), badge: { text: 'Devam ediyor', tone: 'blue' } });
@@ -107,9 +108,10 @@ function Run({ id, onBack }: { id: string; onBack: () => void }) {
   const me = useMe();
   const [d, setD] = useState<Awaited<ReturnType<typeof loadWorkOrder>> | null>(null);
   const [ist, setIst] = useState<Rec[]>([]);
+  const [urun, setUrun] = useState<Rec[]>([]);
   const [open, setOpen] = useState<string | null>(null);
   const load = useCallback(async () => {
-    const w = await loadWorkOrder(id); setD(w);
+    const [w, us] = await Promise.all([loadWorkOrder(id), urunlerOf(id)]); setD(w); setUrun(us);
     const cur = (o: string | null) => w.ops.find(x => x.k3_isemriopid === o);
     setOpen(o => (o && cur(o) && (cur(o)!.k3_durum === C(1) || cur(o)!.k3_durum === C(0) || (cur(o)!._needKk && !cur(o)!.k3_kkonay && cur(o)!.k3_durum === C(3))) ? o : null) ?? (w.ops.find(x => x.k3_durum === C(1)) ?? w.ops.find(x => x.k3_durum === C(0)) ?? w.ops.find(x => x.k3_durum === C(3) && x._needKk && !x.k3_kkonay))?.k3_isemriopid ?? null);
   }, [id]);
@@ -126,6 +128,7 @@ function Run({ id, onBack }: { id: string; onBack: () => void }) {
         {ie.k3_durum === C(3) && <p className="warn">HOLD: kalite kararı bekleniyor. Adım başlatılamaz.</p>}
         {!ie.k3_g2onay && <p className="warn">G2 üretime izin verilmemiş.</p>}
       </div>
+      <UrunKalip ie={ie} urun={urun} onDone={load} />
       <ol className="trace">
         {ops.map(o => (
           <li key={o.k3_isemriopid} className={o.k3_durum === C(3) || o.k3_durum === C(4) ? 'done' : o.k3_durum === C(1) ? '' : 'pending'}>
@@ -157,6 +160,11 @@ function OpPanel({ ie, op, ops, ist, me, tk, cy, reload }: { ie: Rec; op: Rec; o
   const [kkSelf, setKkSelf] = useState(false);
   const hold = blockingHold(ops, op);
   const station = ist.find(s => s.k3_istasyonid === st);
+  const [taslak, setTaslak] = useState(false); // yazılmış ama kaydedilmemiş lot
+  const bitir = () => run(async () => {
+    if (taslak) throw new Error('HM lotu yazılmış ama kaydedilmemiş. Önce "Lotu kaydet"e basın ya da alanları temizleyin.');
+    await finishOp(op, ops, gozlem, byId); await reload(); return `${op.k3_ad} tamamlandı`;
+  });
 
   return (
     <div className="op-panel">
@@ -176,7 +184,7 @@ function OpPanel({ ie, op, ops, ist, me, tk, cy, reload }: { ie: Rec; op: Rec; o
           </Field>
           {station && !station.k3_kalibrasyonbitis && [C(0), C(1), C(2), C(8), C(9)].includes(station.k3_tur) && <p className="muted small">{station.k3_kod} için kalibrasyon / doğrulama tarihi sistemde tanımlı değil (FR-QUA-001-01).</p>}
           <div className="actions">
-            <button className="primary big" disabled={busy || !!hold} onClick={() => run(async () => { await startOp(ie, op, ops, station, me); await reload(); return `${op.k3_ad} başladı`; })}>Başlat</button>
+            <button className="primary big" disabled={busy || !!hold} onClick={() => run(async () => { await startOp(ie, op, ops, station, me, byId); await reload(); return `${op.k3_ad} başladı`; })}>Başlat</button>
           </div>
           <details><summary className="muted small">Bu adım uygulanmayacak</summary>
             <Field label="Gerekçe"><input value={ud} onChange={e => setUd(e.target.value)} /></Field>
@@ -187,11 +195,11 @@ function OpPanel({ ie, op, ops, ist, me, tk, cy, reload }: { ie: Rec; op: Rec; o
 
       {op.k3_durum === C(1) && (
         <>
-          {op._mz && <Consume ie={ie} op={op} tk={tk} me={me} reload={reload} />}
+          {op._mz && <Consume ie={ie} op={op} tk={tk} me={me} reload={reload} onTaslak={setTaslak} />}
           {op._kur && <Cycle ie={ie} op={op} cy={cy} ist={ist} me={me} reload={reload} />}
           {!op._mz && tk.length > 0 && <UsedLots tk={tk} byId={byId} />}
           <Field label="Gözlem / kayıt ref."><textarea rows={2} value={gozlem} onChange={e => setGozlem(e.target.value)} /></Field>
-          <button className="primary big" disabled={busy} onClick={() => run(async () => { await finishOp(op, gozlem, op._kur); await reload(); return `${op.k3_ad} tamamlandı`; })}>Bitir</button>
+          <button className="primary big" disabled={busy} onClick={bitir}>Bitir</button>
         </>
       )}
 
@@ -218,6 +226,12 @@ function OpPanel({ ie, op, ops, ist, me, tk, cy, reload }: { ie: Rec; op: Rec; o
           ))}
         </>
       )}
+      {op._mz && [C(3), C(4)].includes(op.k3_durum) && ie.k3_durum === C(2) && (
+        <details><summary className="muted small">Eksik lot kaydı ekle</summary>
+          <p className="muted small">Bu adım bitmiş; burada yalnız kullanılmış ama kaydı unutulmuş lotu ekleyin.</p>
+          <Consume ie={ie} op={op} tk={tk} me={me} reload={reload} />
+        </details>
+      )}
     </div>
   );
 }
@@ -227,7 +241,7 @@ function UsedLots({ tk, byId }: { tk: Rec[]; byId: Map<string, Rec> }) {
   return <p className="small">Kullanılan lotlar: {tk.map(t => `${t.k3_ad.split(' / ')[1]} (${fmtNum(t.k3_miktar, 3)})`).join(', ')}</p>;
 }
 
-function Consume({ ie, op, tk, me, reload }: { ie: Rec; op: Rec; tk: Rec[]; me: string; reload: () => Promise<void> }) {
+function Consume({ ie, op, tk, me, reload, onTaslak }: { ie: Rec; op: Rec; tk: Rec[]; me: string; reload: () => Promise<void>; onTaslak?: (v: boolean) => void }) {
   const { byId } = useMasters();
   const { busy, run } = useAction();
   const [lot, setLot] = useState('');
@@ -236,6 +250,8 @@ function Consume({ ie, op, tk, me, reload }: { ie: Rec; op: Rec; tk: Rec[]; me: 
   const [chk, setChk] = useState<ConsumeCheck | null>(null);
   const [ger, setGer] = useState('');
   const gerRef = useRef<HTMLInputElement>(null);
+  const yazili = !!(lot.trim() || miktar.trim());
+  useEffect(() => { onTaslak?.(yazili); }, [yazili, onTaslak]);
   const [liste, setListe] = useState<IeListe | null>(null);
   const adet = () => sayiOku(miktar, 'Kullanılan miktar') ?? NaN, sure = () => sayiOku(dk, 'Dışarıda kalınan süre') ?? 0;
   const check = () => run(async () => { setChk(await checkConsume(ie, op, lot, adet(), sure(), byId)); });
@@ -329,7 +345,7 @@ function Cycle({ ie, op, cy, ist, me, reload }: { ie: Rec; op: Rec; cy: Rec[]; i
         <Field label="DAQ"><select value={v.daq} onChange={s('daq')}><option value="">Manuel okuma</option>{daq.map(x => <option key={x.k3_istasyonid} value={x.k3_istasyonid}>{x.k3_kod} · {x.k3_ad}</option>)}</select></Field>
         <Field label="Reçete / şartname ve rev."><input value={v.recete} onChange={s('recete')} /></Field>
         <Field label="Kalıp"><input value={v.kalip} onChange={s('kalip')} /></Field>
-        <Field label="Sıcaklık hedef (°C)"><input data-nokta inputMode="decimal" value={v.sh} onChange={s('sh')} /></Field>
+        <Field label="Sıcaklık hedef (°C)" hint={v.sonuc === C(1) ? '"Parametreler uygun" için hedef, limitler, süre ve saatler zorunlu' : undefined}><input data-nokta inputMode="decimal" value={v.sh} onChange={s('sh')} /></Field>
         <Field label="Alt / üst limit (°C)"><div className="grid2"><input data-nokta inputMode="decimal" placeholder="alt" value={v.sa} onChange={s('sa')} /><input data-nokta inputMode="decimal" placeholder="üst" value={v.su} onChange={s('su')} /></div></Field>
         <Field label="Kürleme süresi (dk)"><input inputMode="numeric" value={v.sure} onChange={s('sure')} /></Field>
         <Field label="Basınç / pres kuvveti (birimiyle)"><input value={v.basinc} onChange={s('basinc')} placeholder="ör. 6 bar mutlak / 80 ton" /></Field>

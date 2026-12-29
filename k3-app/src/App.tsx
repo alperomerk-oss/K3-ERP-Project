@@ -24,9 +24,11 @@ import SatinAlma from './SatinAlma';
 import OnayMatrisi from './OnayMatrisi';
 import MalzemePlani from './MalzemePlani';
 import Malzemeler from './Malzemeler';
+import Operasyonlar from './Operasyonlar';
+import Kaliplar from './Kaliplar';
 import Bom from './Bom';
 
-export type PageId = 'home' | 'teklif' | 'siparis' | 'malkabul' | 'lot' | 'iz' | 'rapor' | 'isemri' | 'uretim' | 'ncr' | 'fqc' | 'fai' | 'capa' | 'scar' | 'sevk' | 'musteri' | 'satinalma' | 'onaymatrisi' | 'malzeme' | 'bom' | 'plan';
+export type PageId = 'home' | 'teklif' | 'siparis' | 'malkabul' | 'lot' | 'iz' | 'rapor' | 'isemri' | 'uretim' | 'ncr' | 'fqc' | 'fai' | 'capa' | 'scar' | 'sevk' | 'musteri' | 'satinalma' | 'onaymatrisi' | 'malzeme' | 'bom' | 'plan' | 'operasyon' | 'kalip';
 export type Route = { page: PageId; id?: string; q?: string };
 const NavCtx = createContext<(r: Route) => void>(() => {});
 export const useNav = () => useContext(NavCtx);
@@ -40,7 +42,7 @@ export const MENU: { title?: string; items: Item[] }[] = [
   { title: 'Kalite', items: [{ id: 'ncr', label: 'Uygunsuzluk (NCR)', icon: 'kalite' }, { id: 'fqc', label: 'Final muayene (FQC)', icon: 'fqc' }, { id: 'fai', label: 'İlk parça (FAI)', icon: 'fai' }, { id: 'capa', label: 'CAPA / 8D', icon: 'capa' }, { id: 'scar', label: 'Tedarikçi SCAR', icon: 'scar' }] },
   { title: 'Lojistik', items: [{ id: 'sevk', label: 'Sevkiyat ve CoC', icon: 'sevk' }] },
   { title: 'İzleme ve raporlar', items: [{ id: 'iz', label: 'İzlenebilirlik', icon: 'iz' }, { id: 'rapor', label: 'KPI panosu', icon: 'rapor' }] },
-  { title: 'Ana veri', items: [{ id: 'musteri', label: 'Müşteriler', icon: 'operator' }, { id: 'malzeme', label: 'Malzemeler', icon: 'lot' }, { id: 'onaymatrisi', label: 'Onay matrisi', icon: 'kalite' }] },
+  { title: 'Ana veri', items: [{ id: 'musteri', label: 'Müşteriler', icon: 'operator' }, { id: 'malzeme', label: 'Malzemeler', icon: 'lot' }, { id: 'operasyon', label: 'Operasyonlar', icon: 'uretim' }, { id: 'kalip', label: 'Kalıplar', icon: 'makine' }, { id: 'onaymatrisi', label: 'Onay matrisi', icon: 'kalite' }] },
   { title: 'Sıradaki modüller', items: [
     { id: 'makine', label: 'Makineler ve kalibrasyon', icon: 'makine', soon: true },
   ] },
@@ -53,6 +55,8 @@ function Page({ route }: { route: Route }) {
     case 'satinalma': return <SatinAlma initialId={route.id} q={route.q} />;
     case 'onaymatrisi': return <OnayMatrisi />;
     case 'malzeme': return <Malzemeler initialId={route.id} />;
+    case 'operasyon': return <Operasyonlar />;
+    case 'kalip': return <Kaliplar initialId={route.id} />;
     case 'plan': return <MalzemePlani initialId={route.id} />;
     case 'bom': return <Bom initialId={route.id} q={route.q} />;
     case 'siparis': return <Siparisler />;
@@ -86,7 +90,7 @@ export default function App() {
   }, []);
   const current = MENU.flatMap(g => g.items).find(i => i.id === route.page);
   return (
-    <MsgProvider>
+    <MsgProvider sayfa={n}>
       <NavCtx.Provider value={go}>
         <div className={`shell ${open ? 'drawer-open' : ''}`}>
           <aside className="sidebar" aria-label="Ana menü">

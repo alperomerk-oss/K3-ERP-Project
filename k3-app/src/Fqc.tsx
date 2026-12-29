@@ -37,8 +37,8 @@ function FqcList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: () =>
   const fpy = done.length ? (done.filter(r => r.k3_sonuc === C(0)).length / done.length) * 100 : null;
   const waiting = ies.filter(i => i.k3_durum === C(4) && !all.some(r => ref(r, 'k3_isemri') === i.k3_isemriid && r.k3_durum !== C(2)));
   const follow: FollowRow[] = [
-    ...waiting.map(i => ({ key: i.k3_isemriid, title: i.k3_iseno, sub: byId.get(ref(i, 'k3_musteri') ?? '')?.k3_ad, mid: `${i.k3_parcano ?? ''} ${i.k3_parcaadi ?? ''}`, right: fmtDate(i.k3_plabit), badge: { text: 'Üretim bitti, FQC açılmadı', tone: 'red' as Tone }, onClick: onNew })),
-    ...all.filter(r => r.k3_durum === C(0)).map(r => ({ key: r.k3_muayeneid, title: r.k3_muayeneno, sub: ie(r)?.k3_iseno, mid: `${r.k3_parcano ?? ''} ${r.k3_parcarev ?? ''}`, midSub: r.k3_muayeneci, right: fmtDate(r.k3_baslangic?.slice(0, 10)), badge: { text: 'Muayene sürüyor', tone: 'amber' as Tone }, onClick: () => onOpen(r.k3_muayeneid) })),
+    ...waiting.map(i => ({ key: i.k3_isemriid, tarih: i.k3_plabit, title: i.k3_iseno, sub: byId.get(ref(i, 'k3_musteri') ?? '')?.k3_ad, mid: `${i.k3_parcano ?? ''} ${i.k3_parcaadi ?? ''}`, right: fmtDate(i.k3_plabit), badge: { text: 'Üretim bitti, FQC açılmadı', tone: 'red' as Tone }, onClick: onNew })),
+    ...all.filter(r => r.k3_durum === C(0)).map(r => ({ key: r.k3_muayeneid, tarih: ie(r)?.k3_plabit, title: r.k3_muayeneno, sub: ie(r)?.k3_iseno, mid: `${r.k3_parcano ?? ''} ${r.k3_parcarev ?? ''}`, midSub: r.k3_muayeneci, right: fmtDate(r.k3_baslangic?.slice(0, 10)), badge: { text: 'Muayene sürüyor', tone: 'amber' as Tone }, onClick: () => onOpen(r.k3_muayeneid) })),
   ];
   const cols: Col<Rec>[] = [
     { key: 'no', title: 'FQC', value: r => r.k3_muayeneno, filter: 'text', hideMobileLabel: true, render: r => <><b>{r.k3_muayeneno}</b><div className="muted small">{fmtDate(r.k3_baslangic?.slice(0, 10))}</div></> },
@@ -212,7 +212,7 @@ function Detail({ id, onBack }: { id: string; onBack: () => void }) {
           <tbody>{chk.map((x, i) => (
             <tr key={x.it.key}>
               <td>{i + 1}</td><td style={{ whiteSpace: 'normal' }}>{x.it.ad}</td><td data-l="Kriter: " className="muted small">{x.it.kriter}</td>
-              <td data-l="Sonuç: ">{x.it.auto ? (x.s ? <Badge text={ANS[x.s]} tone={x.s === 'E' ? 'green' : 'red'} /> : <span className="muted small">ölçümden</span>)
+              <td data-l="Sonuç: ">{x.it.auto ? (x.s ? <Badge text={ANS[x.s]} tone={x.s === 'E' ? 'green' : 'red'} /> : <span className="muted small">{x.it.auto === 'sevk' ? 'sevkiyatta' : 'ölçümden'}</span>)
                 : open ? <div className="chips">{(['E', 'H', 'UD'] as const).map(k => <button key={k} className={x.s === k ? 'on' : ''} disabled={busy} onClick={() => setAns(x.it.key, { s: k })}>{ANS[k]}</button>)}</div>
                 : x.s ? <Badge text={ANS[x.s]} tone={x.s === 'E' ? 'green' : x.s === 'H' ? 'red' : 'grey'} /> : '—'}</td>
               <td data-l="Gözlem: ">{x.it.auto || !open ? <span className="small">{x.not}</span>

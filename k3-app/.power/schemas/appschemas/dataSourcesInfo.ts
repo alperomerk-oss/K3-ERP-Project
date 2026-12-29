@@ -47,6 +47,13 @@ export const dataSourcesInfo = {
     "dataSourceType": "Dataverse",
     "apis": {}
   },
+  "k3_kalips": {
+    "tableId": "",
+    "version": "",
+    "primaryKey": "k3_kalipid",
+    "dataSourceType": "Dataverse",
+    "apis": {}
+  },
   "k3_olcums": {
     "tableId": "",
     "version": "",

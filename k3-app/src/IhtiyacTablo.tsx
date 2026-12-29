@@ -24,7 +24,7 @@ export function IhtiyacTablo({ veri, onTalep }: { veri: Ihtiyac; onTalep?: () =>
             <tr key={`${s.malzeme}-${i}`}>
               <td><b>{m?.k3_ad}</b><div className="muted small">{m?.k3_kod}{s.kritik ? ' · KRİTİK' : ''}{s.alternatif.length ? ` · muadil: ${s.alternatif.map(a => byId.get(a)?.k3_ad).filter(Boolean).join(', ')}` : ''}</div></td>
               <td data-l="İhtiyaç: ">{fmtNum(s.miktar, 3)} {b}</td><td data-l="Ayrılan: ">{fmtNum(s.ayrilan, 3)}</td><td data-l="Serbest stoktan: ">{fmtNum(s.stok, 3)}</td><td data-l="Yolda: ">{fmtNum(s.yolda, 3)}{not(true)}</td>
-              <td data-l="Eksik: ">{s.eksik > 0 ? <Badge text={`${fmtNum(s.eksik, 3)} ${b}`} tone="red" /> : <span className="muted">—</span>}{not(false)}</td>
+              <td data-l="Eksik: ">{s.eksik > 0 ? <Badge text={`${fmtNum(s.eksik, 3)} ${b}`} tone="red" /> : <span className="muted">—</span>}{not(false)}{s.eksik > 0 && s.lotlar.length > 0 && <div className="muted small">Uygun lot var ({s.lotlar.join(', ')}) ama bu işin eksiğini karşılamıyor: miktarı yetersiz, başlangıcı daha erken işlere sayılmış veya son kullanma tarihi iş bitmeden doluyor.</div>}</td>
             </tr>); })}
           {veri.bomsuz.map((k, i) => <tr key={k.k3_sipariskalemiid ?? i}><td colSpan={6}><Badge text="BOM yok" tone="red" /> {k.k3_musteriparcano || 'Parça no yazılmamış'} {k.k3_teknikresimrev} · {fmtNum(k.k3_miktar)} adet — ihtiyacı hesaplanamadı. {k.k3_musteriparcano && <button className="link" onClick={() => bomAc(k)}>BOM hazırla</button>}</td></tr>)}
           {!veri.satirlar.length && !veri.bomsuz.length && <tr><td colSpan={6} className="muted">Açık malzeme ihtiyacı yok.</td></tr>}

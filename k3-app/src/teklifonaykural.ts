@@ -1,6 +1,7 @@
 // Teklif iç onayı ve müşteriye gönderim (mail taslağı + gönderim kaydı).
 // Akış: Taslak → Onayda (onay zinciri) → Onaylandı → [Müşteriye gönder: To/CC/konu/ileti] → Gönderildi.
-import { bind, C, create, fmtDate, fmtNum, get, label, list, nowIso, PARA, ref, SET, update, type Rec } from './data';
+import { bind, C, create, fmtDate, fmtNum, get, label, list, nowIso, PARA, ref, SET, today, update, type Rec } from './data';
+import { tarihHatalari } from './teklifkural';
 import { buildChain, BT, done, loadRules, log, MAIL_RE, onayla, parseChain, type Kullanici } from './onay';
 import { listKisiler, recipients } from './musterikural';
 import { anaTutar, kurMetni, kurOku, tlTutari, toplamOku, tutarMetni } from './para';
@@ -29,6 +30,9 @@ const baglam = async (t: Rec, m?: Rec) => ({ tutarTL: tlTutari(t), yeni: await y
 export async function submitTeklif(t: Rec, m: Rec | undefined, u: Kullanici) {
   if (t.k3_durum !== TD.taslak) throw new Error('Yalnız taslak teklif onaya gönderilir.');
   if (!(t.k3_toplam > 0)) throw new Error('Teklif tutarı 0; kalemleri ve fiyatları kontrol edin.');
+  const ks = await list(SET.teklifkalemi, { select: ['k3_satir', 'k3_termin'], filter: `_k3_teklif_value eq ${t.k3_teklifid}` });
+  const h = tarihHatalari(t.k3_gecerlilik, ks.map(k => ({ satir: k.k3_satir, termin: k.k3_termin ?? undefined })), today());
+  if (h.length) throw new Error(`${h.join('; ')}. "Düzenle" ile yeni tarih verin.`);
   const chain = buildChain(await loadRules(BT.teklif), await baglam(t, m));
   const hz = t.k3_hazirlayan || u.name;
   await update(SET.teklif, t.k3_teklifid, { k3_durum: TD.onayda, k3_hazirlayan: hz, k3_onayzinciri: JSON.stringify(chain), k3_onaylayan: null, k3_onayzamani: null,
@@ -58,7 +62,7 @@ export async function returnTeklif(t: Rec, note: string, who: string) {
 // ---------------------------------------------------------------- mail içeriği
 const kalemMetni = (t: Rec, ks: Rec[]) => ks.map(k => `  ${k.k3_satir}  ${k.k3_musteriparcano} — ${fmtNum(k.k3_miktar)} adet × ${fmtNum(k.k3_birimfiyat)} ${kalemPara(k, t)}${k.k3_termin ? ` — sevkiyat termini ${fmtDate(k.k3_termin)}` : ''}`);
 /** Onaylayana giden mail: müşterinin göreceği teklif bilgileri. */
-export const onayOzeti = (t: Rec, m: Rec | undefined, who: string): [string, string][] => [['Müşteri', `${m?.k3_kod ?? ''} ${m?.k3_ad ?? ''}`.trim()], ['Toplam', teklifTutari(t)], ['Kur', teklifKuru(t)], ['Geçerlilik tarihi', fmtDate(t.k3_gecerlilik)], ['Ödeme şartı', t.k3_odemesarti ?? ''], ['Hazırlayan', t.k3_hazirlayan || who]];
+export const onayOzeti = (t: Rec, m: Rec | undefined, who: string): [string, string][] => [['Müşteri', `${m?.k3_kod ?? ''} ${m?.k3_ad ?? ''}`.trim()], ['Toplam', teklifTutari(t)], ['Kur', teklifKuru(t)], ['Geçerlilik tarihi', fmtDate(t.k3_gecerlilik)], ['Ödeme şartı', t.k3_odemesarti ?? ''], ['Sevkiyat şartı', t.k3_sevksarti ?? ''], ['Hazırlayan', t.k3_hazirlayan || who]];
 export const onayTablosu = (t: Rec, ks: Rec[]) => ({ baslik: ['Satır', 'Parça no', 'Adet', 'Birim fiyat', 'Sevkiyat termini'], satirlar: ks.map(k => [String(k.k3_satir ?? ''), k.k3_musteriparcano ?? '', fmtNum(k.k3_miktar), `${fmtNum(k.k3_birimfiyat)} ${kalemPara(k, t)}`, fmtDate(k.k3_termin)]) });
 export const onayMetni = (t: Rec, m: Rec | undefined, ks: Rec[], who: string) => [...onayOzeti(t, m, who).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`), '', 'Kalemler:', ...kalemMetni(t, ks)].join('\n');
 
@@ -74,7 +78,8 @@ export async function defaultMail(t: Rec, m0: Rec | undefined, ks: Rec[], who: s
     `Toplam: ${teklifTutari(t)}`,
     teklifKuru(t) ? `Kur: ${teklifKuru(t)}` : '',
     t.k3_gecerlilik ? `Geçerlilik: ${fmtDate(t.k3_gecerlilik)}` : '',
-    t.k3_odemesarti ? `Ödeme şartı: ${t.k3_odemesarti}` : '', '',
+    t.k3_odemesarti ? `Ödeme şartı: ${t.k3_odemesarti}` : '',
+    t.k3_sevksarti ? `Sevkiyat şartı: ${t.k3_sevksarti}` : '', '',
     'Teklif formu ektedir.', '',
     'Saygılarımızla,', who, 'K3 Kompozit',
   ].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');

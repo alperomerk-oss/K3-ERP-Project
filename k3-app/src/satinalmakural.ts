@@ -5,6 +5,7 @@ import { bind, C, create, fmtDate, fmtNum, get, label, list, nowIso, PARA, ref, 
 import { g1Sart } from './g1kural';
 import { saDurumu, saKalan, sayi, sayiOku, sayiYaz, ucHane, yuvarla } from './ihtiyac';
 import type { PlanSatir } from './isler';
+import { listByIds } from './malzemekural';
 import { buildChain, BT, done, loadRules, log, MAIL_RE, onayla, parseChain, type Kullanici } from './onay';
 
 export const SD = { taslak: C(0), onayda: C(1), onayli: C(2), ret: C(3), kismi: C(4), tam: C(5), iptal: C(6) };
@@ -15,7 +16,7 @@ const OTL_ONAYLI = C(0); // tedarikci.k3_onaydurumu: Onaylı
 
 // ================================================================ SAT
 export type Flow = { coc: boolean; coa: boolean; sds: boolean; rafomru: string; ozel: string };
-export type SatLine = { id?: string; satir: number; malzeme: string; tanim: string; sartname: string; miktar: string; birimi?: number; ihtiyac: string; tedarikci: string; tedteklif: string; tedtekliftarih: string; sipariskalemi: string; kritik: boolean; flow: Flow; saedilen?: number };
+export type SatLine = { id?: string; satir: number; malzeme: string; tanim: string; sartname: string; miktar: string; birimi?: number; ihtiyac: string; tedarikci: string; tedteklif: string; tedtekliftarih: string; sipariskalemi: string; kritik: boolean; flow: Flow; saedilen?: number; /** "Önerilen tedarikçi var" kutusu; kayda yazılmaz. */ tedVar?: boolean };
 export type SatForm = { talepeden: string; birim: string; tarih: string; kaynak?: number; siparis: string; isemri: string; gerekce: string; acil: boolean; lines: SatLine[] };
 
 export const emptyFlow = (): Flow => ({ coc: true, coa: false, sds: false, rafomru: '', ozel: '' });
@@ -71,7 +72,8 @@ export function satEksik(f: SatForm, byId: Map<string, Rec>): { eksik: string[];
     if (l.birimi == null) e.push(`${p}: birim zorunlu`);
     if (!l.ihtiyac) e.push(`${p}: ihtiyaç tarihi zorunlu`);
     if (!l.sartname.trim()) e.push(`${p}: şartname / spesifikasyon rev zorunlu`);
-    if (l.tedteklif.trim() && !l.tedarikci) e.push(`${p}: önerilen tedarikçi zorunlu (teklif no yazılmış)`);
+    if (l.tedVar && !l.tedarikci) e.push(`${p}: önerilen tedarikçi seçilmeli (yoksa "Önerilen tedarikçi var" işaretini kaldırın)`);
+    else if (l.tedteklif.trim() && !l.tedarikci) e.push(`${p}: önerilen tedarikçi zorunlu (teklif no yazılmış)`);
     const t = l.tedarikci ? byId.get(l.tedarikci) : undefined;
     if (t && t.k3_onaydurumu !== OTL_ONAYLI) {
       if (!f.acil) e.push(`${p}: önerilen tedarikçi ${t.k3_ad} OTL'de onaylı değil (yalnız acil alımda olur, QP-PUR-002 §11)`);
@@ -239,7 +241,7 @@ export async function createSaFromLines(sel: { k: Rec; ted: string; miktar: numb
     const flow = defaultFlowdown(xs.map(x => x.k), byId);
     const c = await create(SET.satinalma, {
       'k3_tedarikci@odata.bind': bind(SET.tedarikci, ted), ...(sipIds.length === 1 ? { 'k3_siparis@odata.bind': bind(SET.siparis, sipIds[0]) } : {}),
-      k3_tarih: today(), k3_durum: PD.taslak, k3_eslesme: C(0), k3_hazirlayan: who, k3_parabirimi: C(0), k3_acil: !!acil, k3_kritik: kritik, k3_ilgilikisi: t?.k3_eposta ?? null, k3_tedarikciteklifno: teklif || null,
+      k3_tarih: today(), k3_durum: PD.taslak, k3_eslesme: C(0), k3_hazirlayan: who, k3_parabirimi: C(0), k3_acil: !!acil, k3_kritik: kritik, k3_ilgilikisi: t?.k3_eposta ?? null, k3_tedarikciteklifno: teklif || null, k3_teslimyeri: 'K3 Fabrika',
       k3_flowdown: JSON.stringify(flow), k3_sartlar: flow.join('\n'),
       k3_gecmis: log(undefined, who, `SA taslağı açıldı: ${satIds.map(id => sats.get(id)?.k3_satno).join(', ')} talep(ler)inden ${xs.length} kalem.${t && t.k3_onaydurumu !== OTL_ONAYLI ? ' UYARI: tedarikçi OTL\'de onaylı değil.' : ''}`),
     });
@@ -263,8 +265,13 @@ export async function createSaFromLines(sel: { k: Rec; ted: string; miktar: numb
 export const loadSa = async (id: string) => {
   const sa = await get(SET.satinalma, id);
   const ks = await list(SET.satinalmakalemi, { filter: `_k3_satinalma_value eq ${id}`, orderBy: ['k3_satir asc'] });
+  const sat = await listByIds(SET.satkalemi, 'k3_satkalemiid', ks.map(k => ref(k, 'k3_satkalemi') ?? ''), { select: ['k3_satkalemiid', 'k3_ihtiyactarihi'] });
+  ks.forEach(k => { k._ihtiyac = sat.find(s => s.k3_satkalemiid === ref(k, 'k3_satkalemi'))?.k3_ihtiyactarihi ?? undefined; });
   return { sa, ks };
 };
+/** Termini talepteki ihtiyaç tarihinden sonra olan satırlar; engellemez, onaylayan görür. */
+export const gecTerminler = (ks: Rec[]): string[] => ks.filter(k => k.k3_termin && k._ihtiyac && k.k3_termin > k._ihtiyac)
+  .map(k => `satır ${k.k3_satir}: termin ${fmtDate(k.k3_termin)}, ihtiyaç ${fmtDate(k._ihtiyac)}`);
 export type SaHead = { parabirimi?: number; tlkarsiligi: string; odemesarti: string; teslimyeri: string; tedarikciteklifno: string; ilgilikisi: string; flow: string[] };
 export type SaLineEdit = { id: string; miktar: string; birimfiyat: string; termin: string; sartname: string };
 export const toSaHead = (sa: Rec): SaHead => {
@@ -307,6 +314,7 @@ export function checkSaReady(sa: Rec, ks: Rec[]): string[] {
   ks.forEach(k => {
     if (!(k.k3_birimfiyat > 0)) miss.push(`satır ${k.k3_satir} birim fiyat`);
     if (!k.k3_termin) miss.push(`satır ${k.k3_satir} termin`);
+    else if (k.k3_termin < today()) miss.push(`satır ${k.k3_satir} termin (geçmiş tarih olamaz)`);
     if (!k.k3_sartname) miss.push(`satır ${k.k3_satir} şartname`);
   });
   if (!sa.k3_odemesarti) miss.push('ödeme şartı');
@@ -323,7 +331,7 @@ export async function submitSa(sa: Rec, ks: Rec[], ted: Rec | undefined, u: Kull
   const tutarTL = (sa.k3_parabirimi ?? C(0)) === C(0) ? sa.k3_toplam ?? 0 : sa.k3_tlkarsiligi ?? null;
   const chain = buildChain(await loadRules(BT.sa), { tutarTL, yeni: !!ted && ted.k3_onaydurumu !== OTL_ONAYLI, kritik: !!sa.k3_kritik, acil: !!sa.k3_acil });
   await update(SET.satinalma, sa.k3_satinalmaid, { k3_durum: PD.onayda, k3_onayzinciri: JSON.stringify(chain), k3_hazirlayan: sa.k3_hazirlayan || u.name,
-    k3_gecmis: log(sa, u.name, `Onaya gönderildi: ${fmtNum(sa.k3_toplam)} ${label(PARA, sa.k3_parabirimi)}${tutarTL != null ? ` (≈ ${fmtNum(tutarTL)} TL)` : ''} → ${chain.map(a => a.rol).join(' → ')}.`) });
+    k3_gecmis: log(sa, u.name, `Onaya gönderildi: ${fmtNum(sa.k3_toplam)} ${label(PARA, sa.k3_parabirimi)}${tutarTL != null ? ` (≈ ${fmtNum(tutarTL)} TL)` : ''} → ${chain.map(a => a.rol).join(' → ')}.${gecTerminler(ks).length ? ` UYARI: ihtiyaç tarihinden geç termin (${gecTerminler(ks).join('; ')}).` : ''}`) });
   return chain;
 }
 export async function approveSa(sa: Rec, u: Kullanici, adminGerekce?: string) {

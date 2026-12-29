@@ -34,7 +34,7 @@ function ScarList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: () =
   const answered = all.filter(r => r.k3_yanittarih && r.k3_yanittermin);
   const onTime = answered.filter(r => r.k3_yanittarih.slice(0, 10) <= r.k3_yanittermin).length;
   const follow: FollowRow[] = acik.map(r => {
-    const base = { key: r.k3_scarid, title: r.k3_scarno, sub: ted(r), mid: r.k3_etkilenen ?? '', midSub: String(r.k3_tanim ?? '').slice(0, 90), right: fmtDate(r.k3_durum === C(2) ? r.k3_dogtermin : r.k3_yanittermin), onClick: () => onOpen(r.k3_scarid) };
+    const base = { tarih: r.k3_durum === C(2) ? r.k3_dogtermin : r.k3_yanittermin, key: r.k3_scarid, title: r.k3_scarno, sub: ted(r), mid: r.k3_etkilenen ?? '', midSub: String(r.k3_tanim ?? '').slice(0, 90), right: fmtDate(r.k3_durum === C(2) ? r.k3_dogtermin : r.k3_yanittermin), onClick: () => onOpen(r.k3_scarid) };
     const d = r.k3_durum;
     const badge = d === C(0) ? { text: scarOverdue(r) ? 'Yanıt süresi geçti (≤10 iş günü)' : 'Tedarikçi yanıtı bekleniyor', tone: (scarOverdue(r) ? 'red' : 'amber') as Tone }
       : d === C(1) ? { text: 'Yanıtı değerlendir', tone: 'blue' as Tone }

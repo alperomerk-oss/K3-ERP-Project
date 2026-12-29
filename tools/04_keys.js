@@ -8,6 +8,7 @@ const KEYS = [
   ['k3_urun', 'k3_key_urunkodu', 'Ürün ID', ['k3_urunkodu']],
   ['k3_sayac', 'k3_key_sayac', 'Sayaç', ['k3_ad']],
   ['k3_bom', 'k3_key_bomanahtar', 'BOM anahtarı', ['k3_anahtar']],
+  ['k3_kalip', 'k3_key_kalipno', 'Kalıp no', ['k3_kalipno']],
 ];
 (async () => {
   const LANG = (await api('GET', 'organizations?$select=languagecode')).value[0].languagecode;

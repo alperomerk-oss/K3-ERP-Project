@@ -32,7 +32,7 @@ export default function Siparisler() {
   const follow: FollowRow[] = [];
   for (const r of acik) {
     const i = info.get(r.k3_siparisid)!;
-    const base = { title: r.k3_siparisno, sub: `PO ${r.k3_musteripono ?? '—'}`, mid: cust(r), midSub: i.ks.map(k => k.k3_musteriparcano).filter(Boolean).join(', '), right: `${i.adet} adet`, onClick: () => open(r) };
+    const base = { tarih: i.termin, title: r.k3_siparisno, sub: `PO ${r.k3_musteripono ?? '—'}`, mid: cust(r), midSub: i.ks.map(k => k.k3_musteriparcano).filter(Boolean).join(', '), right: `${i.adet} adet`, onClick: () => open(r) };
     if (!r.k3_g1onay) follow.push({ ...base, key: r.k3_siparisid + 'g', badge: { text: 'G1 sözleşme gözden geçirme', tone: 'amber' } });
     if (i.termin) {
       const d = days(i.termin);

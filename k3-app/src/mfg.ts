@@ -9,6 +9,7 @@ import { approvedFai, closeChecks, decided, faiNeed, holdNcrState, openNcr } fro
 import { CEVRIM_SATIRLARI, cevrimlerOf, cevrimSatirlari, kapsamHatasi, type Kapsam } from './cevrim';
 import { g3Kontrol, kalemPartileri, urunBagla } from './partikural';
 import { adetHatasi, kurDisi, urunSec, yeniPartiNo } from './planlama';
+import { eksikTuketim, kurHatasi, type Adim, type An } from './uretimkural';
 
 export const G2_ITEMS = [
   { n: 4, t: 'Çizim, BOM, rota, iş talimatları ve müşteri özel şartları güncel', ref: 'K3-AKIS-002; FR-SAL-002-02' },
@@ -21,13 +22,15 @@ export const G2_ITEMS = [
 /** `oto`: programın yazdığı kanıt; kişi değiştirene kadar güncel stokla yenilenir. */
 export type G2State = Record<number, { d: 'T' | 'B' | 'UD'; k: string; oto?: string }>;
 export const parseG2 = (s?: string): G2State => { try { return s ? JSON.parse(s) : {}; } catch { return {}; } };
+/** Ekrandaki sıra (1–6). Kayıttaki anahtar formdaki numaradır (4–9) ve değişmez. */
+export const g2No = (n: number) => n - G2_ITEMS[0].n + 1;
 export const g2Missing = (g: G2State) => G2_ITEMS.filter(i => { const x = g[i.n]; return !x || x.d === 'B' || !x.k?.trim(); });
 
 const chunks = async <T,>(xs: T[], f: (x: T) => Promise<unknown>, n = 8) => { for (let i = 0; i < xs.length; i += n) await Promise.all(xs.slice(i, i + n).map(f)); };
 const minutes = (a?: string, b?: string) => (a && b ? Math.max(0, Math.round((+new Date(b) - +new Date(a)) / 60000)) : 0);
 
 export async function urunlerOf(isemriId: string) {
-  return list(SET.urun, { filter: `_k3_isemri_value eq ${isemriId}`, orderBy: ['k3_urunkodu asc'], select: ['k3_urunid', 'k3_urunkodu', 'k3_durum', 'k3_lot', 'k3_adet'] });
+  return list(SET.urun, { filter: `_k3_isemri_value eq ${isemriId}`, orderBy: ['k3_urunkodu asc'], select: ['k3_urunid', 'k3_urunkodu', 'k3_durum', 'k3_lot', 'k3_adet', 'k3_kalipno'] });
 }
 async function setUrunDurum(isemriId: string, durum: number, onlyFrom?: number[]) {
   const us = await urunlerOf(isemriId);
@@ -36,7 +39,7 @@ async function setUrunDurum(isemriId: string, durum: number, onlyFrom?: number[]
 
 /** Sipariş kaleminin `adet` kadarı için iş emri (parti) açar, rotayı operasyonlara kopyalar ve ürün ID'lerini bağlar. */
 export async function createWorkOrder(p: {
-  sk: Rec; sip: Rec; rotaId: string; steps: { adim: Rec; op: Rec; dahil: boolean }[];
+  sk: Rec; sip: Rec; rotaId: string; /** Sıra listedeki yerdir. */ steps: { op: Rec; dahil: boolean }[];
   parcaadi: string; tur: number; plabas: string; plabit: string; talimat: string; adet: number; ilkUrun?: string;
 }, byId: Map<string, Rec>) {
   const [sk, kp] = await Promise.all([get(SET.sipariskalemi, p.sk.k3_sipariskalemiid, ['k3_miktar']), kalemPartileri(p.sk.k3_sipariskalemiid)]);
@@ -54,12 +57,12 @@ export async function createWorkOrder(p: {
   });
   const id = ie.k3_isemriid as string;
   // G3: FAI requirement for this part number / revision (prototypes always)
-  const fn = await faiNeed(p.sk.k3_musteriparcano, p.sk.k3_teknikresimrev);
-  const fa = fn.need ? undefined : await approvedFai(p.sk.k3_musteriparcano, p.sk.k3_teknikresimrev);
+  const fn = await faiNeed(p.sk.k3_musteriparcano, p.sk.k3_teknikresimrev, ref(p.sip, 'k3_musteri'));
+  const fa = fn.need ? undefined : await approvedFai(p.sk.k3_musteriparcano, p.sk.k3_teknikresimrev, ref(p.sip, 'k3_musteri'));
   await update(SET.isemri, id, { k3_faigerekli: fn.need || p.tur === C(2), ...(fa ? { 'k3_fai@odata.bind': bind(SET.fai, fa.k3_faiid) } : {}) });
-  await chunks(p.steps, s => create(SET.isemriop, {
+  await chunks(p.steps.map((s, i) => ({ ...s, sira: (i + 1) * 10 })), s => create(SET.isemriop, {
     k3_ad: s.op.k3_ad, 'k3_isemri@odata.bind': bind(SET.isemri, id), 'k3_operasyon@odata.bind': bind(SET.operasyon, s.op.k3_operasyonid),
-    k3_sira: s.adim.k3_sira, k3_wi: s.op.k3_wi ?? '', k3_durum: s.dahil ? C(0) : C(4), k3_kkonay: false,
+    k3_sira: s.sira, k3_wi: s.op.k3_wi ?? '', k3_durum: s.dahil ? C(0) : C(4), k3_kkonay: false,
     k3_gozlem: s.dahil ? '' : 'Bu iş emrinde uygulanmıyor (planlamada çıkarıldı).',
   }));
   // Ürünler bağlanamazsa iş emri iptal edilir; iptal iş emrinin ürünleri boşta sayılır, yeniden denenebilir.
@@ -98,7 +101,7 @@ export async function approveG2(ie0: Rec, rol: G2Rol, g0: G2State, who: string, 
   const sip = await get(SET.siparis, ref(ie, 'k3_siparis')!, ['k3_g1onay', 'k3_siparisno', 'k3_durum']);
   if (!sip.k3_g1onay) throw new Error(`Sipariş ${sip.k3_siparisno} için G1 sözleşme onayı verilmemiş. G2 verilemez.`);
   const miss = g2Missing(g);
-  if (miss.length) throw new Error(`G2 için eksik kontrol: ${miss.map(m => `madde ${m.n}`).join(', ')}. "Tamam" için kanıt, "UD" için gerekçe yazılmalı.`);
+  if (miss.length) throw new Error(`G2 için eksik kontrol: ${miss.map(m => `madde ${g2No(m.n)}`).join(', ')}. "Tamam" için kanıt, "UD" için gerekçe yazılmalı.`);
   if (ref(ie, 'k3_sipariskalemi')) {
     const n = (await urunlerOf(ie.k3_isemriid)).length;
     if (n !== ie.k3_planlanan) throw new Error(`Planlanan adet ${ie.k3_planlanan}, bağlı ürün ID ${n}. Sayılar eşit olmadan G2 verilemez.`);
@@ -134,13 +137,33 @@ export function blockingHold(ops: Rec[], op: Rec) {
   return ops.find(o => o.k3_sira < op.k3_sira && o.k3_durum === C(3) && o._needKk && !o.k3_kkonay);
 }
 
-export async function startOp(ie: Rec, op: Rec, ops: Rec[], istasyon: Rec | undefined, who: string) {
+/** Kaydı olması gereken ama hiç tüketilmemiş malzemeler (kural: uretimkural.ts). Adımlar güncel okunur; `_mz` ekrandaki listeden gelir. */
+async function tuketimEksigi(ieId: string, ops: Rec[], an: An, byId: Map<string, Rec>): Promise<string[]> {
+  const ie = await get(SET.isemri, ieId);
+  const [liste, tk, guncel] = await Promise.all([
+    isemriListesi(ie, byId), listAll(SET.tuketim, { filter: `_k3_isemri_value eq ${ieId}`, select: ['k3_miktar'] }),
+    list(SET.isemriop, { filter: `_k3_isemri_value eq ${ieId}`, select: ['k3_isemriopid', 'k3_durum'] }),
+  ]);
+  const durum = new Map(guncel.map(o => [o.k3_isemriopid, o.k3_durum]));
+  const adimlar = ops.map((o): Adim => { const d = durum.get(o.k3_isemriopid) ?? o.k3_durum; return { id: o.k3_isemriopid, sira: o.k3_sira, operasyon: ref(o, 'k3_operasyon'), mz: !!o._mz, durum: d === C(3) ? 'bitti' : d === C(4) ? 'atlandi' : 'acik' }; });
+  // malzeme listesi olmayan eski iş emri: malzeme adımı varsa en az bir lot kaydı istenir
+  const satirlar = liste.kopya.length ? liste.kopya.map(s => ({ ad: byId.get(s.malzeme)?.k3_ad ?? `satır ${s.satir}`, operasyon: s.operasyon, planlanan: s.planlanan, kullanilan: liste.kullanilan.get(s.id) ?? 0 }))
+    : adimlar.some(a => a.mz && a.durum !== 'atlandi') ? [{ ad: 'hammadde', kullanilan: tk.reduce((a, t) => a + (t.k3_miktar ?? 0), 0) }] : [];
+  return eksikTuketim(satirlar, adimlar, an);
+}
+const LOT_YOK = 'HM lotu kaydedilmemiş malzeme var';
+
+export async function startOp(ie: Rec, op: Rec, ops: Rec[], istasyon: Rec | undefined, who: string, byId: Map<string, Rec>) {
   if (!ie.k3_g2onay) throw new Error('G2 üretime izin verilmeden operasyon başlatılamaz.');
   if (ie.k3_durum === C(3)) throw new Error('İş emri HOLD durumunda. Önce kalite kararı gerekir.');
   if (![C(1), C(2)].includes(ie.k3_durum)) throw new Error('İş emri üretime açık değil.');
   const hold = blockingHold(ops, op);
   if (hold) throw new Error(`Adım ${hold.k3_sira / 10} (${hold.k3_ad}) KK onayı bekliyor. Onaysız sonraki adıma geçilemez.`);
   if (istasyon?.k3_kalibrasyonbitis && istasyon.k3_kalibrasyonbitis < today()) throw new Error(`${istasyon.k3_kod} kalibrasyon / doğrulama süresi geçmiş. Bu ekipman kullanılamaz.`);
+  if (op._kur) {
+    const eksik = await tuketimEksigi(ie.k3_isemriid, ops, { tip: 'kur', adim: op.k3_isemriopid }, byId);
+    if (eksik.length) throw new Error(`${LOT_YOK}: ${eksik.join(', ')}. Kürden önce ilgili adımda "Eksik lot kaydı ekle" ile kaydedin.`);
+  }
   await update(SET.isemriop, op.k3_isemriopid, {
     k3_durum: C(1), k3_baslangic: op.k3_baslangic ?? nowIso(), k3_operator: who,
     ...(istasyon ? { 'k3_istasyon@odata.bind': bind(SET.istasyon, istasyon.k3_istasyonid) } : {}),
@@ -148,9 +171,15 @@ export async function startOp(ie: Rec, op: Rec, ops: Rec[], istasyon: Rec | unde
   if (ie.k3_durum === C(1)) { await update(SET.isemri, ie.k3_isemriid, { k3_durum: C(2) }); await setUrunDurum(ie.k3_isemriid, C(1), [C(0)]); }
 }
 
-export async function finishOp(op: Rec, gozlem: string, isKur: boolean) {
-  if (isKur) {
-    const ieId = ref(op, 'k3_isemri')!;
+/** FR-MFG-001 adım 14: FQC (FR-QMS-007) tamamlanmadan bitirilemez. */
+const finalMuayene = (op: Rec) => /final muayene/i.test(op.k3_ad ?? '');
+export async function finishOp(op: Rec, ops: Rec[], gozlem: string, byId: Map<string, Rec>) {
+  const ieId = ref(op, 'k3_isemri')!;
+  if (finalMuayene(op) && !(await list(SET.muayene, { filter: `_k3_isemri_value eq ${ieId} and k3_durum eq ${C(1)}`, top: 1, select: ['k3_muayeneid'] })).length)
+    throw new Error('Tamamlanmış final muayene (FQC) kaydı yok. Önce "Final muayene (FQC)" ekranında muayeneyi tamamlayın.');
+  const eksikMz = await tuketimEksigi(ieId, ops, { tip: 'bitir', adim: op.k3_isemriopid }, byId);
+  if (eksikMz.length) throw new Error(`${LOT_YOK}: ${eksikMz.join(', ')}. Bu adım, kullanılan lot kaydedilmeden bitirilemez.`);
+  if (op._kur) {
     const [ie, hepsi, us] = await Promise.all([get(SET.isemri, ieId, ['k3_durum']), cevrimlerOf(ieId), urunlerOf(ieId)]);
     // adım açık kalmalı: MRB yeniden kür isterse yeni çevrim bu adıma kaydedilir
     if (ie.k3_durum === C(3)) throw new Error('İş emri HOLD durumunda. Kür adımı, NCR kararı verilip HOLD kaldırıldıktan sonra bitirilebilir.');
@@ -257,6 +286,8 @@ export async function consume(ie: Rec, op: Rec, chk: ConsumeCheck, miktar: numbe
  */
 export async function saveCycle(v: Rec, who: string, kapsam: Kapsam[]) {
   const { ie, op } = kapsam[0];
+  const deger = kurHatasi({ hedef: v.sh, alt: v.sa, ust: v.su, sure: v.sure, bas: v.bas, bit: v.bit }, v.sonuc === C(1), new Date());
+  if (deger) throw new Error(deger);
   const rec: Rec = {
     'k3_isemri@odata.bind': bind(SET.isemri, ie.k3_isemriid), 'k3_isemriop@odata.bind': bind(SET.isemriop, op.k3_isemriopid),
     k3_recete: v.recete, k3_kalip: v.kalip, k3_sicaklikhedef: v.sh, k3_sicaklikalt: v.sa, k3_sicaklikust: v.su, k3_surehedef: v.sure,
@@ -299,7 +330,7 @@ export async function releaseHold(ie: Rec, gerekce: string, who: string) {
 }
 
 /** Section D: per product ID result; counts are derived, never typed twice. */
-export async function closeWorkOrder(ie: Rec, ops: Rec[], urun: Rec[], sonuc: Record<string, number>, not: string, who: string) {
+export async function closeWorkOrder(ie: Rec, ops: Rec[], urun: Rec[], sonuc: Record<string, number>, not: string, who: string, byId: Map<string, Rec>) {
   const acik = ops.filter(o => ![C(3), C(4)].includes(o.k3_durum));
   if (acik.length) throw new Error(`Tamamlanmamış adım var: ${acik.map(o => o.k3_ad).join(', ')}.`);
   const kk = ops.filter(o => o.k3_durum === C(3) && o._needKk && !o.k3_kkonay);
@@ -307,6 +338,10 @@ export async function closeWorkOrder(ie: Rec, ops: Rec[], urun: Rec[], sonuc: Re
   if (ie.k3_durum === C(3)) throw new Error('İş emri HOLD durumunda kapatılamaz.');
   const eksik = urun.filter(u => ![C(3), C(4), C(5)].includes(sonuc[u.k3_urunid]));
   if (!urun.length || eksik.length) throw new Error(`Her ürün ID için sonuç seçilmeli. Eksik: ${eksik.map(u => u.k3_urunkodu).join(', ')}`);
+  if (urun.some(u => sonuc[u.k3_urunid] === C(3))) {
+    const eksikMz = await tuketimEksigi(ie.k3_isemriid, ops, { tip: 'kapat' }, byId);
+    if (eksikMz.length) throw new Error(`${LOT_YOK}: ${eksikMz.join(', ')}. Ürün serbest bırakılamaz; operatör ekranında ilgili adımda "Eksik lot kaydı ekle" ile kaydedin.`);
+  }
   const gate = await closeChecks(ie, urun, sonuc);
   if (gate.length) throw new Error(gate.join(' '));
   const vals = urun.map(u => sonuc[u.k3_urunid]);
@@ -322,14 +357,16 @@ export async function closeWorkOrder(ie: Rec, ops: Rec[], urun: Rec[], sonuc: Re
 
 /** Loads a work order with its operations (QC flag joined from the operation definition). */
 export async function loadWorkOrder(id: string) {
-  const [ie, ops, opdefs, tk, cy] = await Promise.all([
+  const [ie, ops, opdefs, tk, cy, mz] = await Promise.all([
     get(SET.isemri, id),
     list(SET.isemriop, { filter: `_k3_isemri_value eq ${id}`, orderBy: ['k3_sira asc'] }),
     list(SET.operasyon, {}),
     list(SET.tuketim, { filter: `_k3_isemri_value eq ${id}`, orderBy: ['k3_zaman asc'] }),
     cevrimlerOf(id),
+    list(SET.isemrimalzeme, { filter: `_k3_isemri_value eq ${id}`, select: ['_k3_operasyon_value'] }),
   ]);
+  const mzOp = new Set(mz.map(m => ref(m, 'k3_operasyon')).filter(Boolean)); // malzeme listesi bir adıma bağladıysa orada da lot kaydedilir
   const def = new Map(opdefs.map(o => [o.k3_operasyonid, o]));
-  ops.forEach(o => { const d = def.get(ref(o, 'k3_operasyon') ?? ''); o._def = d; o._needKk = !!d?.k3_kkonay; o._kur = !!d?.k3_kur; o._mz = !!d?.k3_malzeme; });
+  ops.forEach(o => { const d = def.get(ref(o, 'k3_operasyon') ?? ''); o._def = d; o._needKk = !!d?.k3_kkonay; o._kur = !!d?.k3_kur; o._mz = !!d?.k3_malzeme || mzOp.has(ref(o, 'k3_operasyon')); });
   return { ie, ops, tk, cy };
 }

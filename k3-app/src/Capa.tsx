@@ -36,7 +36,7 @@ function CapaList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: () =
   const avg = (p: number) => { const x = closed.filter(r => r.k3_oncelik === p); return x.length ? Math.round(x.reduce((a, r) => a + days(r.k3_acilis ?? r.createdon, r.k3_kapanis), 0) / x.length) : null; };
   const late = acik.filter(r => capaOverdue(r) || containmentLate(r));
   const follow: FollowRow[] = acik.map(r => {
-    const base = { key: r.k3_capaid, title: r.k3_capano, sub: `${label(CAPA_ONCELIK, r.k3_oncelik).slice(0, 2)} · ${label(CAPA_TETIK, r.k3_tetikleyici)}`, mid: r.k3_bulguref ?? r.k3_parcano ?? '', midSub: String(r.k3_sorun ?? '').slice(0, 90), right: r.k3_hedef ? fmtDate(r.k3_hedef) : '', onClick: () => onOpen(r.k3_capaid) };
+    const base = { tarih: r.k3_hedef, key: r.k3_capaid, title: r.k3_capano, sub: `${label(CAPA_ONCELIK, r.k3_oncelik).slice(0, 2)} · ${label(CAPA_TETIK, r.k3_tetikleyici)}`, mid: r.k3_bulguref ?? r.k3_parcano ?? '', midSub: String(r.k3_sorun ?? '').slice(0, 90), right: r.k3_hedef ? fmtDate(r.k3_hedef) : '', onClick: () => onOpen(r.k3_capaid) };
     const d = r.k3_durum;
     if (containmentLate(r)) return { ...base, badge: { text: `Geçici aksiyon süresi aşıldı (${containmentDue(r).rule})`, tone: 'red' as Tone } };
     if (capaOverdue(r)) return { ...base, badge: { text: 'Hedef kapatma tarihi geçti', tone: 'red' as Tone } };

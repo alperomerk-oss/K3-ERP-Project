@@ -1,7 +1,7 @@
 // Müşteri ana verisi: liste, yeni kayıt, kart (Genel · Adresler · İletişim kişileri · Ticari · İlişkili kayıtlar).
 // Kurallar musterikural.ts'de. Açılışta onay yoktur; yeni müşteri onayı teklif ve G1'de alınır (QP-SAL-001 §7.2). QP-SAL-002 §6 (iletişim kanalları).
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { C, fmtDate, fmtDateTime, INCOTERMS, label, list, MUSTERI_DURUM, NCR_DURUM, PARA, ref, SEKTOR, SET, SIPARIS_DURUM, TEKLIF_DURUM, type Rec } from './data';
+import { C, fmtDate, fmtDateTime, label, list, MUSTERI_DURUM, NCR_DURUM, PARA, ref, SEKTOR, SET, SIPARIS_DURUM, TEKLIF_DURUM, type Rec } from './data';
 import { teklifTutari } from './teklifonaykural';
 import { Badge, Choice, Field, OdemeSarti, useAction, useMasters, useMe, Yukleniyor } from './ui';
 import { useNav } from './App';
@@ -116,7 +116,6 @@ function MusteriFields({ v, set, sec, kodLocked, kodHint }: { v: MusteriForm; se
   return <>
     <Field label="Varsayılan para birimi" hint="Yeni teklif bu para birimiyle açılır"><Choice options={PARA} value={v.parabirimi} onChange={i => set({ parabirimi: i })} /></Field>
     <Field label="Ödeme şartı" hint="Yeni teklife varsayılan olarak gelir"><OdemeSarti value={v.odemesarti} onChange={o => set({ odemesarti: o })} /></Field>
-    <Field label="Incoterms" hint="QP-SAL-002 §7.3 lojistik gereksinimi"><Choice options={INCOTERMS} value={v.incoterms} onChange={i => set({ incoterms: i })} /></Field>
     <label className="check"><input type="checkbox" checked={v.parcaliteslim} onChange={e => set({ parcaliteslim: e.target.checked })} /> Parçalı teslimat kabul ediliyor</label>
   </>;
 }

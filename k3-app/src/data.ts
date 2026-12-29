@@ -17,7 +17,7 @@ export const SET = {
   sevkiyat: 'k3_sevkiyats', coc: 'k3_cocs', sevkkalemi: 'k3_sevkkalemis', girisbelge: 'k3_girisbelges',
   musterikisi: 'k3_musterikisis',
   onaymatrisi: 'k3_onaymatrisis', teklifgonderim: 'k3_teklifgonderims', sat: 'k3_sats', satkalemi: 'k3_satkalemis',
-  bom: 'k3_boms', bomkalemi: 'k3_bomkalemis', isemrimalzeme: 'k3_isemrimalzemes', cevrimurun: 'k3_cevrimuruns', ayirma: 'k3_ayirmas',
+  bom: 'k3_boms', bomkalemi: 'k3_bomkalemis', isemrimalzeme: 'k3_isemrimalzemes', cevrimurun: 'k3_cevrimuruns', ayirma: 'k3_ayirmas', kalip: 'k3_kalips',
 } as const;
 type SetName = (typeof SET)[keyof typeof SET];
 
@@ -155,7 +155,6 @@ export const GB_DURUM = ['Doldurulacak', 'Doğrulandı', 'Uygun değil'];
 /** Müşteri ana verisi (schema11.js; QP-SAL-001 §7.2, §11) */
 export const MUSTERI_DURUM = ['Taslak', 'Üst yönetim onayı bekliyor', 'Aktif', 'Pasif']; // Dataverse'teki etiketi "Onaylı"; müşteri açılışında onay kalktı
 export const SEKTOR = ['Savunma', 'Havacılık', 'Sanayi', 'Diğer'];
-export const INCOTERMS = ['EXW', 'FCA', 'CPT', 'CIP', 'DAP', 'DPU', 'DDP', 'FAS', 'FOB', 'CFR', 'CIF'];
 /** Onay matrisi, teklif gönderimi, SAT (schema10.js; QP-PUR-002 §6–§8) */
 export const BELGE_TIPI = ['Teklif', 'Satın alma talebi (SAT)', 'Satın alma siparişi (SA)', 'Müşteri', 'İş emri', 'Malzeme listesi (BOM)', 'Admin (tüm onaylar)'];
 /** Parça BOM'u (schema12.js; QP-MFG-004 §7) */

@@ -4,7 +4,8 @@ import { C, fmtDate, fmtDateTime, fmtNum, GONDERIM_KANAL, label, openBytes, SET,
 import { metinHtml, notifyApprovers, sendMail } from './bildirim';
 import { AdminOnay, Badge, Field, useAction } from './ui';
 import { PrintArea } from './Labels';
-import { appLink, check, current, mailto, nextMails, openMail, parseChain, splitMails, useAdmin, useUser, type Adim } from './onay';
+import { appLink, BT, check, current, mailto, nextMails, openMail, parseChain, splitMails, useAdmin, useUser, type Adim } from './onay';
+import { sonRet } from './teklifkural';
 import { teklifPdf } from './teklifpdf';
 import { approveTeklif, checkMail, defaultMail, gonderilebilir, kalemPara, kalemTutari, listSends, onayMetni, onayOzeti, onayTablosu, recordSend, returnTeklif, submitTeklif, TD, teklifKuru, teklifTutari, type Mail } from './teklifonaykural';
 
@@ -26,7 +27,7 @@ export default function TeklifOnay({ t, ks, m, onChanged }: { t: Rec; ks: Rec[];
   const act = (f: () => Promise<unknown>, msg: string) => run(async () => { await f(); await onChanged(); return msg; });
 
   /** otomatik onay e-postası (Outlook bağlantısı); başarısızsa taslak düğmesi gösterilir */
-  const bild = (c: Adim[], hatirlatma = false) => notifyApprovers({ set: SET.teklif, id: t.k3_teklifid, page: 'teklif', belge: `Teklif ${t.k3_teklifno}`, chain: c, who: u.name, hatirlatma,
+  const bild = (c: Adim[], hatirlatma = false) => notifyApprovers({ set: SET.teklif, id: t.k3_teklifid, page: 'teklif', belge: `Teklif ${t.k3_teklifno}`, chain: c, belgetipi: BT.teklif, who: u.name, hatirlatma,
     ozet: onayOzeti(t, m, u.name), tablo: onayTablosu(t, ks) });
   /** Müşteri mailine eklenen PDF'in aynısını açar. */
   const pdfGor = () => run(async () => { openBytes(Uint8Array.from(atob(await teklifPdf(t, ks, m)), c => c.charCodeAt(0)), `${t.k3_teklifno}.pdf`); });
@@ -35,7 +36,7 @@ export default function TeklifOnay({ t, ks, m, onChanged }: { t: Rec; ks: Rec[];
   const notifyApprover = async (c: Adim[]) => {
     const link = await appLink('teklif', t.k3_teklifid);
     const a = current(c);
-    openMail(mailto(nextMails(c), [], `Onay talebi: Teklif ${t.k3_teklifno}`,
+    openMail(mailto(await nextMails(c, BT.teklif), [], `Onay talebi: Teklif ${t.k3_teklifno}`,
       [`Merhaba,`, '', `${t.k3_teklifno} numaralı teklif onayınızı bekliyor.`, '', onayMetni(t, m, ks, u.name), '',
         a ? `Onay seviyesi: ${a.seviye} — ${a.rol}` : '', '', link ? `Uygulamada aç: ${link}` : '', '', u.name].join('\n')));
   };
@@ -57,13 +58,14 @@ export default function TeklifOnay({ t, ks, m, onChanged }: { t: Rec; ks: Rec[];
         </section>
       )}
 
+      {d === TD.taslak && sonRet(t.k3_gecmis) && <div className="card"><p className="warn small">Bu teklif reddedildi. Gerekçe: <b>{sonRet(t.k3_gecmis)}</b></p></div>}
       {d === TD.taslak && <div className="actions">
         <button className="primary" disabled={busy} onClick={() => run(async () => { const c = await submitTeklif(t, m, u); const n = await bild(c); setNotify(n.ok ? null : c); await onChanged(); return say('Teklif onaya gönderildi', n.text); })}>Onaya gönder</button>
         <button className="secondary" onClick={() => setPrint(true)}>Teklif formu yazdır</button><button className="secondary" disabled={busy} onClick={pdfGor}>PDF gör</button>
       </div>}
       {notify && d === TD.onayda && <div className="card accent">
-        <p className="small">Otomatik e-posta gönderilemedi; taslakla bildirin{nextMails(notify).length ? ` (${nextMails(notify).join(', ')})` : ' — matriste e-posta tanımlı değil, alıcıyı taslakta yazın'}.</p>
-        <div className="actions"><button className="secondary" onClick={() => notifyApprover(notify)}>Onaylayıcıya e-posta taslağı aç</button><button className="link" onClick={() => setNotify(null)}>Kapat</button></div>
+        <p className="small">Otomatik e-posta gönderilemedi; taslakla bildirin. Alıcı onay matrisinden okunur; matriste e-posta yoksa taslakta yazın.</p>
+        <div className="actions"><button className="secondary" disabled={busy} onClick={() => run(() => notifyApprover(notify))}>Onaylayıcıya e-posta taslağı aç</button><button className="link" onClick={() => setNotify(null)}>Kapat</button></div>
       </div>}
 
       {d === TD.onayda && <section className="card accent">
@@ -146,6 +148,7 @@ function TeklifPrint({ t, ks, m }: { t: Rec; ks: Rec[]; m?: Rec }) {
       <table className="tr-grid"><tbody>
         <tr><th style={{ width: '25%' }}>Müşteri</th><td>{m?.k3_ad}</td><th style={{ width: '20%' }}>Geçerlilik</th><td>{fmtDate(t.k3_gecerlilik)}</td></tr>
         <tr><th>Ödeme şartı</th><td colSpan={3} className="pre">{t.k3_odemesarti}</td></tr>
+        {t.k3_sevksarti && <tr><th>Sevkiyat şartı</th><td colSpan={3} className="pre">{t.k3_sevksarti}</td></tr>}
       </tbody></table>
       <table className="tr-grid">
         <thead><tr><th>Satır</th><th>Müşteri parça no</th><th>Miktar</th><th>Birim fiyat</th><th>Tutar</th><th>Sevkiyat termini</th></tr></thead>

@@ -83,8 +83,10 @@ table { border-collapse: collapse; width: 100%; font-size: .92rem; } th, td { pa
 
 .sticky-bar { position: fixed; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); z-index: 5; }
 .sticky-bar small { display: block; color: var(--muted); } .sticky-bar .primary { min-width: 150px; }
-.toast { overflow-wrap: anywhere; position: fixed; left: 50%; transform: translateX(-50%); bottom: 90px; max-width: min(560px, 92vw); padding: 14px 18px; border-radius: 10px; color: #fff; z-index: 20; box-shadow: 0 6px 24px rgba(0,0,0,.2); }
-.toast.ok { background: var(--green); } .toast.err { background: var(--red); }
+.toast { overflow-wrap: anywhere; position: fixed; left: 50%; transform: translateX(-50%); bottom: 90px; width: max-content; max-width: min(560px, 92vw); padding: 12px 8px 12px 18px; border-radius: 10px; color: #fff; z-index: 1100; display: flex; gap: 8px; align-items: flex-start; box-shadow: 0 6px 24px rgba(0,0,0,.2); }
+.toast.ok { background: var(--green); } .toast.err { background: var(--red); top: 14px; bottom: auto; max-height: 40vh; overflow-y: auto; }
+.toast button { flex: none; background: none; border: 0; color: inherit; font-size: 1rem; line-height: 1; padding: 4px 10px; min-height: 0; cursor: pointer; }
+@media (max-width: 900px) { .toast.err { top: 66px; } }
 
 /* labels: 100 × 60 mm */
 .print-area { display: none; }
@@ -340,6 +342,8 @@ tr.sel td { background: #eaf3fd; }
 /* editable tables inside forms (CAPA plan, 8D team) */
 table.grid-table { margin: 6px 0 10px; background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
 table.grid-table th, table.grid-table td { white-space: normal; vertical-align: top; padding: 8px; }
+table.grid-table td { overflow-wrap: anywhere; }
+table.grid-table td .link { white-space: normal; text-align: left; }
 table.grid-table td input { width: 100%; min-width: 90px; }
 table.grid-table td input[type="radio"] { width: auto; min-width: 0; }
 @media (max-width: 760px) {
@@ -377,4 +381,7 @@ fieldset.vlabel legend { font-weight: 600; font-size: .85rem; color: var(--muted
   .pf-sig { height: 20mm; width: 33%; line-height: 1.6; }
   .pf-note { font-size: 7.5pt; margin: 2mm 0; }
   .pform .pf-pre { white-space: pre-wrap; }
+  /* yolculuk kartı: 11 sütun A4 dikeye sığsın */
+  .traveler.kart .tr-grid th, .traveler.kart .tr-grid td { font-size: 7.5pt; } .traveler.kart .pf-small th, .traveler.kart .pf-small td { font-size: 6.2pt; padding: .6mm .8mm; }
+  .traveler.kart tr { break-inside: avoid; } .kart-bar { text-align: right; margin-bottom: 1mm; }
 }

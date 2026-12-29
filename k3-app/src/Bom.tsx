@@ -5,7 +5,7 @@ import { Ara, Badge, Field, kodluSecenek, useAction, useMasters, Yukleniyor } fr
 import { useNav } from './App';
 import { DataGrid, FollowUp, StatusSplit, SummaryCards, type Col, type FollowRow, type Tone } from './grid';
 import { notifyApprovers } from './bildirim';
-import { appLink, parseChain, useUser, type Adim } from './onay';
+import { appLink, BT, parseChain, useUser, type Adim } from './onay';
 import { ApprovalCard, ChainTable } from './SatinAlma';
 import { acikBom, approveBom, BD, bomAdi, bomsuzKalemler, cancelBom, loadBom, musteriParcalari, returnBom, saveBom, submitBom, toSatir, yeniVersiyon, type BomForm } from './bomkural';
 import { sayiOku, sayiYaz } from './ihtiyac';
@@ -154,7 +154,7 @@ function Detay({ id, go }: { id: string; go: (v: View) => void }) {
   const d = b.k3_durum, chain = parseChain(b.k3_onayzinciri), m = byId.get(ref(b, 'k3_musteri') ?? '');
   const arsiv = versiyonlar.filter(v => v.k3_durum === BD.yururluk && v.k3_bomid !== id);
   const act = (f: () => Promise<unknown>, msg: string) => run(async () => { const r = await f(); await load(); return [msg, typeof r === 'string' ? r : ''].filter(Boolean).join('. '); });
-  const bild = (c: Adim[], hatirlatma = false) => notifyApprovers({ set: SET.bom, id, page: 'bom', belge: `Malzeme listesi ${bomAdi(b)}`, chain: c, who: u.name, hatirlatma,
+  const bild = (c: Adim[], hatirlatma = false) => notifyApprovers({ set: SET.bom, id, page: 'bom', belge: `Malzeme listesi ${bomAdi(b)}`, chain: c, belgetipi: BT.bom, who: u.name, hatirlatma,
     ozet: [['Parça', `${b.k3_parcano} ${b.k3_parcarev ?? ''}`.trim()], ['Müşteri', m?.k3_ad ?? ''], ['ECO', b.k3_eco ?? ''], ['Satır', String(kalemler.length)]] }).then(n => n.text);
   return (
     <div className="page wide">
@@ -185,7 +185,7 @@ function Detay({ id, go }: { id: string; go: (v: View) => void }) {
           <button className="secondary" disabled={busy} onClick={() => act(() => cancelBom(id, not, u.name), 'BOM iptal edildi')}>İptal et</button></details>
       </>}
       {d === BD.onayda && arsiv.length > 0 && <p className="warn small">Onaylanınca arşivlenecek: {arsiv.map(v => `${bomAdi(v)}${v.k3_parcarev ? ` (rev ${v.k3_parcarev})` : ''}`).join(', ')}. Bu parça için tek liste yürürlükte kalır.</p>}
-      {d === BD.onayda && <ApprovalCard chain={chain} hazirlayan={b.k3_hazirlayan} busy={busy} title={`Malzeme listesi ${bomAdi(b)}`} link={() => appLink('bom', id)} onRemind={() => act(() => bild(chain, true), '')}
+      {d === BD.onayda && <ApprovalCard chain={chain} belgetipi={BT.bom} hazirlayan={b.k3_hazirlayan} busy={busy} title={`Malzeme listesi ${bomAdi(b)}`} link={() => appLink('bom', id)} onRemind={() => act(() => bild(chain, true), '')}
         onApprove={g => act(async () => { const r = await approveBom(id, u, g); return r.tamam ? 'BOM yürürlükte' : bild(r.chain); }, 'Onay verildi')} onReturn={n => act(() => returnBom(id, n, u.name), 'BOM düzeltmeye iade edildi')} />}
       {chain.length > 0 && d !== BD.onayda && <section className="card"><h3>Onay zinciri</h3><ChainTable chain={chain} /></section>}
       {d === BD.yururluk && <details className="card"><summary>Yeni versiyon aç</summary>

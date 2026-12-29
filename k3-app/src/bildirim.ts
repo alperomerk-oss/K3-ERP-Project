@@ -47,6 +47,7 @@ export type OnayBildirimi = {
   ozet: [string, string][];
   tablo?: Tablo;          // belge kalemleri
   chain: Adim[];
+  belgetipi: number;      // BT.x: alıcı bu belgenin onay matrisinden bulunur
   who: string;
   hatirlatma?: boolean;
 };
@@ -58,9 +59,9 @@ export type OnayBildirimi = {
 export async function notifyApprovers(b: OnayBildirimi): Promise<{ ok: boolean; text: string }> {
   const a = current(b.chain);
   if (!a) return { ok: true, text: '' };
-  const to = nextMails(b.chain);
-  if (!to.length) return { ok: false, text: `Seviye ${a.seviye} (${a.rol}) için onay matrisinde e-posta yok; bildirim gönderilmedi.` };
   try {
+    const to = await nextMails(b.chain, b.belgetipi);
+    if (!to.length) return { ok: false, text: `Seviye ${a.seviye} (${a.rol}) için onay matrisinde e-posta yok; bildirim gönderilmedi.` };
     const l = await appLink(b.page, b.id);
     const link = l && b.q ? `${l}&q=${encodeURIComponent(b.q)}` : l;
     const konu = `${b.hatirlatma ? 'Hatırlatma — ' : ''}Onay talebi: ${b.belge}`;
